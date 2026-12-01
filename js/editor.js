@@ -38,6 +38,7 @@ const PACK_COLORMAP_RULES = Object.freeze([
   { folder: 'assets/coaster/', texturePath: './assets/coaster/coaster_olormap.png' },
   { folder: 'assets/house/', texturePath: './assets/house/tiny_treats_texture_1.png' },
   { folder: 'assets/train/', texturePath: './assets/train/train colormap.png' },
+  { folder: 'assets/mini-forest/', texturePath: './assets/mini-forest/miniforest_colormap.png' },
   { folder: 'assets/car/', texturePath: './assets/car/car_colormap.png' }
 ]);
 
@@ -234,8 +235,11 @@ function classifyWorldScaleProfile(modelPath) {
     return WORLD_SCALE_PROFILES.mountain;
   }
 
-  // Trees (~7.4 units tall) vs small bushes/flowers/crops (~1.9 units)
+  // Mini-Forest & Nature packs: bridges/platforms/tents (~4.5u), trees (~7.4u), bushes/rocks/flowers (~1.9u)
   if (p.includes('assets/mini-forest/') || p.includes('assets/forest nature/') || p.includes('assets/plants/')) {
+    if (/(bridge|platform|deck|dock|pier|arch|gate|cabin|house)/.test(p)) {
+      return WORLD_SCALE_PROFILES.market_stall;
+    }
     if (/(tree|pine|oak|birch|maple|sakura|cherry|palm|willow|cypress|fir|spruce|redwood)/.test(p)) {
       return WORLD_SCALE_PROFILES.tree;
     }

@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { initLandmarks, updateLandmarks } from './landmarks.js';
 
 export const TOWN_ZONES = Object.freeze({
   islandFootprint: { width: 96, depth: 84, center: { x: 0, y: 0, z: 0 } },
@@ -297,7 +298,7 @@ function createOverhangingGrassCap(pointsXZ, topY, capThickness = 0.65, overhang
    Smooth Continuous Sloped Hillside Builder (East Sakura Hill -> SE Headland)
    ========================================================= */
 
-function evaluateEastSlopeY(x, z) {
+export function evaluateEastSlopeY(x, z) {
   // Smooth S-curve descent from East Sakura Hill crest (Y = 11.5 at z <= -14)
   // down to the South-East Harbor Headland (Y = 1.2 at z >= 12)
   const z0 = -14.0;
@@ -1454,32 +1455,81 @@ function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
     animatedWaterEffects.push({ mesh: ripple, kind: 'river' });
   }
 
-  // Cozy arched wooden footbridge crossing the river at (18.2, 0.72, 9.2)
-  const bridge = new THREE.Group();
-  bridge.position.set(18.2, 0.42, 9.2);
-  bridge.rotation.y = 0.08;
+  // Reusable arched wooden footbridge spanning the turquoise river
+  function addArchedFootbridge({ name, x, y, z, span, width, archHeight, rotY }) {
+    const bridge = new THREE.Group();
+    bridge.name = name;
+    bridge.position.set(x, y, z);
+    bridge.rotation.y = rotY;
 
-  const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.3, 3.4), mats.woodDeck);
-  bridgeDeck.position.y = 0.32;
-  bridgeDeck.castShadow = true;
-  bridgeDeck.receiveShadow = true;
-  bridgeDeck.name = 'river-footbridge';
-  bridge.add(bridgeDeck);
-  groundMeshes.push(bridgeDeck);
+    const segs = 5;
+    const segLen = span / segs;
+    for (let s = 0; s < segs; s++) {
+      const t0 = s / segs;
+      const t1 = (s + 1) / segs;
+      const tMid = (t0 + t1) * 0.5;
+      const sx = (tMid - 0.5) * span;
+      const y0 = Math.sin(t0 * Math.PI) * archHeight;
+      const y1 = Math.sin(t1 * Math.PI) * archHeight;
+      const sy = (y0 + y1) * 0.5;
+      const slopeZ = Math.atan2(y1 - y0, segLen);
 
-  [-1.55, 1.55].forEach((bz) => {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.14, 0.14), mats.woodBeam);
-    rail.position.set(0, 1.12, bz);
-    rail.castShadow = true;
-    bridge.add(rail);
-    [-3.9, -1.95, 0, 1.95, 3.9].forEach((bx) => {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.85, 0.18), mats.woodBeam);
-      post.position.set(bx, 0.72, bz);
-      post.castShadow = true;
-      bridge.add(post);
-    });
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(segLen + 0.12, 0.26, width), mats.woodDeck);
+      plank.position.set(sx, sy, 0);
+      plank.rotation.z = slopeZ;
+      plank.castShadow = true;
+      plank.receiveShadow = true;
+      plank.name = `${name}-plank-${s + 1}`;
+      bridge.add(plank);
+      groundMeshes.push(plank);
+
+      [-width * 0.45, width * 0.45].forEach((bz) => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(segLen + 0.08, 0.14, 0.14), mats.woodBeam);
+        rail.position.set(sx, sy + 0.88, bz);
+        rail.rotation.z = slopeZ;
+        rail.castShadow = true;
+        bridge.add(rail);
+      });
+    }
+
+    for (let p = 0; p <= segs; p++) {
+      const t = p / segs;
+      const px = (t - 0.5) * span;
+      const py = Math.sin(t * Math.PI) * archHeight;
+      [-width * 0.45, width * 0.45].forEach((bz) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.96, 0.18), mats.woodBeam);
+        post.position.set(px, py + 0.46, bz);
+        post.castShadow = true;
+        bridge.add(post);
+      });
+    }
+
+    river.add(bridge);
+  }
+
+  // Bridge 1 (Upper North Arched Wooden Footbridge): connects Plaza east edge to East Hill stepping stones
+  addArchedFootbridge({
+    name: 'river-footbridge-upper',
+    x: 18.6,
+    y: 0.55,
+    z: 2.8,
+    span: 8.6,
+    width: 2.8,
+    archHeight: 0.72,
+    rotY: -0.05
   });
-  river.add(bridge);
+
+  // Bridge 2 (Lower Grand Arched Wooden Footbridge): connects South Plaza to SE Harbor Headland & Pier
+  addArchedFootbridge({
+    name: 'river-footbridge-lower',
+    x: 17.5,
+    y: 0.36,
+    z: 16.4,
+    span: 9.6,
+    width: 3.6,
+    archHeight: 1.05,
+    rotY: 0.14
+  });
 
   // 3. Foamy Animated Waterfall streaks & ocean splash at (16, -0.6, 30)
   [-1.75, -0.58, 0.58, 1.75].forEach((ox, idx) => {
@@ -1700,39 +1750,7 @@ function addInstancedPerimeterTrees(island, northParent, eastSlopeParent) {
   buildPineGroup(northParent, northPines);
   buildPineGroup(island, islandPines);
 
-  // Pink Sakura Trees planted along the sloped East Hillside (heights sampled via evaluateEastSlopeY)
-  const sakuraCoords = [
-    [28.5, -18.5, 2.25],
-    [38.5, -21.0, 2.35],
-    [36.5, -8.5, 2.1],
-    [31.0, -30.5, 2.05],
-    [35.5, 3.5, 1.95]
-  ];
-  const crownGeo = new THREE.IcosahedronGeometry(1.0, 1);
-  const sakuraMat = new THREE.MeshStandardMaterial({ color: PALETTE.sakuraLeaf, roughness: 0.8, flatShading: true });
-  const sTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, sakuraCoords.length);
-  const sCrowns = new THREE.InstancedMesh(crownGeo, sakuraMat, sakuraCoords.length);
-
-  sakuraCoords.forEach(([x, z, s], i) => {
-    const y = evaluateEastSlopeY(x, z);
-    dummy.rotation.set(0, i * 1.4, 0);
-    dummy.scale.set(s, s, s);
-
-    dummy.position.set(x, y + 0.52 * s, z);
-    dummy.updateMatrix();
-    sTrunks.setMatrixAt(i, dummy.matrix);
-
-    dummy.position.set(x, y + 1.58 * s, z);
-    dummy.scale.set(s * 1.12, s * 0.9, s * 1.12);
-    dummy.updateMatrix();
-    sCrowns.setMatrixAt(i, dummy.matrix);
-  });
-
-  [sTrunks, sCrowns].forEach((m) => {
-    m.castShadow = true;
-    m.receiveShadow = true;
-    eastSlopeParent.add(m);
-  });
+  // East Hill Sakura Trees & drifting petals are built in js/landmarks.js
 }
 
 /* =========================================================
@@ -1888,6 +1906,12 @@ export function initTown(containerId = 'canvas-container') {
   const islandGroup = createIslandGeography(groundMeshes);
   scene.add(islandGroup);
 
+  townContext.landmarks = initLandmarks({
+    islandGroup,
+    terrainGroups: townContext.terrainGroups,
+    evaluateEastSlopeY
+  });
+
   cloudInstanced = createInstancedClouds();
   scene.add(cloudInstanced);
 
@@ -1918,6 +1942,7 @@ export function initTown(containerId = 'canvas-container') {
 
     updateOceanAndSparkles(elapsed);
     updateWaterfall(elapsed);
+    updateLandmarks(delta, elapsed);
     updateClouds(delta);
     controls.update();
     renderer.render(scene, camera);
