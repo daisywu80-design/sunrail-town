@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#67b3d9" />
+  <title>Sunrail Town</title>
+  <link rel="stylesheet" href="./style.css" />
+
+  <!-- Three.js ES Module Import Map (ready for Step 2) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Full-screen 3D World Container -->
+  <main id="canvas-container" aria-label="Sunrail Town 3D World"></main>
+
+  <!-- Minimal Floating Top HUD -->
+  <header id="hud" class="hud" role="banner">
+    <!-- Left: Cozy Resource & Progress Pill -->
+    <section class="hud-pill hud-stats" aria-label="Player Progress">
+      <div class="stat-item" title="Coins">
+        <span class="stat-icon" aria-hidden="true">🪙</span>
+        <span id="hud-coins" class="stat-value">50</span>
+      </div>
+      <span class="hud-divider" aria-hidden="true"></span>
+      <div class="stat-item" id="hud-hours-wrap" title="Total Focus Hours">
+        <span class="stat-icon" aria-hidden="true">⏱</span>
+        <span id="hud-hours" class="stat-value">0.0h</span>
+      </div>
+    </section>
+
+    <!-- Right: Focus Timer Pill -->
+    <section class="hud-pill hud-timer" aria-label="Focus Timer">
+      <div class="timer-presets" role="group" aria-label="Focus Duration">
+        <button type="button" class="preset-btn" data-preset="15s" title="15-second test mode">15s</button>
+        <button type="button" class="preset-btn is-selected" data-preset="25m">25m</button>
+        <button type="button" class="preset-btn" data-preset="50m">50m</button>
+        <button type="button" class="preset-btn" data-preset="90m">90m</button>
+      </div>
+
+      <div class="timer-display" id="timer-display" aria-live="off">25:00</div>
+
+      <div class="timer-actions">
+        <button type="button" id="btn-timer-start" class="action-btn action-primary">Focus</button>
+        <button type="button" id="btn-timer-pause" class="action-btn action-subtle" hidden>Pause</button>
+        <button type="button" id="btn-timer-stop" class="action-btn action-danger" hidden>End</button>
+      </div>
+    </section>
+  </header>
+
+  <!-- Post-Session Reward Toast (shown only after a session finishes) -->
+  <div id="session-toast" class="session-toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- App Bootstrap -->
+  <script type="module">
+    import { initState } from './js/state.js';
+    initState();
+  </script>
+</body>
+</html>
