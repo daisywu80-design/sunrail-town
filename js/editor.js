@@ -16,16 +16,28 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   townContext,
   EDITABLE_TERRAIN_DEFS,
+  DEFAULT_SURFACE_TEXTURES,
   applyTerrainOverrides,
   setTerrainZoneTransform,
-  getTerrainOverrides
+  getTerrainOverrides,
+  applySurfaceTextures,
+  getSurfaceTextures
 } from './town.js';
+import {
+  getEditableLandmarks,
+  applyLandmarkOverrides,
+  getLandmarkOverrides,
+  setLandmarkDeleted,
+  resetAllLandmarks
+} from './landmarks.js';
 import { gameData, on } from './state.js';
 
 const CATALOG_URL = './data/asset_catalog.json';
 const LAYOUT_URL = './data/town_layout.json';
 const STICKERS_SAVE_KEY = 'sunrail_town_stickers_v1';
 const TERRAIN_SAVE_KEY = 'sunrail_town_terrain_v1';
+const LANDMARKS_SAVE_KEY = 'sunrail_town_landmarks_v1';
+const SURFACES_SAVE_KEY = 'sunrail_town_surfaces_v1';
 const PAGE_SIZE = 60;
 const DRAG_THRESHOLD_PX = 7;
 const MAX_CACHED_TEMPLATES = 140;
@@ -732,6 +744,58 @@ function persistTerrainOverridesLocal() {
   }
 }
 
+function loadSavedLandmarkOverrides(layoutObj) {
+  if (layoutObj?.landmarkOverrides && typeof layoutObj.landmarkOverrides === 'object') {
+    applyLandmarkOverrides(layoutObj.landmarkOverrides);
+    return;
+  }
+  try {
+    const raw = window.localStorage.getItem(LANDMARKS_SAVE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        applyLandmarkOverrides(parsed);
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+}
+
+function persistLandmarkOverridesLocal() {
+  try {
+    window.localStorage.setItem(LANDMARKS_SAVE_KEY, JSON.stringify(getLandmarkOverrides()));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function loadSavedSurfaceTextures(layoutObj) {
+  if (layoutObj?.surfaceTextures && typeof layoutObj.surfaceTextures === 'object') {
+    applySurfaceTextures(layoutObj.surfaceTextures);
+    return;
+  }
+  try {
+    const raw = window.localStorage.getItem(SURFACES_SAVE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        applySurfaceTextures(parsed);
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+}
+
+function persistSurfaceTexturesLocal() {
+  try {
+    window.localStorage.setItem(SURFACES_SAVE_KEY, JSON.stringify(getSurfaceTextures()));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
 async function autoloadTownLayout() {
   let layout = gameData.townLayout;
 
@@ -747,9 +811,12 @@ async function autoloadTownLayout() {
     }
   }
 
-  // Apply terrainOverrides first so any placed props align with customized terrain heights/slopes
+  // Apply terrainOverrides, landmarkOverrides & surfaceTextures before loading placements
   loadSavedTerrainOverrides(layout);
+  loadSavedLandmarkOverrides(layout);
+  loadSavedSurfaceTextures(layout);
   syncTerrainControlsUI();
+  syncSurfaceControlsUI();
 
   const placements = Array.isArray(layout) ? layout : layout?.placements;
   if (!Array.isArray(placements) || placements.length === 0) {
@@ -1075,6 +1142,10 @@ function mutateSelected({ dRotY = 0, dScale = 0, dY = 0, resetY = false } = {}) 
     }
   }
 
+  if (editorState.selectedItem?.isLandmark) {
+    persistLandmarkOverridesLocal();
+  }
+
   refreshSelectionBox();
   updateInspectorUI();
 }
@@ -1082,6 +1153,14 @@ function mutateSelected({ dRotY = 0, dScale = 0, dY = 0, resetY = false } = {}) 
 function deleteSelected() {
   const item = editorState.selectedItem;
   if (!item) return;
+
+  if (item.isLandmark) {
+    setLandmarkDeleted(item.id, true);
+    persistLandmarkOverridesLocal();
+    selectPlacedItem(null);
+    updateStatusBanner(`Deleted landmark: ${item.name} (saved in landmarkOverrides)`);
+    return;
+  }
 
   editorState.placedGroup.remove(item.object);
   editorState.placedItems = editorState.placedItems.filter((p) => p.id !== item.id);
@@ -1100,37 +1179,71 @@ function updatePointerNDC(clientX, clientY) {
   pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
 }
 
+function isObjectVisibleInHierarchy(obj) {
+  let cur = obj;
+  while (cur) {
+    if (!cur.visible) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
+
 function raycastGround(clientX, clientY) {
   if (!townContext.camera || !townContext.groundMeshes?.length) return null;
   updatePointerNDC(clientX, clientY);
   raycaster.setFromCamera(pointerNDC, townContext.camera);
   const hits = raycaster.intersectObjects(townContext.groundMeshes, true);
-  return hits.length > 0 ? hits[0].point : null;
+  const validHit = hits.find((h) => isObjectVisibleInHierarchy(h.object));
+  return validHit ? validHit.point : null;
 }
 
 function raycastDownToGround(x, z) {
   if (!townContext.groundMeshes?.length) return null;
   raycaster.set(new THREE.Vector3(x, 35, z), new THREE.Vector3(0, -1, 0));
   const hits = raycaster.intersectObjects(townContext.groundMeshes, true);
-  return hits.length > 0 ? hits[0].point.y : null;
+  const validHit = hits.find((h) => isObjectVisibleInHierarchy(h.object));
+  return validHit ? validHit.point.y : null;
 }
 
 function raycastPlacedObject(clientX, clientY) {
-  if (!townContext.camera || editorState.placedItems.length === 0) return null;
+  if (!townContext.camera) return null;
+
+  const activeLandmarks = getEditableLandmarks().filter((l) => !l.deleted && l.object.visible);
+  const roots = [
+    ...editorState.placedItems.map((p) => p.object),
+    ...activeLandmarks.map((l) => l.object)
+  ];
+  if (roots.length === 0) return null;
+
   updatePointerNDC(clientX, clientY);
   raycaster.setFromCamera(pointerNDC, townContext.camera);
-  const roots = editorState.placedItems.map((p) => p.object);
   const hits = raycaster.intersectObjects(roots, true);
   if (hits.length === 0) return null;
 
-  let cur = hits[0].object;
+  const firstVisible = hits.find((h) => isObjectVisibleInHierarchy(h.object));
+  if (!firstVisible) return null;
+
+  let cur = firstVisible.object;
   while (cur) {
     if (cur.userData?.placementId) {
       return editorState.placedItems.find((p) => p.id === cur.userData.placementId) || null;
     }
+    if (cur.userData?.landmarkId) {
+      return activeLandmarks.find((l) => l.id === cur.userData.landmarkId) || null;
+    }
     cur = cur.parent;
   }
   return null;
+}
+
+function setObjectWorldPosition(obj, worldPt) {
+  if (obj.parent) {
+    const localPt = obj.parent.worldToLocal(worldPt.clone());
+    obj.position.set(round3(localPt.x), round3(localPt.y), round3(localPt.z));
+  } else {
+    obj.position.set(round3(worldPt.x), round3(worldPt.y), round3(worldPt.z));
+  }
+  obj.updateMatrixWorld(true);
 }
 
 function onCanvasPointerMove(e) {
@@ -1153,9 +1266,7 @@ function onCanvasPointerMove(e) {
   } else if (editorState.mode === 'move' && editorState.selectedItem) {
     const pt = raycastGround(e.clientX, e.clientY);
     if (pt) {
-      editorState.selectedItem.object.position.x = round3(pt.x);
-      editorState.selectedItem.object.position.z = round3(pt.z);
-      editorState.selectedItem.object.position.y = round3(pt.y);
+      setObjectWorldPosition(editorState.selectedItem.object, pt);
       refreshSelectionBox();
       updateInspectorUI();
     }
@@ -1187,8 +1298,11 @@ function onCanvasPointerUp(e) {
   if (editorState.mode === 'move' && editorState.selectedItem) {
     const pt = raycastGround(e.clientX, e.clientY);
     if (pt) {
-      editorState.selectedItem.object.position.set(round3(pt.x), round3(pt.y), round3(pt.z));
+      setObjectWorldPosition(editorState.selectedItem.object, pt);
       refreshSelectionBox();
+      if (editorState.selectedItem.isLandmark) {
+        persistLandmarkOverridesLocal();
+      }
     }
     editorState.mode = 'select';
     updateStatusBanner(`Moved: ${editorState.selectedItem.name}`);
@@ -1425,6 +1539,8 @@ function exportTownLayout() {
   const payload = {
     ...existing,
     terrainOverrides: getTerrainOverrides(),
+    landmarkOverrides: getLandmarkOverrides(),
+    surfaceTextures: getSurfaceTextures(),
     placements,
     stickers: editorState.stickers
   };
@@ -1439,7 +1555,7 @@ function exportTownLayout() {
   a.remove();
   URL.revokeObjectURL(url);
 
-  updateStatusBanner(`Exported town_layout.json (${placements.length} placements + terrainOverrides)`);
+  updateStatusBanner(`Exported town_layout.json (${placements.length} placements, landmarks & surfaces)`);
 }
 
 /* =========================================================
@@ -1458,7 +1574,8 @@ function switchDrawerTab(tabName) {
   if (isTerrain) {
     clearGhost();
     syncTerrainControlsUI();
-    updateStatusBanner('Terrain Mode — adjust zone Height (Y) & Slope Tilt');
+    syncSurfaceControlsUI();
+    updateStatusBanner('Terrain & Surfaces — adjust zones, roads & ground textures');
   } else {
     renderAssetList();
     updateStatusBanner('Select Mode — tap any placed object to edit, or pick an asset');
@@ -1486,6 +1603,27 @@ function syncTerrainControlsUI() {
 
   terrainTiltZSlider.value = String(cur.tiltZ);
   terrainTiltZVal.textContent = `${cur.tiltZ.toFixed(1)}°`;
+}
+
+function getGrassSandOptionValue(tex) {
+  const g = tex.grass === 'GroundGrass';
+  const s = tex.sand === 'GroundSand';
+  if (g && s) return 'both';
+  if (g) return 'grass';
+  if (s) return 'sand';
+  return 'default';
+}
+
+function syncSurfaceControlsUI() {
+  const { surfaceRoadSelect, surfaceRoadScaleSlider, surfaceRoadScaleVal, surfacePlazaSelect, surfaceGrassSandSelect } = editorState.ui;
+  if (!surfaceRoadSelect) return;
+
+  const cur = getSurfaceTextures();
+  surfaceRoadSelect.value = cur.road || 'GroundTiles';
+  surfaceRoadScaleSlider.value = String(cur.roadRepeatScale ?? 1.0);
+  surfaceRoadScaleVal.textContent = `${Number(cur.roadRepeatScale ?? 1.0).toFixed(1)}x`;
+  surfacePlazaSelect.value = cur.plaza || 'default';
+  surfaceGrassSandSelect.value = getGrassSandOptionValue(cur);
 }
 
 function setSelectedCategory(cat, { scrollPill = false } = {}) {
@@ -1595,9 +1733,54 @@ function buildEditorUI() {
 
         <div class="terrain-actions">
           <button type="button" id="terrain-btn-reset-zone" class="ed-btn ed-btn-soft">Reset Zone</button>
-          <button type="button" id="terrain-btn-reset-all" class="ed-btn ed-btn-danger">Reset All</button>
+          <button type="button" id="terrain-btn-reset-all" class="ed-btn ed-btn-danger">Reset Terrain</button>
         </div>
-        <p class="terrain-hint">Saved automatically into <code>terrainOverrides</code> when you click <strong>Export JSON</strong>.</p>
+
+        <div style="margin-top:6px;padding-top:8px;border-top:1px solid rgba(52,41,35,0.12);display:flex;flex-direction:column;gap:7px;">
+          <span class="terrain-field-label" style="margin-bottom:0;">Surface &amp; Road Textures</span>
+
+          <div class="terrain-slider-card">
+            <label class="terrain-field-label" for="surface-road-select" style="margin-bottom:0;">Road Texture</label>
+            <select id="surface-road-select" class="editor-cat-select terrain-zone-select">
+              <option value="GroundTiles">GroundTiles</option>
+              <option value="GroundTiles2">GroundTiles2</option>
+              <option value="GroundTilesBroken">GroundTilesBroken</option>
+              <option value="none">None (Off)</option>
+            </select>
+            <div class="terrain-slider-head" style="margin-top:2px;">
+              <span>Road UV Repeat Scale</span>
+              <strong id="surface-road-scale-val">1.0x</strong>
+            </div>
+            <input type="range" id="surface-road-scale-slider" class="terrain-slider" min="0.4" max="3.0" step="0.1" value="1.0" />
+          </div>
+
+          <div class="terrain-slider-card">
+            <label class="terrain-field-label" for="surface-plaza-select" style="margin-bottom:0;">Plaza Paving Texture</label>
+            <select id="surface-plaza-select" class="editor-cat-select terrain-zone-select">
+              <option value="default">Default Flat</option>
+              <option value="GroundTiles">GroundTiles</option>
+              <option value="GroundTiles2">GroundTiles2</option>
+              <option value="GroundTilesBroken">GroundTilesBroken</option>
+            </select>
+          </div>
+
+          <div class="terrain-slider-card">
+            <label class="terrain-field-label" for="surface-grass-sand-select" style="margin-bottom:0;">Grass &amp; Sand Texture</label>
+            <select id="surface-grass-sand-select" class="editor-cat-select terrain-zone-select">
+              <option value="default">Default Flat</option>
+              <option value="both">GroundGrass &amp; GroundSand</option>
+              <option value="grass">GroundGrass Only</option>
+              <option value="sand">GroundSand Only</option>
+            </select>
+          </div>
+
+          <div class="terrain-actions">
+            <button type="button" id="surface-btn-reset" class="ed-btn ed-btn-soft">Reset Surfaces</button>
+            <button type="button" id="landmarks-btn-reset" class="ed-btn ed-btn-soft">Reset Landmarks</button>
+          </div>
+        </div>
+
+        <p class="terrain-hint">Terrain, surfaces &amp; landmark edits save into <code>town_layout.json</code> on <strong>Export JSON</strong>.</p>
       </div>
     </aside>
 
@@ -1654,6 +1837,13 @@ function buildEditorUI() {
     terrainTiltZVal: root.querySelector('#terrain-tiltz-val'),
     terrainResetZone: root.querySelector('#terrain-btn-reset-zone'),
     terrainResetAll: root.querySelector('#terrain-btn-reset-all'),
+    surfaceRoadSelect: root.querySelector('#surface-road-select'),
+    surfaceRoadScaleSlider: root.querySelector('#surface-road-scale-slider'),
+    surfaceRoadScaleVal: root.querySelector('#surface-road-scale-val'),
+    surfacePlazaSelect: root.querySelector('#surface-plaza-select'),
+    surfaceGrassSandSelect: root.querySelector('#surface-grass-sand-select'),
+    surfaceResetBtn: root.querySelector('#surface-btn-reset'),
+    landmarksResetBtn: root.querySelector('#landmarks-btn-reset'),
     status: root.querySelector('#editor-status'),
     inspector: root.querySelector('#editor-inspector'),
     inspName: root.querySelector('#inspector-name'),
@@ -1733,6 +1923,50 @@ function buildEditorUI() {
     syncTerrainControlsUI();
     persistTerrainOverridesLocal();
     updateStatusBanner('Reset all terrain zones to default heights');
+  });
+
+  // Live Surface & Road Texture Controls
+  editorState.ui.surfaceRoadSelect.addEventListener('change', (e) => {
+    applySurfaceTextures({ road: e.target.value });
+    persistSurfaceTexturesLocal();
+    updateStatusBanner(`Road texture: ${e.target.value}`);
+  });
+
+  editorState.ui.surfaceRoadScaleSlider.addEventListener('input', (e) => {
+    const val = parseFloat(e.target.value);
+    const updated = applySurfaceTextures({ roadRepeatScale: val });
+    editorState.ui.surfaceRoadScaleVal.textContent = `${updated.roadRepeatScale.toFixed(1)}x`;
+    persistSurfaceTexturesLocal();
+  });
+
+  editorState.ui.surfacePlazaSelect.addEventListener('change', (e) => {
+    applySurfaceTextures({ plaza: e.target.value });
+    persistSurfaceTexturesLocal();
+    updateStatusBanner(`Plaza paving: ${e.target.value}`);
+  });
+
+  editorState.ui.surfaceGrassSandSelect.addEventListener('change', (e) => {
+    const mode = e.target.value;
+    applySurfaceTextures({
+      grass: mode === 'both' || mode === 'grass' ? 'GroundGrass' : 'default',
+      sand: mode === 'both' || mode === 'sand' ? 'GroundSand' : 'default'
+    });
+    persistSurfaceTexturesLocal();
+    updateStatusBanner(`Grass & sand surface updated`);
+  });
+
+  editorState.ui.surfaceResetBtn.addEventListener('click', () => {
+    applySurfaceTextures({ ...DEFAULT_SURFACE_TEXTURES });
+    syncSurfaceControlsUI();
+    persistSurfaceTexturesLocal();
+    updateStatusBanner('Reset surface & road textures to defaults');
+  });
+
+  editorState.ui.landmarksResetBtn.addEventListener('click', () => {
+    selectPlacedItem(null);
+    resetAllLandmarks();
+    persistLandmarkOverridesLocal();
+    updateStatusBanner('Restored all hero landmarks to default positions');
   });
 
   // Inspector controls
@@ -1925,7 +2159,7 @@ function updateInspectorUI() {
     inspDelete.hidden = true;
   } else {
     const obj = item.object;
-    inspName.textContent = item.name;
+    inspName.textContent = item.isLandmark ? `${item.name} (Landmark)` : item.name;
     const deg = Math.round((obj.rotation.y * 180) / Math.PI);
     inspCoords.textContent = `Y: ${obj.position.y.toFixed(2)} · ${deg}° · ${obj.scale.x.toFixed(2)}x`;
     inspMove.hidden = false;
@@ -1968,7 +2202,8 @@ export function setBuildMode(enabled) {
   } else {
     if (editorState.drawerTab === 'terrain') {
       syncTerrainControlsUI();
-      updateStatusBanner('Terrain Mode — adjust zone Height (Y) & Slope Tilt');
+      syncSurfaceControlsUI();
+      updateStatusBanner('Terrain & Surfaces — adjust zones, roads & ground textures');
     } else {
       enterSelectMode();
     }

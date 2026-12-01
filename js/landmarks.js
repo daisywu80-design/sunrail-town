@@ -19,9 +19,137 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const ACTIVE_LANDMARK_GLBS = Object.freeze({
-  windmill: './assets/landmarks/Windmill by Poly by Google - aimCZwA8rd6.glb',
   lighthouse: './assets/landmarks/Lighthouse by Poly by Google - bk72ChfpGo-.glb'
 });
+
+// Editable hero landmark registry exposed to js/editor.js
+export const editableLandmarks = [];
+
+function round3(n) {
+  return Math.round(n * 1000) / 1000;
+}
+
+function registerEditableLandmark(id, name, object) {
+  object.userData.landmarkId = id;
+  object.userData.landmarkName = name;
+
+  const defaultTransform = {
+    position: { x: round3(object.position.x), y: round3(object.position.y), z: round3(object.position.z) },
+    rotation: { x: round3(object.rotation.x), y: round3(object.rotation.y), z: round3(object.rotation.z) },
+    scale: { x: round3(object.scale.x), y: round3(object.scale.y), z: round3(object.scale.z) }
+  };
+
+  const existingIdx = editableLandmarks.findIndex((item) => item.id === id);
+  const record = { id, name, object, defaultTransform, deleted: false, isLandmark: true };
+  if (existingIdx >= 0) {
+    editableLandmarks[existingIdx] = record;
+  } else {
+    editableLandmarks.push(record);
+  }
+  return record;
+}
+
+function parseOverrideVec3(val, fallback) {
+  if (Array.isArray(val)) {
+    return {
+      x: Number.isFinite(Number(val[0])) ? Number(val[0]) : fallback.x,
+      y: Number.isFinite(Number(val[1])) ? Number(val[1]) : fallback.y,
+      z: Number.isFinite(Number(val[2])) ? Number(val[2]) : fallback.z
+    };
+  }
+  if (val && typeof val === 'object') {
+    return {
+      x: Number.isFinite(Number(val.x)) ? Number(val.x) : fallback.x,
+      y: Number.isFinite(Number(val.y)) ? Number(val.y) : fallback.y,
+      z: Number.isFinite(Number(val.z)) ? Number(val.z) : fallback.z
+    };
+  }
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    return { x: val, y: val, z: val };
+  }
+  return { ...fallback };
+}
+
+export function getEditableLandmarks() {
+  return editableLandmarks;
+}
+
+export function setLandmarkDeleted(landmarkId, deleted = true) {
+  const rec = editableLandmarks.find((l) => l.id === landmarkId);
+  if (!rec) return false;
+  rec.deleted = Boolean(deleted);
+  rec.object.visible = !rec.deleted;
+  return true;
+}
+
+export function applyLandmarkOverrides(overrides = {}) {
+  const map = overrides && typeof overrides === 'object' ? overrides : {};
+  for (const rec of editableLandmarks) {
+    const def = rec.defaultTransform;
+    const cfg = map[rec.id];
+
+    if (!cfg || typeof cfg !== 'object') {
+      rec.object.position.set(def.position.x, def.position.y, def.position.z);
+      rec.object.rotation.set(def.rotation.x, def.rotation.y, def.rotation.z);
+      rec.object.scale.set(def.scale.x, def.scale.y, def.scale.z);
+      rec.deleted = false;
+      rec.object.visible = true;
+      continue;
+    }
+
+    const pos = parseOverrideVec3(cfg.position, def.position);
+    const rot = parseOverrideVec3(cfg.rotation, def.rotation);
+    const scl = parseOverrideVec3(cfg.scale, def.scale);
+
+    rec.object.position.set(round3(pos.x), round3(pos.y), round3(pos.z));
+    rec.object.rotation.set(round3(rot.x), round3(rot.y), round3(rot.z));
+    rec.object.scale.set(
+      Math.min(20, Math.max(0.05, round3(scl.x))),
+      Math.min(20, Math.max(0.05, round3(scl.y))),
+      Math.min(20, Math.max(0.05, round3(scl.z)))
+    );
+    rec.deleted = Boolean(cfg.deleted);
+    rec.object.visible = !rec.deleted;
+    rec.object.updateMatrixWorld(true);
+  }
+}
+
+export function getLandmarkOverrides() {
+  const out = {};
+  const eps = 0.002;
+  const vecChanged = (cur, def) =>
+    Math.abs(cur.x - def.x) > eps ||
+    Math.abs(cur.y - def.y) > eps ||
+    Math.abs(cur.z - def.z) > eps;
+
+  for (const rec of editableLandmarks) {
+    const obj = rec.object;
+    const def = rec.defaultTransform;
+    const pos = { x: round3(obj.position.x), y: round3(obj.position.y), z: round3(obj.position.z) };
+    const rot = { x: round3(obj.rotation.x), y: round3(obj.rotation.y), z: round3(obj.rotation.z) };
+    const scl = { x: round3(obj.scale.x), y: round3(obj.scale.y), z: round3(obj.scale.z) };
+
+    const modified =
+      rec.deleted ||
+      vecChanged(pos, def.position) ||
+      vecChanged(rot, def.rotation) ||
+      vecChanged(scl, def.scale);
+
+    if (modified) {
+      out[rec.id] = {
+        position: pos,
+        rotation: rot,
+        scale: scl,
+        ...(rec.deleted ? { deleted: true } : {})
+      };
+    }
+  }
+  return out;
+}
+
+export function resetAllLandmarks() {
+  applyLandmarkOverrides({});
+}
 
 const landmarkLoader = new GLTFLoader();
 
@@ -138,10 +266,8 @@ const animState = {
   fountainRipples: [],
   clockMinuteHands: [],
   clockHourHands: [],
-  windmillHub: null,
   beaconRig: null,
-  seaplaneGroup: null,
-  seaplaneBaseY: -0.52,
+  seaplaneBobGroup: null,
   seaplaneProp: null,
   petalInst: null,
   petalSeeds: [],
@@ -251,6 +377,7 @@ function buildTownFountain(parent, pos = { x: -1, y: 0.06, z: 2 }) {
   animState.fountainDrops = dropInst;
 
   parent.add(group);
+  registerEditableLandmark('landmark_fountain', 'Town Fountain', group);
   return group;
 }
 
@@ -372,6 +499,7 @@ function buildBrickClocktower(parent, pos = { x: 6.8, y: 0.06, z: -7.8 }) {
   tower.add(orb);
 
   parent.add(tower);
+  registerEditableLandmark('landmark_clocktower', 'Brick Clocktower', tower);
   return tower;
 }
 
@@ -387,10 +515,6 @@ function buildHarvestFarmEnsemble(farmParent) {
   const woodMat = new THREE.MeshStandardMaterial({ color: PALETTE.woodWarm, roughness: 0.86, flatShading: true });
   const darkWoodMat = new THREE.MeshStandardMaterial({ color: PALETTE.woodDark, roughness: 0.9, flatShading: true });
   const stoneMat = new THREE.MeshStandardMaterial({ color: PALETTE.stoneMid, roughness: 0.92, flatShading: true });
-  const sailMat = new THREE.MeshStandardMaterial({ color: PALETTE.sailCream, roughness: 0.82, side: THREE.DoubleSide });
-  const barnRedMat = new THREE.MeshStandardMaterial({ color: PALETTE.barnRed, roughness: 0.82, flatShading: true });
-  const barnTrimMat = new THREE.MeshStandardMaterial({ color: PALETTE.barnTrim, roughness: 0.78, flatShading: true });
-  const roofDarkMat = new THREE.MeshStandardMaterial({ color: 0x56433a, roughness: 0.88, flatShading: true });
   const ghFrameMat = new THREE.MeshStandardMaterial({ color: PALETTE.greenhouseFrame, roughness: 0.78, flatShading: true });
   const ghGlassMat = new THREE.MeshStandardMaterial({
     color: PALETTE.greenhouseGlass,
@@ -400,65 +524,11 @@ function buildHarvestFarmEnsemble(farmParent) {
     opacity: 0.48
   });
 
-  // --- A. Windmill .glb Model (-34.2, 0.05, 13.6, ~9.5u tall, rotY 0.55 rad) ---
-  const mill = new THREE.Group();
-  mill.name = 'hero-glb-windmill';
-  mill.position.set(-34.2, 0.05, 13.6);
-  mill.rotation.y = 0.55;
-  farm.add(mill);
+  // North-West farm space (-34.2, 13.6 and -27.6, 12.6) is intentionally open for custom .glb buildings.
 
-  loadGroundedLandmarkGLB(ACTIVE_LANDMARK_GLBS.windmill, 9.5)
-    .then(({ root }) => {
-      mill.add(root);
-    })
-    .catch((err) => {
-      console.warn('[Sunrail Landmarks] Could not load Windmill GLB:', err?.message || err);
-    });
-
-  // --- B. Cozy Red Barn (-27.6, 0.05, 12.6) ---
-  const barn = new THREE.Group();
-  barn.position.set(-27.6, 0.05, 12.6);
-  barn.rotation.y = 0.22;
-
-  const barnWalls = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.4, 4.6), barnRedMat);
-  barnWalls.position.y = 1.7;
-  barnWalls.castShadow = true;
-  barnWalls.receiveShadow = true;
-  barn.add(barnWalls);
-
-  const gambrel = new THREE.Shape();
-  gambrel.moveTo(-3.05, 0);
-  gambrel.lineTo(-2.2, 1.55);
-  gambrel.lineTo(0, 2.35);
-  gambrel.lineTo(2.2, 1.55);
-  gambrel.lineTo(3.05, 0);
-  gambrel.closePath();
-
-  const roofGeo = new THREE.ExtrudeGeometry(gambrel, { depth: 5.0, bevelEnabled: false });
-  roofGeo.translate(0, 0, -2.5);
-  const barnRoof = new THREE.Mesh(roofGeo, roofDarkMat);
-  barnRoof.position.y = 3.35;
-  barnRoof.castShadow = true;
-  barn.add(barnRoof);
-
-  const doorOuter = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.4, 0.16), barnTrimMat);
-  doorOuter.position.set(0, 1.2, 2.32);
-  const doorInner = new THREE.Mesh(new THREE.BoxGeometry(1.82, 2.16, 0.18), barnRedMat);
-  doorInner.position.set(0, 1.2, 2.34);
-  const doorCross1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 0.2), barnTrimMat);
-  doorCross1.position.set(0, 1.2, 2.36);
-  doorCross1.rotation.z = 0.72;
-  const doorCross2 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 0.2), barnTrimMat);
-  doorCross2.position.set(0, 1.2, 2.36);
-  doorCross2.rotation.z = -0.72;
-  const loftWin = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.18), barnTrimMat);
-  loftWin.position.set(0, 4.15, 2.45);
-  barn.add(doorOuter, doorInner, doorCross1, doorCross2, loftWin);
-
-  farm.add(barn);
-
-  // --- C. Glass Greenhouse (-21.2, 0.05, 14.8) ---
+  // --- Glass Greenhouse (-21.2, 0.05, 14.8) [Editable Landmark] ---
   const gh = new THREE.Group();
+  gh.name = 'hero-glass-greenhouse';
   gh.position.set(-21.2, 0.05, 14.8);
   gh.rotation.y = -0.25;
 
@@ -504,6 +574,7 @@ function buildHarvestFarmEnsemble(farmParent) {
   });
 
   farm.add(gh);
+  registerEditableLandmark('landmark_greenhouse', 'Glass Greenhouse', gh);
 
   // --- D. Expanded Lush Instanced Wheat Field, Pumpkin Patch & Veggie Furrows (z: 19.6..37.8) ---
   // North edge stays clear of the delivery van at (-33.5, 0.055, 17.6) & upper farm buildings
@@ -742,6 +813,7 @@ function buildCoastalLighthouse(seHeadlandParent) {
 
   group.add(lh);
   seHeadlandParent.add(group);
+  registerEditableLandmark('landmark_lighthouse', 'Coastal Lighthouse', lh);
   return group;
 }
 
@@ -850,6 +922,7 @@ function buildHarborBoathouse(parent, pos = { x: 27.8, y: -0.35, z: 23.6 }) {
   });
 
   parent.add(group);
+  registerEditableLandmark('landmark_harbor_shack', 'Harbor Boathouse', group);
   return group;
 }
 
@@ -858,10 +931,15 @@ function buildHarborBoathouse(parent, pos = { x: 27.8, y: -0.35, z: 23.6 }) {
    ========================================================= */
 
 function buildYellowSeaplane(parent, pos = { x: 40.8, y: -0.52, z: 41.2 }) {
+  const outer = new THREE.Group();
+  outer.name = 'hero-yellow-seaplane';
+  outer.position.set(pos.x, pos.y, pos.z);
+  outer.rotation.y = -0.52;
+
+  // Inner bobGroup animates gently while outer stays freely editable in Map Builder
   const plane = new THREE.Group();
-  plane.name = 'hero-yellow-seaplane';
-  plane.position.set(pos.x, pos.y, pos.z);
-  plane.rotation.y = -0.52;
+  plane.name = 'seaplane-bob-rig';
+  outer.add(plane);
 
   const yellowMat = new THREE.MeshStandardMaterial({ color: PALETTE.planeYellow, roughness: 0.45, metalness: 0.12, flatShading: true });
   const stripeMat = new THREE.MeshStandardMaterial({ color: PALETTE.planeStripe, roughness: 0.55, flatShading: true });
@@ -948,12 +1026,12 @@ function buildYellowSeaplane(parent, pos = { x: 40.8, y: -0.52, z: 41.2 }) {
   propRig.add(spinner, blade);
   plane.add(propRig);
 
-  animState.seaplaneGroup = plane;
-  animState.seaplaneBaseY = pos.y;
+  animState.seaplaneBobGroup = plane;
   animState.seaplaneProp = propRig;
 
-  parent.add(plane);
-  return plane;
+  parent.add(outer);
+  registerEditableLandmark('landmark_seaplane', 'Yellow Seaplane', outer);
+  return outer;
 }
 
 /* =========================================================
@@ -1073,8 +1151,8 @@ export function initLandmarks({
     ? buildEastHillSakuraGrove(eastSlopeParent, evaluateEastSlopeY)
     : null;
 
-  console.info('[Sunrail Landmarks] Procedural hero landmarks initialized (fountain, clocktower, farm, lighthouse, dock boathouse, seaplane, sakura grove).');
-  return { fountain, clocktower, farm, lighthouse, boathouse, seaplane, sakura };
+  console.info('[Sunrail Landmarks] Hero landmarks initialized (6 editable landmarks registered; Windmill & Red Barn removed).');
+  return { fountain, clocktower, farm, lighthouse, boathouse, seaplane, sakura, editableLandmarks };
 }
 
 export function updateLandmarks(delta, elapsed) {
@@ -1107,10 +1185,6 @@ export function updateLandmarks(delta, elapsed) {
     for (const h of animState.clockHourHands) h.rotation.z = hourAngle;
   }
 
-  if (animState.windmillHub) {
-    animState.windmillHub.rotation.z -= delta * 0.65;
-  }
-
   if (animState.wheatInst && animState.wheatBase.length > 0) {
     for (let i = 0; i < animState.wheatBase.length; i++) {
       const w = animState.wheatBase[i];
@@ -1128,10 +1202,10 @@ export function updateLandmarks(delta, elapsed) {
     animState.beaconRig.rotation.y += delta * 0.55;
   }
 
-  if (animState.seaplaneGroup) {
-    animState.seaplaneGroup.position.y = animState.seaplaneBaseY + Math.sin(elapsed * 1.6) * 0.14;
-    animState.seaplaneGroup.rotation.z = Math.sin(elapsed * 1.25) * 0.035;
-    animState.seaplaneGroup.rotation.x = Math.cos(elapsed * 1.05) * 0.025;
+  if (animState.seaplaneBobGroup) {
+    animState.seaplaneBobGroup.position.y = Math.sin(elapsed * 1.6) * 0.14;
+    animState.seaplaneBobGroup.rotation.z = Math.sin(elapsed * 1.25) * 0.035;
+    animState.seaplaneBobGroup.rotation.x = Math.cos(elapsed * 1.05) * 0.025;
   }
   if (animState.seaplaneProp) {
     animState.seaplaneProp.rotation.z += delta * 4.2;

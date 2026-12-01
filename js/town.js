@@ -127,6 +127,14 @@ export const EDITABLE_TERRAIN_DEFS = Object.freeze([
   }
 ]);
 
+export const DEFAULT_SURFACE_TEXTURES = Object.freeze({
+  road: 'GroundTiles',   // 'GroundTiles' | 'GroundTiles2' | 'GroundTilesBroken' | 'none'
+  roadRepeatScale: 1.0,  // 0.4 .. 3.0
+  plaza: 'default',      // 'default' | 'GroundTiles' | 'GroundTiles2' | 'GroundTilesBroken'
+  grass: 'default',      // 'default' | 'GroundGrass'
+  sand: 'default'        // 'default' | 'GroundSand'
+});
+
 export const townContext = {
   scene: null,
   camera: null,
@@ -137,6 +145,7 @@ export const townContext = {
   zones: TOWN_ZONES,
   terrainGroups: {},
   terrainOverrides: {},
+  surfaceTextures: { ...DEFAULT_SURFACE_TEXTURES },
   initialized: false
 };
 
@@ -292,7 +301,33 @@ function createOverhangingGrassCap(pointsXZ, topY, capThickness = 0.65, overhang
   const faceted = geo.toNonIndexed();
   geo.dispose();
   faceted.computeVertexNormals();
+  applyWorldPlanarUVs(faceted, 7.5);
   return faceted;
+}
+
+function applyWorldPlanarUVs(geometry, tileSize = 7.5) {
+  const pos = geometry.attributes.position;
+  if (!pos) return;
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uvs[i * 2] = pos.getX(i) / tileSize;
+    uvs[i * 2 + 1] = pos.getZ(i) / tileSize;
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+}
+
+function applyBoxWorldUVs(geometry, width, depth, tileSize = 4.0) {
+  const uv = geometry.attributes.uv;
+  const norm = geometry.attributes.normal;
+  if (!uv || !norm) return;
+  const repX = Math.max(0.5, width / tileSize);
+  const repZ = Math.max(0.5, depth / tileSize);
+  for (let i = 0; i < uv.count; i++) {
+    if (Math.abs(norm.getY(i)) > 0.5) {
+      uv.setXY(i, uv.getX(i) * repX, uv.getY(i) * repZ);
+    }
+  }
+  uv.needsUpdate = true;
 }
 
 /* =========================================================
@@ -491,6 +526,7 @@ function buildSlopedHillsideMesh(pointsXZ, evalTopY, bottomY, grassMat, cliffMat
   const grassGeo = new THREE.BufferGeometry();
   grassGeo.setAttribute('position', new THREE.BufferAttribute(allGrassVerts, 3));
   grassGeo.computeVertexNormals();
+  applyWorldPlanarUVs(grassGeo, 7.5);
 
   const grassMesh = new THREE.Mesh(grassGeo, grassMat);
   grassMesh.castShadow = true;
@@ -780,8 +816,27 @@ function createIslandGeography(groundMeshes) {
     return cap;
   }
 
-  function addBox(targetParent, w, h, d, x, topY, z, mat, { name = '', isGround = false, castShadow = true } = {}) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  // Save references to terrain materials so live surface texture swaps update every zone immediately
+  surfaceRefs.grassMats = [
+    { mat: mats.emeraldGrass, baseColor: PALETTE.emeraldGrass, texturedTint: 0xf4ffe8 },
+    { mat: mats.lushGrass, baseColor: PALETTE.lushGrass, texturedTint: 0xffffff },
+    { mat: mats.meadowGrass, baseColor: PALETTE.meadowGrass, texturedTint: 0xe6f5d8 }
+  ];
+  surfaceRefs.sandMats = [
+    { mat: mats.sand, baseColor: PALETTE.sand, texturedTint: 0xffffff }
+  ];
+  surfaceRefs.plazaMats = [
+    { mat: mats.plazaLight, baseColor: PALETTE.plazaLight, texturedTint: 0xffffff },
+    { mat: mats.plazaMid, baseColor: PALETTE.plazaMid, texturedTint: 0xf3ebe0 },
+    { mat: mats.plazaWarm, baseColor: PALETTE.plazaWarm, texturedTint: 0xebe0d0 }
+  ];
+
+  function addBox(targetParent, w, h, d, x, topY, z, mat, { name = '', isGround = false, castShadow = true, uvTileSize = 0 } = {}) {
+    const geo = new THREE.BoxGeometry(w, h, d);
+    if (uvTileSize > 0) {
+      applyBoxWorldUVs(geo, w, d, uvTileSize);
+    }
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, topY - h / 2, z);
     mesh.castShadow = castShadow;
     mesh.receiveShadow = true;
@@ -1021,7 +1076,8 @@ function createIslandGeography(groundMeshes) {
   addBox(marketParent, 15.6, 0.08, 12.8, -30, 4.57, -6, mats.plazaLight, {
     name: 'market-cobble-pad',
     isGround: true,
-    castShadow: false
+    castShadow: false,
+    uvTileSize: 4.0
   });
 
   // Multi-flight walled stone staircase descending East from Market Terrace (Y = 4.5 -> Y = 0) to Center Plaza
@@ -1083,7 +1139,8 @@ function createIslandGeography(groundMeshes) {
   addBox(island, 29.8, 0.08, 25.8, -1, 0.06, 1, mats.plazaLight, {
     name: 'center-cobblestone-plaza',
     isGround: true,
-    castShadow: false
+    castShadow: false,
+    uvTileSize: 4.0
   });
 
   const plazaInlays = [
@@ -1093,7 +1150,7 @@ function createIslandGeography(groundMeshes) {
     [7.4, 8.0, 9.2, 7.6, mats.plazaMid]
   ];
   plazaInlays.forEach(([px, pz, pw, pd, pmat], idx) => {
-    addBox(island, pw, 0.02, pd, px, 0.064, pz, pmat, { name: `plaza-inlay-${idx}`, castShadow: false });
+    addBox(island, pw, 0.02, pd, px, 0.064, pz, pmat, { name: `plaza-inlay-${idx}`, castShadow: false, uvTileSize: 4.0 });
   });
 
   const courtRing = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 6.0, 0.04, 16), mats.plazaCurb);
@@ -1133,7 +1190,8 @@ function createIslandGeography(groundMeshes) {
   addBox(farmParent, 21.4, 0.45, 33.0, -28, 0.03, 24.0, mats.meadowGrass, {
     name: 'sw-farm-valley-grass',
     isGround: true,
-    castShadow: false
+    castShadow: false,
+    uvTileSize: 7.5
   });
   addBox(farmParent, 18.0, 0.06, 29.0, -28.4, 0.055, 24.3, mats.farmSoil, {
     name: 'sw-farm-valley-soil',
@@ -1172,92 +1230,200 @@ function createIslandGeography(groundMeshes) {
 
 
 /* =========================================================
-   Textured Cobblestone Town Roads (Y = 0.075)
-   Uses ./assets/texture png/GroundTilesColor.png + Normal & Broken variants
+   Editable 8-PNG Surface & Road Texture Engine (./assets/texture png/)
+   - GroundTilesColor/Normal, GroundTiles2Color/Normal, GroundTilesBrokenColor/Normal
+   - GroundGrassColor, GroundSandColor
    ========================================================= */
 
-const ROAD_TEXTURE_PATHS = Object.freeze({
-  tilesColor: './assets/texture png/GroundTilesColor.png',
-  tilesNormal: './assets/texture png/GroundTilesNormal.png',
-  brokenColor: './assets/texture png/GroundTilesBrokenColor.png',
-  brokenNormal: './assets/texture png/GroundTilesBrokenNormal.png'
+const SURFACE_TEXTURE_PATHS = Object.freeze({
+  GroundTiles: {
+    color: './assets/texture png/GroundTilesColor.png',
+    normal: './assets/texture png/GroundTilesNormal.png'
+  },
+  GroundTiles2: {
+    color: './assets/texture png/GroundTiles2Color.png',
+    normal: './assets/texture png/GroundTiles2Normal.png'
+  },
+  GroundTilesBroken: {
+    color: './assets/texture png/GroundTilesBrokenColor.png',
+    normal: './assets/texture png/GroundTilesBrokenNormal.png'
+  },
+  GroundGrass: {
+    color: './assets/texture png/GroundGrassColor.png',
+    normal: null
+  },
+  GroundSand: {
+    color: './assets/texture png/GroundSandColor.png',
+    normal: null
+  }
 });
 
-const roadImageLoader = new THREE.ImageLoader();
-const roadImageCache = new Map();
+const surfaceImageLoader = new THREE.ImageLoader();
+const surfaceImageCache = new Map();
+const surfaceTexturePairCache = new Map(); // presetKey -> Promise<{ colorTex, normalTex }>
 
-function loadSharedRoadImage(rawPath) {
-  if (roadImageCache.has(rawPath)) return roadImageCache.get(rawPath);
+const surfaceRefs = {
+  grassMats: [],
+  sandMats: [],
+  plazaMats: [],
+  roadsGroup: null,
+  roadEntries: [] // [{ mesh, mat, baseRepeatX, baseRepeatY, weathered }]
+};
+
+function loadSharedSurfaceImage(rawPath) {
+  if (!rawPath) return Promise.resolve(null);
+  if (surfaceImageCache.has(rawPath)) return surfaceImageCache.get(rawPath);
   const url = encodeURI(rawPath);
   const promise = new Promise((resolve) => {
-    roadImageLoader.load(
+    surfaceImageLoader.load(
       url,
       (img) => resolve(img),
       undefined,
       (err) => {
-        console.warn(`[Sunrail Roads] Texture unavailable (${url}):`, err?.message || err);
+        console.warn(`[Sunrail Surfaces] Texture unavailable (${url}):`, err?.message || err);
         resolve(null);
       }
     );
   });
-  roadImageCache.set(rawPath, promise);
+  surfaceImageCache.set(rawPath, promise);
   return promise;
 }
 
-function createTiledRoadMaterial({ broken = false, repeatX = 1, repeatY = 1 }) {
-  const mat = new THREE.MeshStandardMaterial({
-    color: broken ? 0xd8cbb6 : 0xe3d8c6,
-    roughness: broken ? 0.92 : 0.86,
-    metalness: 0.02
-  });
+function createTiledTextureFromImage(img, isColor, repeatX = 1, repeatY = 1) {
+  if (!img) return null;
+  const tex = new THREE.Texture(img);
+  tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
 
-  const colorPath = broken ? ROAD_TEXTURE_PATHS.brokenColor : ROAD_TEXTURE_PATHS.tilesColor;
-  const normalPath = broken ? ROAD_TEXTURE_PATHS.brokenNormal : ROAD_TEXTURE_PATHS.tilesNormal;
+function getSharedSurfaceTextures(presetKey) {
+  const spec = SURFACE_TEXTURE_PATHS[presetKey];
+  if (!spec) return Promise.resolve({ colorTex: null, normalTex: null });
+  if (surfaceTexturePairCache.has(presetKey)) return surfaceTexturePairCache.get(presetKey);
 
-  loadSharedRoadImage(colorPath).then((img) => {
-    if (!img) return;
-    const tex = new THREE.Texture(img);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(repeatX, repeatY);
-    tex.anisotropy = 4;
-    tex.needsUpdate = true;
-    mat.map = tex;
-    mat.color.setHex(0xffffff);
-    mat.needsUpdate = true;
-  });
+  const promise = Promise.all([
+    loadSharedSurfaceImage(spec.color),
+    loadSharedSurfaceImage(spec.normal)
+  ]).then(([colorImg, normalImg]) => ({
+    colorTex: createTiledTextureFromImage(colorImg, true, 1, 1),
+    normalTex: createTiledTextureFromImage(normalImg, false, 1, 1)
+  }));
 
-  loadSharedRoadImage(normalPath).then((img) => {
-    if (!img) return;
-    const tex = new THREE.Texture(img);
-    tex.colorSpace = THREE.LinearSRGBColorSpace;
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(repeatX, repeatY);
-    tex.anisotropy = 4;
-    tex.needsUpdate = true;
-    mat.normalMap = tex;
-    mat.normalScale.set(0.65, 0.65);
-    mat.needsUpdate = true;
-  });
+  surfaceTexturePairCache.set(presetKey, promise);
+  return promise;
+}
 
-  return mat;
+async function applyRoadSurfaceTextures(roadPreset, repeatScale) {
+  if (!surfaceRefs.roadsGroup) return;
+
+  const isOff = roadPreset === 'none';
+  surfaceRefs.roadsGroup.visible = !isOff;
+  if (isOff) return;
+
+  const activeKey = SURFACE_TEXTURE_PATHS[roadPreset] ? roadPreset : 'GroundTiles';
+  const spec = SURFACE_TEXTURE_PATHS[activeKey];
+  const [colorImg, normalImg] = await Promise.all([
+    loadSharedSurfaceImage(spec.color),
+    loadSharedSurfaceImage(spec.normal)
+  ]);
+
+  // Guard if user switched presets while async load was in flight
+  if (townContext.surfaceTextures.road !== roadPreset) return;
+
+  const scale = THREE.MathUtils.clamp(Number(repeatScale) || 1.0, 0.35, 3.5);
+  for (const entry of surfaceRefs.roadEntries) {
+    const repX = Math.max(0.25, entry.baseRepeatX * scale);
+    const repY = Math.max(0.25, entry.baseRepeatY * scale);
+
+    entry.mat.map?.dispose();
+    entry.mat.normalMap?.dispose();
+
+    const cTex = createTiledTextureFromImage(colorImg, true, repX, repY);
+    const nTex = createTiledTextureFromImage(normalImg, false, repX, repY);
+
+    entry.mat.map = cTex;
+    entry.mat.normalMap = nTex;
+    entry.mat.normalScale.set(0.65, 0.65);
+    entry.mat.color.setHex(cTex ? (entry.weathered ? 0xf3eadc : 0xffffff) : (entry.weathered ? 0xd8cbb6 : 0xe3d8c6));
+    entry.mat.roughness = entry.weathered ? 0.92 : 0.86;
+    entry.mat.needsUpdate = true;
+  }
+}
+
+async function applyMaterialGroupTexture(matEntries, presetKey, expectedField) {
+  if (!matEntries?.length) return;
+
+  if (!presetKey || presetKey === 'default' || !SURFACE_TEXTURE_PATHS[presetKey]) {
+    for (const item of matEntries) {
+      item.mat.map = null;
+      item.mat.normalMap = null;
+      item.mat.color.setHex(item.baseColor);
+      item.mat.flatShading = true;
+      item.mat.needsUpdate = true;
+    }
+    return;
+  }
+
+  const { colorTex, normalTex } = await getSharedSurfaceTextures(presetKey);
+  if (townContext.surfaceTextures[expectedField] !== presetKey) return;
+
+  for (const item of matEntries) {
+    item.mat.map = colorTex;
+    item.mat.normalMap = normalTex;
+    if (normalTex) item.mat.normalScale.set(0.55, 0.55);
+    item.mat.color.setHex(colorTex ? item.texturedTint : item.baseColor);
+    item.mat.flatShading = !colorTex;
+    item.mat.needsUpdate = true;
+  }
+}
+
+export function applySurfaceTextures(partial = {}) {
+  const cfg = partial && typeof partial === 'object' ? partial : {};
+  const next = {
+    ...townContext.surfaceTextures,
+    ...(typeof cfg.road === 'string' ? { road: cfg.road } : {}),
+    ...(Number.isFinite(Number(cfg.roadRepeatScale))
+      ? { roadRepeatScale: Math.round(THREE.MathUtils.clamp(Number(cfg.roadRepeatScale), 0.4, 3.0) * 100) / 100 }
+      : {}),
+    ...(typeof cfg.plaza === 'string' ? { plaza: cfg.plaza } : {}),
+    ...(typeof cfg.grass === 'string' ? { grass: cfg.grass } : {}),
+    ...(typeof cfg.sand === 'string' ? { sand: cfg.sand } : {})
+  };
+
+  townContext.surfaceTextures = next;
+
+  applyRoadSurfaceTextures(next.road, next.roadRepeatScale);
+  applyMaterialGroupTexture(surfaceRefs.plazaMats, next.plaza, 'plaza');
+  applyMaterialGroupTexture(surfaceRefs.grassMats, next.grass, 'grass');
+  applyMaterialGroupTexture(surfaceRefs.sandMats, next.sand, 'sand');
+
+  return { ...next };
+}
+
+export function getSurfaceTextures() {
+  return { ...townContext.surfaceTextures };
 }
 
 function buildTexturedTownRoads(parent, groundMeshes) {
   const roads = new THREE.Group();
   roads.name = 'textured-town-roads';
+  surfaceRefs.roadsGroup = roads;
+  surfaceRefs.roadEntries = [];
 
   const ROAD_TOP_Y = 0.075;
   const SLAB_H = 0.022;
   const TILE_SIZE = 3.2;
 
   function addRoadStrip({ name, x, z, width, depth, rotY = 0, broken = false, yBoost = 0 }) {
-    const mat = createTiledRoadMaterial({
-      broken,
-      repeatX: Math.max(0.5, width / TILE_SIZE),
-      repeatY: Math.max(0.5, depth / TILE_SIZE)
+    const mat = new THREE.MeshStandardMaterial({
+      color: broken ? 0xd8cbb6 : 0xe3d8c6,
+      roughness: broken ? 0.92 : 0.86,
+      metalness: 0.02
     });
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, SLAB_H, depth), mat);
     mesh.position.set(x, ROAD_TOP_Y + yBoost - SLAB_H * 0.5, z);
@@ -1267,15 +1433,21 @@ function buildTexturedTownRoads(parent, groundMeshes) {
     mesh.name = name;
     roads.add(mesh);
     groundMeshes.push(mesh);
+
+    surfaceRefs.roadEntries.push({
+      mesh,
+      mat,
+      baseRepeatX: Math.max(0.5, width / TILE_SIZE),
+      baseRepeatY: Math.max(0.5, depth / TILE_SIZE),
+      weathered: broken
+    });
     return mesh;
   }
 
   // -------------------------------------------------------
-  // 1. Main Plaza Promenade (East-West along z = 2.0 from Market Terrace stairs x = -12.5 to river approach x = 13.2)
-  //    Sweeps cleanly around the circular Town Fountain (-1, 2) via a tiled stone ring apron
+  // 1. Main Plaza Promenade (Market Terrace stairs x = -12.5 -> Fountain z = 2 -> lower river bridge x = 13.2)
   // -------------------------------------------------------
 
-  // West Promenade Arm (x: -12.5 to -4.9, z: 2.0)
   addRoadStrip({
     name: 'road-promenade-west',
     x: -8.7,
@@ -1284,7 +1456,6 @@ function buildTexturedTownRoads(parent, groundMeshes) {
     depth: 3.4
   });
 
-  // Market Terrace Stairs Connector (links Market stairs landing at x=-12.5, z=-5.0 down to Promenade at z=2.0)
   addRoadStrip({
     name: 'road-market-stairs-link',
     x: -12.1,
@@ -1297,22 +1468,28 @@ function buildTexturedTownRoads(parent, groundMeshes) {
   // Circular Tiled Stone Apron wrapping smoothly around the Town Fountain (-1, 2)
   const ringOuterR = 5.65;
   const ringInnerR = 3.65;
-  const ringMat = createTiledRoadMaterial({
-    broken: false,
-    repeatX: (ringOuterR * 2) / TILE_SIZE,
-    repeatY: (ringOuterR * 2) / TILE_SIZE
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: 0xe3d8c6,
+    roughness: 0.86,
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: -1
   });
   const fountainApron = new THREE.Mesh(new THREE.RingGeometry(ringInnerR, ringOuterR, 28), ringMat);
   fountainApron.rotation.x = -Math.PI / 2;
-  ringMat.polygonOffset = true;
-  ringMat.polygonOffsetFactor = -1;
   fountainApron.position.set(-1.0, ROAD_TOP_Y + 0.005, 2.0);
   fountainApron.receiveShadow = true;
   fountainApron.name = 'road-fountain-ring';
   roads.add(fountainApron);
   groundMeshes.push(fountainApron);
+  surfaceRefs.roadEntries.push({
+    mesh: fountainApron,
+    mat: ringMat,
+    baseRepeatX: (ringOuterR * 2) / TILE_SIZE,
+    baseRepeatY: (ringOuterR * 2) / TILE_SIZE,
+    weathered: false
+  });
 
-  // East Promenade Arm (x: 2.9 to 13.2, z: 2.0) toward the river & upper/lower footbridges
   addRoadStrip({
     name: 'road-promenade-east',
     x: 8.05,
@@ -1321,7 +1498,6 @@ function buildTexturedTownRoads(parent, groundMeshes) {
     depth: 3.4
   });
 
-  // Weathered SE Riverfront Path connecting East Promenade (x=12.0, z=2.0) down to Lower River Footbridge (z=23.5)
   addRoadStrip({
     name: 'road-se-bridge-avenue',
     x: 11.8,
@@ -1333,10 +1509,9 @@ function buildTexturedTownRoads(parent, groundMeshes) {
   });
 
   // -------------------------------------------------------
-  // 2. North-South Avenue (North Station stairs z = -11.5 past Clocktower & Cafe to southern walkway z = 11.5)
+  // 2. North-South Avenue (North Station stairs z = -11.5 -> Clocktower/Cafe -> South Plaza z = 11.5)
   // -------------------------------------------------------
 
-  // North Station Stairs Connector (from station stairs landing x=-6.0, z=-11.5 east past Clocktower & Cafe)
   addRoadStrip({
     name: 'road-north-station-crosswalk',
     x: -0.6,
@@ -1346,7 +1521,6 @@ function buildTexturedTownRoads(parent, groundMeshes) {
     yBoost: 0.003
   });
 
-  // North Avenue Arm (x = -1.0, z: -11.5 down to Fountain Ring z = -3.4)
   addRoadStrip({
     name: 'road-ns-avenue-north',
     x: -1.0,
@@ -1355,7 +1529,6 @@ function buildTexturedTownRoads(parent, groundMeshes) {
     depth: 8.1
   });
 
-  // Clocktower & Cafe East Plaza Spur (from North Avenue x=0.5 over to Clocktower front x=6.8, z=-4.4)
   addRoadStrip({
     name: 'road-clocktower-cafe-spur',
     x: 4.2,
@@ -1365,7 +1538,6 @@ function buildTexturedTownRoads(parent, groundMeshes) {
     yBoost: 0.002
   });
 
-  // South Avenue Arm (x = -1.0, z: 7.4 from Fountain Ring down to Southern Plaza Walkway z = 11.5)
   addRoadStrip({
     name: 'road-ns-avenue-south',
     x: -1.0,
@@ -1374,7 +1546,6 @@ function buildTexturedTownRoads(parent, groundMeshes) {
     depth: 5.2
   });
 
-  // Southern Plaza Promenade Link (connects South Avenue x=-1.0 east to SE Riverfront Path x=11.8 at z=11.2)
   addRoadStrip({
     name: 'road-south-plaza-walkway',
     x: 5.4,
@@ -1386,11 +1557,9 @@ function buildTexturedTownRoads(parent, groundMeshes) {
   });
 
   // -------------------------------------------------------
-  // 3. Weathered Farm Lane (branching from main avenue at x=-1.0, z=11.2
-  //    west through the wooden Farm Gate at x=-17.2, z=11.2 into the SW Farm yard)
+  // 3. Farm Lane (branching west through wooden Farm Gate x = -17.2, z = 11.2 into SW Farm yard)
   // -------------------------------------------------------
 
-  // Main Avenue to Wooden Farm Gate (x: -18.5 to -1.0, z: 11.2)
   addRoadStrip({
     name: 'road-farm-lane-approach',
     x: -10.4,
@@ -1401,7 +1570,6 @@ function buildTexturedTownRoads(parent, groundMeshes) {
     yBoost: 0.003
   });
 
-  // Weathered Farm Yard Entry Spur (inside the gate, curving gently into SW Farm yard clear of van & barn)
   addRoadStrip({
     name: 'road-farm-yard-entry',
     x: -22.2,
@@ -1414,6 +1582,8 @@ function buildTexturedTownRoads(parent, groundMeshes) {
   });
 
   parent.add(roads);
+  // Apply initial default surface textures (GroundTiles on roads; flat defaults on plaza/grass/sand)
+  applySurfaceTextures(townContext.surfaceTextures);
   return roads;
 }
 
@@ -2248,6 +2418,8 @@ export function initTown(containerId = 'canvas-container') {
   townContext.zones = TOWN_ZONES;
   townContext.initialized = true;
 
+  townContext.applySurfaceTextures = applySurfaceTextures;
+  townContext.getSurfaceTextures = getSurfaceTextures;
   window.SunrailTown = townContext;
   window.__townZones = TOWN_ZONES;
 
