@@ -1,11 +1,11 @@
 /**
  * Sunrail Town — In-Game 3D Map Builder, Auto-Layout Loader, Asset Previews & Sticker Tray
- * Chapter 1, Micro-Steps 3, 4 & 4.5
+ * Chapter 1, Micro-Steps 3, 4, 4.5 & 4A
  *
- * Micro-Step 4.5 Fixes:
- * 1. Always-visible Category Selector (synced compact <select> dropdown + non-shrinking pill bar)
- * 2. Pack PNG colormap fallback & cache (THREE.SRGBColorSpace + flipY = false) for missing/404 maps
- * 3. Automatic vertexColors: true when geometry.attributes.color exists; immutable placed materials
+ * Sub-Step 4A Addition:
+ * - Added assets/train/ -> ./assets/train/train colormap.png (encoded via encodeURI -> train%20colormap.png)
+ *   into PACK_COLORMAP_RULES & LoadingManager redirect so all train tracks, locomotives, trams, and carriages
+ *   render with full SRGBColorSpace + flipY = false colors on both the 3D map and thumbnail previews.
  */
 
 import * as THREE from 'three';
@@ -27,6 +27,7 @@ const PACK_COLORMAP_RULES = Object.freeze([
   { folder: 'assets/mountain/ice/', texturePath: './assets/mountain/ice/T_Mountains_winter_32.png' },
   { folder: 'assets/coaster/', texturePath: './assets/coaster/coaster_olormap.png' },
   { folder: 'assets/house/', texturePath: './assets/house/tiny_treats_texture_1.png' },
+  { folder: 'assets/train/', texturePath: './assets/train/train colormap.png' },
   { folder: 'assets/car/', texturePath: './assets/car/car_colormap.png' }
 ]);
 
@@ -98,7 +99,7 @@ function loadPackColormapTexture(texturePath) {
       (err) => {
         if (!loggedMissingResources.has(encodedUrl)) {
           loggedMissingResources.add(encodedUrl);
-          console.warn(`[Sunrail Editor] Pack colormap PNG unavailable (${texturePath}):`, err?.message || err);
+          console.warn(`[Sunrail Editor] Pack colormap PNG unavailable (${encodedUrl}):`, err?.message || err);
         }
         resolve(null);
       }
@@ -109,13 +110,13 @@ function loadPackColormapTexture(texturePath) {
   return promise;
 }
 
-// Redirect broken glTF "textures/colormap.png" requests inside known packs straight to verified pack PNGs,
-// and log any other missing external texture cleanly once without breaking placement.
+// Redirect broken glTF "textures/colormap.png" or "colormap.png" requests inside known packs
+// straight to verified pack PNGs (with encodeURI so spaces like "train colormap.png" become "train%20colormap.png").
 const loadingManager = new THREE.LoadingManager();
 loadingManager.setURLModifier((url) => {
   const decoded = safeDecodeURI(url).replace(/\\/g, '/');
   const lower = decoded.toLowerCase();
-  if (/\/textures\/colormap\.png(\?.*)?$/i.test(lower)) {
+  if (/\/(textures\/)?colormap\.png(\?.*)?$/i.test(lower)) {
     const rule = getPackColormapRule(decoded);
     if (rule) {
       const idx = lower.indexOf(rule.folder);
@@ -367,7 +368,6 @@ async function normalizeModelMaterials(root, modelPath) {
   const packRule = getPackColormapRule(modelPath);
   let needsPackFallback = false;
 
-  // First pass: check if any mesh is missing a valid diffuse map
   root.traverse((child) => {
     if (!child.isMesh) return;
     const mats = Array.isArray(child.material) ? child.material : [child.material];
@@ -379,7 +379,6 @@ async function normalizeModelMaterials(root, modelPath) {
     }
   });
 
-  // Load & cache matching pack PNG colormap once before finalizing materials/thumbnails
   const packTexture = needsPackFallback && packRule
     ? await loadPackColormapTexture(packRule.texturePath)
     : null;
@@ -396,12 +395,10 @@ async function normalizeModelMaterials(root, modelPath) {
     mats.forEach((mat) => {
       if (!mat) return;
 
-      // Enable vertexColors whenever geometry provides a color attribute
       if (hasVertexColors && 'vertexColors' in mat) {
         mat.vertexColors = true;
       }
 
-      // Check diffuse map validity; apply cached pack PNG fallback if missing or broken
       if (isTextureUsable(mat.map)) {
         mat.map.colorSpace = THREE.SRGBColorSpace;
         mat.map.needsUpdate = true;
@@ -425,7 +422,6 @@ async function normalizeModelMaterials(root, modelPath) {
         }
       }
 
-      // Fix emissive map colorSpace or detach if broken
       if (mat.emissiveMap) {
         if (isTextureUsable(mat.emissiveMap)) {
           mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
@@ -435,7 +431,6 @@ async function normalizeModelMaterials(root, modelPath) {
         }
       }
 
-      // Keep stylized low-poly PBR assets rich instead of dark/over-metallic when untextured
       if (mat.isMeshStandardMaterial && !mat.metalnessMap && mat.metalness > 0.85 && mat.roughness > 0.65) {
         mat.metalness = 0.15;
       }
@@ -511,18 +506,10 @@ function loadModelTemplate(modelPath) {
   return promise;
 }
 
-/**
- * Placed models clone the immutable, color-fixed template hierarchy directly.
- * Real materials are never mutated by ghost previews.
- */
 function instantiateFromTemplate(template) {
   return template.clone(true);
 }
 
-/**
- * Ghost preview clones materials exclusively onto the temporary ghost group so
- * the cached template and placed objects keep their real colored materials intact.
- */
 function createGhostFromTemplate(template) {
   const ghost = template.clone(true);
   ghost.traverse((child) => {
