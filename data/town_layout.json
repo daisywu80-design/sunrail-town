@@ -26,308 +26,156 @@
       "tiltZ": 0
     },
     "farmValley": {
-      "y": 0.0,
+      "y": 0,
       "tiltX": 0,
       "tiltZ": 0
     }
   },
   "placements": [
     {
-      "id": "rail_main_1",
-      "modelPath": "assets/train/railroad-straight.glb",
-      "position": [
-        -29.8,
-        8.58,
-        -25.0
-      ],
-      "rotation": [
-        0,
-        1.5708,
-        0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
       "id": "rail_main_2",
-      "modelPath": "assets/train/railroad-straight.glb",
+      "modelPath": "./assets/train/railroad-straight.glb",
       "position": [
         -25.6,
         8.58,
-        -25.0
+        -25
       ],
       "rotation": [
         0,
-        1.5708,
+        1.571,
         0
       ],
       "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "id": "rail_main_3",
-      "modelPath": "assets/train/railroad-straight.glb",
-      "position": [
-        -21.4,
-        8.58,
-        -25.0
-      ],
-      "rotation": [
-        0,
-        1.5708,
-        0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
+        1.9,
+        1.9,
+        1.9
       ]
     },
     {
       "id": "rail_main_4",
-      "modelPath": "assets/train/railroad-straight.glb",
+      "modelPath": "./assets/train/railroad-straight.glb",
       "position": [
-        -17.2,
+        -17.703,
         8.58,
-        -25.0
+        -24.998
       ],
       "rotation": [
         0,
-        1.5708,
+        1.571,
         0
       ],
       "scale": [
-        1.0,
-        1.0,
-        1.0
+        1.9,
+        1.9,
+        1.9
       ]
     },
     {
       "id": "rail_main_5",
-      "modelPath": "assets/train/railroad-straight.glb",
+      "modelPath": "./assets/train/railroad-straight.glb",
       "position": [
-        -13.0,
+        -9.881,
         8.58,
-        -25.0
+        -24.993
       ],
       "rotation": [
         0,
-        1.5708,
+        1.571,
         0
       ],
       "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "id": "rail_main_6",
-      "modelPath": "assets/train/railroad-straight.glb",
-      "position": [
-        -8.8,
-        8.58,
-        -25.0
-      ],
-      "rotation": [
-        0,
-        1.5708,
-        0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "id": "rail_main_7",
-      "modelPath": "assets/train/railroad-straight.glb",
-      "position": [
-        -4.6,
-        8.58,
-        -25.0
-      ],
-      "rotation": [
-        0,
-        1.5708,
-        0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
+        1.9,
+        1.9,
+        1.9
       ]
     },
     {
       "id": "rail_main_8",
-      "modelPath": "assets/train/railroad-straight.glb",
+      "modelPath": "./assets/train/railroad-straight.glb",
       "position": [
-        -0.4,
+        -2.214,
         8.58,
-        -25.0
+        -24.983
       ],
       "rotation": [
         0,
-        1.5708,
+        1.571,
         0
       ],
       "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "id": "rail_main_9",
-      "modelPath": "assets/train/railroad-straight.glb",
-      "position": [
-        3.8,
-        8.58,
-        -25.0
-      ],
-      "rotation": [
-        0,
-        1.5708,
-        0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
+        1.9,
+        1.9,
+        1.9
       ]
     },
     {
       "id": "rail_main_10",
-      "modelPath": "assets/train/railroad-straight.glb",
+      "modelPath": "./assets/train/railroad-straight.glb",
       "position": [
-        8.0,
-        8.5,
-        -25.0
+        5.481,
+        8.58,
+        -24.964
       ],
       "rotation": [
         0,
-        1.5708,
+        1.571,
         0
       ],
       "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "id": "rail_main_11",
-      "modelPath": "assets/train/railroad-straight.glb",
-      "position": [
-        12.2,
-        8.5,
-        -25.0
-      ],
-      "rotation": [
-        0,
-        1.5708,
-        0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
+        1.9,
+        1.9,
+        1.9
       ]
     },
     {
       "id": "rail_main_12",
-      "modelPath": "assets/train/railroad-straight.glb",
+      "modelPath": "./assets/train/railroad-straight.glb",
       "position": [
-        16.4,
+        13.276,
         8.5,
-        -25.0
+        -24.971
       ],
       "rotation": [
         0,
-        1.5708,
+        1.571,
         0
       ],
       "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "id": "rail_main_13",
-      "modelPath": "assets/train/railroad-straight.glb",
-      "position": [
-        20.6,
-        8.5,
-        -25.0
-      ],
-      "rotation": [
-        0,
-        1.5708,
-        0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
+        1.9,
+        1.9,
+        1.9
       ]
     },
     {
       "id": "rail_main_14",
-      "modelPath": "assets/train/railroad-straight.glb",
+      "modelPath": "./assets/train/railroad-straight.glb",
       "position": [
-        24.8,
+        21.19,
         8.5,
-        -25.0
+        -24.981
       ],
       "rotation": [
         0,
-        1.5708,
+        1.571,
         0
       ],
       "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "id": "north_station_main",
-      "modelPath": "assets/coaster/station.glb",
-      "position": [
-        -1.5,
-        8.5,
-        -30.2
-      ],
-      "rotation": [
-        0,
-        0.0,
-        0
-      ],
-      "scale": [
-        1.45,
-        1.45,
-        1.45
+        1.9,
+        1.9,
+        1.9
       ]
     },
     {
       "id": "north_station_kiosk",
-      "modelPath": "assets/coaster/stall-information.glb",
+      "modelPath": "./assets/coaster/stall-information.glb",
       "position": [
-        -11.5,
+        -10.43,
         8.5,
-        -28.0
+        -28.775
       ],
       "rotation": [
         0,
-        0.0,
+        -3.139,
         0
       ],
       "scale": [
@@ -338,7 +186,7 @@
     },
     {
       "id": "north_station_bench_1",
-      "modelPath": "assets/town/bench.glb",
+      "modelPath": "./assets/town/bench.glb",
       "position": [
         -16.5,
         8.5,
@@ -346,26 +194,7 @@
       ],
       "rotation": [
         0,
-        0.0,
-        0
-      ],
-      "scale": [
-        0.62,
-        0.62,
-        0.62
-      ]
-    },
-    {
-      "id": "north_station_bench_2",
-      "modelPath": "assets/town/bench.glb",
-      "position": [
-        -6.8,
-        8.5,
-        -27.8
-      ],
-      "rotation": [
         0,
-        0.0,
         0
       ],
       "scale": [
@@ -376,7 +205,7 @@
     },
     {
       "id": "north_station_bench_3",
-      "modelPath": "assets/town/bench.glb",
+      "modelPath": "./assets/town/bench.glb",
       "position": [
         3.6,
         8.5,
@@ -384,7 +213,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -395,7 +224,7 @@
     },
     {
       "id": "north_station_lamp_1",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
         -19.5,
         8.5,
@@ -403,7 +232,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -414,7 +243,7 @@
     },
     {
       "id": "north_station_lamp_2",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
         -8.6,
         8.5,
@@ -422,7 +251,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -433,7 +262,7 @@
     },
     {
       "id": "north_station_lamp_3",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
         4.8,
         8.5,
@@ -441,7 +270,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -451,68 +280,11 @@
       ]
     },
     {
-      "id": "train_loco_main",
-      "modelPath": "assets/train/train-locomotive-passenger-a.glb",
-      "position": [
-        13.5,
-        8.66,
-        -25.0
-      ],
-      "rotation": [
-        0,
-        1.5708,
-        0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "id": "train_carriage_1",
-      "modelPath": "assets/train/train-carriage-box.glb",
-      "position": [
-        7.6,
-        8.66,
-        -25.0
-      ],
-      "rotation": [
-        0,
-        1.5708,
-        0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "id": "train_carriage_2",
-      "modelPath": "assets/train/train-carriage-container-red.glb",
-      "position": [
-        2.0,
-        8.66,
-        -25.0
-      ],
-      "rotation": [
-        0,
-        1.5708,
-        0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
       "id": "nw_peak_tree_1",
-      "modelPath": "assets/forest nature/Tree_1_A_Color1.gltf",
+      "modelPath": "./assets/forest nature/Tree_1_A_Color1.gltf",
       "position": [
         -22.5,
-        14.0,
+        14,
         -33.2
       ],
       "rotation": [
@@ -528,10 +300,10 @@
     },
     {
       "id": "nw_peak_tree_2",
-      "modelPath": "assets/forest nature/Tree_1_B_Color1.gltf",
+      "modelPath": "./assets/forest nature/Tree_1_B_Color1.gltf",
       "position": [
-        -14.0,
-        14.0,
+        -14,
+        14,
         -33.5
       ],
       "rotation": [
@@ -547,10 +319,10 @@
     },
     {
       "id": "nw_peak_rock_1",
-      "modelPath": "assets/mini-forest/rocks-high.glb",
+      "modelPath": "./assets/mini-forest/rocks-high.glb",
       "position": [
-        -30.0,
-        14.0,
+        -30,
+        14,
         -32.2
       ],
       "rotation": [
@@ -566,7 +338,7 @@
     },
     {
       "id": "nw_ridge_bush_1",
-      "modelPath": "assets/town/bush.glb",
+      "modelPath": "./assets/town/bush.glb",
       "position": [
         -27.5,
         8.5,
@@ -585,11 +357,11 @@
     },
     {
       "id": "nw_ridge_bush_2",
-      "modelPath": "assets/town/bush.glb",
+      "modelPath": "./assets/town/bush.glb",
       "position": [
-        -1.5,
+        -0.431,
         8.5,
-        -19.8
+        -19.353
       ],
       "rotation": [
         0,
@@ -604,15 +376,15 @@
     },
     {
       "id": "plaza_cafe_west",
-      "modelPath": "assets/town/shop_cafe.glb",
+      "modelPath": "./assets/town/shop_cafe.glb",
       "position": [
-        -11.0,
+        8.39,
         0.06,
-        1.8
+        0.464
       ],
       "rotation": [
         0,
-        1.5708,
+        -1.573,
         0
       ],
       "scale": [
@@ -623,7 +395,7 @@
     },
     {
       "id": "plaza_house_north_mid",
-      "modelPath": "assets/town/house_row.glb",
+      "modelPath": "./assets/town/house_row.glb",
       "position": [
         0.4,
         0.06,
@@ -631,102 +403,45 @@
       ],
       "rotation": [
         0,
-        0.0,
-        0
-      ],
-      "scale": [
-        0.95,
-        0.95,
-        0.95
-      ]
-    },
-    {
-      "id": "plaza_guildhall_east",
-      "modelPath": "assets/house/house.gltf",
-      "position": [
-        10.4,
-        0.06,
-        1.6
-      ],
-      "rotation": [
         0,
-        -1.5708,
         0
       ],
       "scale": [
-        0.98,
-        0.98,
-        0.98
-      ]
-    },
-    {
-      "id": "plaza_bakery_sw",
-      "modelPath": "assets/city builder/building_B.gltf",
-      "position": [
-        -10.8,
-        0.06,
-        9.0
-      ],
-      "rotation": [
-        0,
-        0.55,
-        0
-      ],
-      "scale": [
-        0.9,
-        0.9,
-        0.9
-      ]
-    },
-    {
-      "id": "plaza_shop_nw",
-      "modelPath": "assets/city builder/building_E.gltf",
-      "position": [
-        -11.8,
-        0.06,
-        -9.8
-      ],
-      "rotation": [
-        0,
-        0.25,
-        0
-      ],
-      "scale": [
-        0.88,
-        0.88,
-        0.88
+        1.45,
+        1.45,
+        1.45
       ]
     },
     {
       "id": "plaza_bench_s1",
-      "modelPath": "assets/town/bench.glb",
+      "modelPath": "./assets/town/bench.glb",
       "position": [
-        -4.6,
+        -9.598,
         0.06,
-        8.2
+        12.226
       ],
       "rotation": [
         0,
-        3.1416,
+        3.142,
         0
       ],
       "scale": [
-        0.62,
-        0.62,
-        0.62
+        0.72,
+        0.72,
+        0.72
       ]
     },
     {
       "id": "plaza_bench_s2",
-      "modelPath": "assets/town/bench.glb",
+      "modelPath": "./assets/town/bench.glb",
       "position": [
-        2.8,
+        -13.906,
         0.06,
-        8.2
+        8.246
       ],
       "rotation": [
         0,
-        3.1416,
+        1.57,
         0
       ],
       "scale": [
@@ -737,7 +452,7 @@
     },
     {
       "id": "plaza_bench_e1",
-      "modelPath": "assets/town/bench.glb",
+      "modelPath": "./assets/town/bench.glb",
       "position": [
         6.2,
         0.06,
@@ -745,37 +460,37 @@
       ],
       "rotation": [
         0,
-        -1.5708,
+        -1.571,
         0
       ],
       "scale": [
-        0.62,
-        0.62,
-        0.62
+        0.72,
+        0.72,
+        0.72
       ]
     },
     {
       "id": "plaza_bench_n1",
-      "modelPath": "assets/town/bench.glb",
+      "modelPath": "./assets/town/bench.glb",
       "position": [
-        -1.0,
+        3.842,
         0.06,
-        -3.8
+        11.318
       ],
       "rotation": [
         0,
-        0.0,
+        -2.62,
         0
       ],
       "scale": [
-        0.62,
-        0.62,
-        0.62
+        0.72,
+        0.72,
+        0.72
       ]
     },
     {
       "id": "plaza_lamp_nw",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
         -6.6,
         0.06,
@@ -783,7 +498,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -794,7 +509,7 @@
     },
     {
       "id": "plaza_lamp_ne",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
         4.8,
         0.06,
@@ -802,7 +517,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -813,7 +528,7 @@
     },
     {
       "id": "plaza_lamp_sw",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
         -6.6,
         0.06,
@@ -821,7 +536,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -832,7 +547,7 @@
     },
     {
       "id": "plaza_lamp_se",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
         5.6,
         0.06,
@@ -840,7 +555,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -850,27 +565,8 @@
       ]
     },
     {
-      "id": "plaza_bush_1",
-      "modelPath": "assets/town/bush.glb",
-      "position": [
-        -8.2,
-        0.06,
-        -6.5
-      ],
-      "rotation": [
-        0,
-        0.4,
-        0
-      ],
-      "scale": [
-        0.85,
-        0.85,
-        0.85
-      ]
-    },
-    {
       "id": "plaza_bush_2",
-      "modelPath": "assets/town/bush.glb",
+      "modelPath": "./assets/town/bush.glb",
       "position": [
         11.2,
         0.06,
@@ -889,7 +585,7 @@
     },
     {
       "id": "plaza_bush_3",
-      "modelPath": "assets/town/bush.glb",
+      "modelPath": "./assets/town/bush.glb",
       "position": [
         10.8,
         0.06,
@@ -908,10 +604,10 @@
     },
     {
       "id": "plaza_tree_se",
-      "modelPath": "assets/town/tree_round.glb",
+      "modelPath": "./assets/town/tree_round.glb",
       "position": [
-        12.0,
-        0.0,
+        12,
+        0,
         11.4
       ],
       "rotation": [
@@ -927,11 +623,11 @@
     },
     {
       "id": "plaza_flowers_1",
-      "modelPath": "assets/coaster/flowers.glb",
+      "modelPath": "./assets/coaster/flowers.glb",
       "position": [
-        3.6,
+        3.045,
         0.06,
-        -5.8
+        -2.699
       ],
       "rotation": [
         0,
@@ -939,128 +635,52 @@
         0
       ],
       "scale": [
-        0.8,
-        0.8,
-        0.8
-      ]
-    },
-    {
-      "id": "plaza_flowers_2",
-      "modelPath": "assets/coaster/flowers.glb",
-      "position": [
-        -7.8,
-        0.06,
-        5.2
-      ],
-      "rotation": [
-        0,
-        1.1,
-        0
-      ],
-      "scale": [
-        0.8,
-        0.8,
-        0.8
-      ]
-    },
-    {
-      "id": "market_stall_food_1",
-      "modelPath": "assets/coaster/stall-food.glb",
-      "position": [
-        -34.2,
-        4.57,
-        -9.8
-      ],
-      "rotation": [
-        0,
-        0.28,
-        0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
+        0.15,
+        0.15,
+        0.15
       ]
     },
     {
       "id": "market_stall_drinks_1",
-      "modelPath": "assets/coaster/stall-drinks.glb",
+      "modelPath": "./assets/coaster/stall-drinks.glb",
       "position": [
-        -28.2,
+        -35.812,
         4.57,
-        -10.5
+        -9.991
       ],
       "rotation": [
         0,
-        0.0,
+        -2.358,
         0
       ],
       "scale": [
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "id": "market_stall_info_1",
-      "modelPath": "assets/coaster/stall-information.glb",
-      "position": [
-        -35.2,
-        4.57,
-        -3.0
-      ],
-      "rotation": [
-        0,
-        1.5708,
-        0
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
+        1.2,
+        1.2,
+        1.2
       ]
     },
     {
       "id": "market_stall_food_2",
-      "modelPath": "assets/coaster/stall-food.glb",
+      "modelPath": "./assets/coaster/stall-food.glb",
       "position": [
-        -25.2,
-        4.57,
-        -1.6
+        -38.237,
+        4.5,
+        -5.705
       ],
       "rotation": [
         0,
-        -0.45,
+        -1.755,
         0
       ],
       "scale": [
-        0.98,
-        0.98,
-        0.98
-      ]
-    },
-    {
-      "id": "market_bench_1",
-      "modelPath": "assets/coaster/bench.glb",
-      "position": [
-        -30.2,
-        4.57,
-        -6.0
-      ],
-      "rotation": [
-        0,
-        0.2,
-        0
-      ],
-      "scale": [
-        0.65,
-        0.65,
-        0.65
+        1.28,
+        1.28,
+        1.28
       ]
     },
     {
       "id": "market_lamp_1",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
         -23.4,
         4.57,
@@ -1068,7 +688,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -1079,15 +699,15 @@
     },
     {
       "id": "market_lamp_2",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
-        -33.0,
+        -33,
         4.57,
         0.4
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -1098,7 +718,7 @@
     },
     {
       "id": "market_box_1",
-      "modelPath": "assets/car/box.glb",
+      "modelPath": "./assets/car/box.glb",
       "position": [
         -31.8,
         4.57,
@@ -1117,7 +737,7 @@
     },
     {
       "id": "market_box_2",
-      "modelPath": "assets/car/box.glb",
+      "modelPath": "./assets/car/box.glb",
       "position": [
         -34.6,
         4.57,
@@ -1136,7 +756,7 @@
     },
     {
       "id": "market_tree_1",
-      "modelPath": "assets/town/tree_round.glb",
+      "modelPath": "./assets/town/tree_round.glb",
       "position": [
         -38.4,
         4.5,
@@ -1144,7 +764,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -1155,7 +775,7 @@
     },
     {
       "id": "market_tree_2",
-      "modelPath": "assets/forest nature/Tree_2_B_Color1.gltf",
+      "modelPath": "./assets/forest nature/Tree_2_B_Color1.gltf",
       "position": [
         -38.2,
         4.5,
@@ -1174,7 +794,7 @@
     },
     {
       "id": "market_bush_1",
-      "modelPath": "assets/town/bush.glb",
+      "modelPath": "./assets/town/bush.glb",
       "position": [
         -22.6,
         4.5,
@@ -1193,26 +813,26 @@
     },
     {
       "id": "farm_delivery_van",
-      "modelPath": "assets/car/delivery.glb",
+      "modelPath": "./assets/car/delivery.glb",
       "position": [
-        -25.2,
-        0.06,
-        18.0
+        -33.477,
+        0.055,
+        17.593
       ],
       "rotation": [
         0,
-        -0.65,
+        -1.436,
         0
       ],
       "scale": [
-        1.0,
-        1.0,
-        1.0
+        1.2,
+        1.2,
+        1.2
       ]
     },
     {
       "id": "farm_gate_lamp",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
         -16.6,
         0.06,
@@ -1220,7 +840,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -1230,31 +850,12 @@
       ]
     },
     {
-      "id": "farm_gate_bench",
-      "modelPath": "assets/house/bench_A.gltf",
-      "position": [
-        -14.8,
-        0.06,
-        14.5
-      ],
-      "rotation": [
-        0,
-        1.5708,
-        0
-      ],
-      "scale": [
-        0.65,
-        0.65,
-        0.65
-      ]
-    },
-    {
       "id": "farm_outer_tree_1",
-      "modelPath": "assets/house/tree_large.gltf",
+      "modelPath": "./assets/house/tree_large.gltf",
       "position": [
         -39.2,
-        0.0,
-        15.0
+        0,
+        15
       ],
       "rotation": [
         0,
@@ -1262,17 +863,17 @@
         0
       ],
       "scale": [
-        1.0,
-        1.0,
-        1.0
+        1,
+        1,
+        1
       ]
     },
     {
       "id": "farm_outer_tree_2",
-      "modelPath": "assets/town/tree_round.glb",
+      "modelPath": "./assets/town/tree_round.glb",
       "position": [
-        -39.0,
-        0.0,
+        -39,
+        0,
         27.5
       ],
       "rotation": [
@@ -1288,11 +889,11 @@
     },
     {
       "id": "farm_outer_tree_3",
-      "modelPath": "assets/forest nature/Tree_2_A_Color1.gltf",
+      "modelPath": "./assets/forest nature/Tree_2_A_Color1.gltf",
       "position": [
         -14.5,
-        0.0,
-        29.0
+        0,
+        29
       ],
       "rotation": [
         0,
@@ -1307,11 +908,11 @@
     },
     {
       "id": "farm_outer_bush_1",
-      "modelPath": "assets/town/bush.glb",
+      "modelPath": "./assets/town/bush.glb",
       "position": [
         -16.5,
-        0.0,
-        22.0
+        0,
+        22
       ],
       "rotation": [
         0,
@@ -1326,10 +927,10 @@
     },
     {
       "id": "farm_south_rock",
-      "modelPath": "assets/forest nature/Rock_1_A_Color1.gltf",
+      "modelPath": "./assets/forest nature/Rock_1_A_Color1.gltf",
       "position": [
-        -28.0,
-        0.0,
+        -28,
+        0,
         32.8
       ],
       "rotation": [
@@ -1345,7 +946,7 @@
     },
     {
       "id": "east_hill_cottage",
-      "modelPath": "assets/house/house.gltf",
+      "modelPath": "./assets/house/house.gltf",
       "position": [
         33.4,
         11.5,
@@ -1364,7 +965,7 @@
     },
     {
       "id": "east_hill_bench",
-      "modelPath": "assets/house/bench_A.gltf",
+      "modelPath": "./assets/house/bench_A.gltf",
       "position": [
         36.2,
         11.5,
@@ -1383,7 +984,7 @@
     },
     {
       "id": "east_hill_lamp",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
         29.6,
         11.5,
@@ -1391,7 +992,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -1402,7 +1003,7 @@
     },
     {
       "id": "east_hill_bush_1",
-      "modelPath": "assets/town/bush.glb",
+      "modelPath": "./assets/town/bush.glb",
       "position": [
         38.5,
         11.5,
@@ -1421,11 +1022,11 @@
     },
     {
       "id": "east_crest_pine_1",
-      "modelPath": "assets/forest nature/Tree_1_A_Color1.gltf",
+      "modelPath": "./assets/forest nature/Tree_1_A_Color1.gltf",
       "position": [
         35.8,
         11.5,
-        -28.0
+        -28
       ],
       "rotation": [
         0,
@@ -1440,7 +1041,7 @@
     },
     {
       "id": "east_crest_pine_2",
-      "modelPath": "assets/forest nature/Tree_1_B_Color1.gltf",
+      "modelPath": "./assets/forest nature/Tree_1_B_Color1.gltf",
       "position": [
         40.2,
         11.5,
@@ -1459,7 +1060,7 @@
     },
     {
       "id": "east_slope_pine_1",
-      "modelPath": "assets/forest nature/Tree_1_C_Color1.gltf",
+      "modelPath": "./assets/forest nature/Tree_1_C_Color1.gltf",
       "position": [
         38.2,
         7.82,
@@ -1471,14 +1072,14 @@
         0
       ],
       "scale": [
-        1.0,
-        1.0,
-        1.0
+        1,
+        1,
+        1
       ]
     },
     {
       "id": "east_slope_pine_2",
-      "modelPath": "assets/forest nature/Tree_1_A_Color1.gltf",
+      "modelPath": "./assets/forest nature/Tree_1_A_Color1.gltf",
       "position": [
         32.5,
         3.63,
@@ -1486,7 +1087,7 @@
       ],
       "rotation": [
         0,
-        2.0,
+        2,
         0
       ],
       "scale": [
@@ -1496,27 +1097,8 @@
       ]
     },
     {
-      "id": "east_slope_rock_1",
-      "modelPath": "assets/mini-forest/rocks-low.glb",
-      "position": [
-        25.0,
-        11.12,
-        -11.5
-      ],
-      "rotation": [
-        0,
-        0.4,
-        0
-      ],
-      "scale": [
-        0.9,
-        0.9,
-        0.9
-      ]
-    },
-    {
       "id": "east_slope_rock_2",
-      "modelPath": "assets/forest nature/Rock_1_B_Color1.gltf",
+      "modelPath": "./assets/forest nature/Rock_1_B_Color1.gltf",
       "position": [
         38.6,
         2.51,
@@ -1535,7 +1117,7 @@
     },
     {
       "id": "east_slope_flowers",
-      "modelPath": "assets/coaster/flowers.glb",
+      "modelPath": "./assets/coaster/flowers.glb",
       "position": [
         33.8,
         11.29,
@@ -1547,14 +1129,14 @@
         0
       ],
       "scale": [
-        0.85,
-        0.85,
-        0.85
+        0.15,
+        0.15,
+        0.15
       ]
     },
     {
       "id": "se_headland_pine_1",
-      "modelPath": "assets/forest nature/Tree_1_B_Color1.gltf",
+      "modelPath": "./assets/forest nature/Tree_1_B_Color1.gltf",
       "position": [
         35.8,
         1.2,
@@ -1573,7 +1155,7 @@
     },
     {
       "id": "se_headland_bench",
-      "modelPath": "assets/town/bench.glb",
+      "modelPath": "./assets/town/bench.glb",
       "position": [
         29.8,
         1.2,
@@ -1592,7 +1174,7 @@
     },
     {
       "id": "se_headland_lamp",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
         29.2,
         1.2,
@@ -1600,7 +1182,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -1611,11 +1193,11 @@
     },
     {
       "id": "se_headland_bush",
-      "modelPath": "assets/town/bush.glb",
+      "modelPath": "./assets/town/bush.glb",
       "position": [
         37.4,
         1.2,
-        16.0
+        16
       ],
       "rotation": [
         0,
@@ -1630,7 +1212,7 @@
     },
     {
       "id": "harbor_quay_lamp_1",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
         25.2,
         -0.5,
@@ -1638,7 +1220,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -1649,7 +1231,7 @@
     },
     {
       "id": "harbor_quay_lamp_2",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
         35.8,
         -0.5,
@@ -1657,7 +1239,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -1668,7 +1250,7 @@
     },
     {
       "id": "harbor_quay_bench",
-      "modelPath": "assets/town/bench.glb",
+      "modelPath": "./assets/town/bench.glb",
       "position": [
         25.4,
         -0.5,
@@ -1676,7 +1258,7 @@
       ],
       "rotation": [
         0,
-        1.5708,
+        1.571,
         0
       ],
       "scale": [
@@ -1687,7 +1269,7 @@
     },
     {
       "id": "harbor_quay_crates_1",
-      "modelPath": "assets/car/box.glb",
+      "modelPath": "./assets/car/box.glb",
       "position": [
         34.8,
         -0.5,
@@ -1706,11 +1288,11 @@
     },
     {
       "id": "harbor_quay_crates_2",
-      "modelPath": "assets/car/box.glb",
+      "modelPath": "./assets/car/box.glb",
       "position": [
         35.6,
         -0.5,
-        24.0
+        24
       ],
       "rotation": [
         0,
@@ -1725,7 +1307,7 @@
     },
     {
       "id": "harbor_jetty_lamp",
-      "modelPath": "assets/town/street_lamp.glb",
+      "modelPath": "./assets/town/street_lamp.glb",
       "position": [
         31.2,
         -0.5,
@@ -1733,7 +1315,7 @@
       ],
       "rotation": [
         0,
-        0.0,
+        0,
         0
       ],
       "scale": [
@@ -1741,6 +1323,938 @@
         1.85,
         1.85
       ]
+    },
+    {
+      "id": "obj_mx4vfy1m_92",
+      "modelPath": "./assets/train/railroad-straight.glb",
+      "position": [
+        25.193,
+        8.5,
+        -24.984
+      ],
+      "rotation": [
+        0,
+        -1.572,
+        0
+      ],
+      "scale": [
+        1.9,
+        1.9,
+        1.9
+      ]
+    },
+    {
+      "id": "obj_mx4vhdq9_94",
+      "modelPath": "./assets/train/train-locomotive-c.glb",
+      "position": [
+        8.496,
+        8.5,
+        -24.884
+      ],
+      "rotation": [
+        0,
+        1.572,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vhtwp_95",
+      "modelPath": "./assets/train/train-locomotive-passenger-a.glb",
+      "position": [
+        1.548,
+        8.58,
+        -24.941
+      ],
+      "rotation": [
+        0,
+        1.572,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vi438_96",
+      "modelPath": "./assets/train/train-locomotive-passenger-b.glb",
+      "position": [
+        -5.253,
+        8.58,
+        -24.981
+      ],
+      "rotation": [
+        0,
+        1.572,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4viun9_97",
+      "modelPath": "./assets/town/hydrant.glb",
+      "position": [
+        -10.735,
+        0.06,
+        5.605
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.15,
+        0.15,
+        0.15
+      ]
+    },
+    {
+      "id": "obj_mx4vkb1e_98",
+      "modelPath": "./assets/forest nature/Bush_1_G_Color1.gltf",
+      "position": [
+        -30.071,
+        8.5,
+        -20.728
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vkcs1_99",
+      "modelPath": "./assets/forest nature/Bush_1_G_Color1.gltf",
+      "position": [
+        -22.24,
+        14,
+        -34.465
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vkd0x_100",
+      "modelPath": "./assets/forest nature/Bush_1_G_Color1.gltf",
+      "position": [
+        -26.04,
+        14,
+        -36.859
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vkdep_101",
+      "modelPath": "./assets/forest nature/Bush_1_G_Color1.gltf",
+      "position": [
+        -35.892,
+        14,
+        -34.637
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vkdm1_102",
+      "modelPath": "./assets/forest nature/Bush_1_G_Color1.gltf",
+      "position": [
+        -37.365,
+        14,
+        -29.009
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vkgq9_103",
+      "modelPath": "./assets/forest nature/Bush_1_G_Color1.gltf",
+      "position": [
+        40.367,
+        11.5,
+        -23.998
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vknld_104",
+      "modelPath": "./assets/forest nature/Bush_4_E_Color1.gltf",
+      "position": [
+        40.565,
+        11.5,
+        -19.296
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vkp9i_105",
+      "modelPath": "./assets/forest nature/Bush_4_E_Color1.gltf",
+      "position": [
+        40.913,
+        11.5,
+        -22.78
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vksbp_106",
+      "modelPath": "./assets/forest nature/Bush_4_E_Color1.gltf",
+      "position": [
+        -25.86,
+        14,
+        -35.174
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vkstd_107",
+      "modelPath": "./assets/forest nature/Bush_4_E_Color1.gltf",
+      "position": [
+        -30.449,
+        14,
+        -37.197
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vl38p_110",
+      "modelPath": "./assets/forest nature/Grass_1_C_Color1.gltf",
+      "position": [
+        -39.848,
+        14,
+        -35.406
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vl3qq_111",
+      "modelPath": "./assets/forest nature/Grass_1_C_Color1.gltf",
+      "position": [
+        -39.6,
+        14,
+        -31.194
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vl5ah_112",
+      "modelPath": "./assets/forest nature/Grass_1_C_Color1.gltf",
+      "position": [
+        -38.597,
+        4.5,
+        0.713
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vl6u1_113",
+      "modelPath": "./assets/forest nature/Grass_1_C_Color1.gltf",
+      "position": [
+        -38.382,
+        4.5,
+        -10.682
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vl74i_114",
+      "modelPath": "./assets/forest nature/Grass_1_C_Color1.gltf",
+      "position": [
+        -38.988,
+        4.5,
+        -12.691
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vl8pk_115",
+      "modelPath": "./assets/forest nature/Grass_1_C_Singlesided_Color1.gltf",
+      "position": [
+        -37.474,
+        4.57,
+        -12.384
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vlasp_116",
+      "modelPath": "./assets/forest nature/Grass_1_C_Singlesided_Color1.gltf",
+      "position": [
+        -38.039,
+        4.5,
+        2.029
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vlazx_117",
+      "modelPath": "./assets/forest nature/Grass_1_C_Singlesided_Color1.gltf",
+      "position": [
+        -37.647,
+        4.5,
+        1.227
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vldzd_118",
+      "modelPath": "./assets/forest nature/Grass_1_D_Color1.gltf",
+      "position": [
+        -42.849,
+        0,
+        4.144
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vlgqh_119",
+      "modelPath": "./assets/forest nature/Grass_1_D_Color1.gltf",
+      "position": [
+        -30.61,
+        8.5,
+        -19.812
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vlocx_120",
+      "modelPath": "./assets/forest nature/Grass_2_C_Color1.gltf",
+      "position": [
+        0.659,
+        8.5,
+        -33.397
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vloni_121",
+      "modelPath": "./assets/forest nature/Grass_2_C_Color1.gltf",
+      "position": [
+        1.646,
+        8.5,
+        -33.156
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vlr4d_122",
+      "modelPath": "./assets/forest nature/Grass_2_C_Color1.gltf",
+      "position": [
+        37.539,
+        7.238,
+        -2.514
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vlrb4_123",
+      "modelPath": "./assets/forest nature/Grass_2_C_Color1.gltf",
+      "position": [
+        38.486,
+        7.433,
+        -2.85
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vlrhl_124",
+      "modelPath": "./assets/forest nature/Grass_2_C_Color1.gltf",
+      "position": [
+        38.878,
+        7.676,
+        -3.27
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vm0ix_125",
+      "modelPath": "./assets/mini-forest/tree.glb",
+      "position": [
+        -20.9,
+        4.5,
+        -0.111
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vmwgc_126",
+      "modelPath": "./assets/mini-forest/character-archer.glb",
+      "position": [
+        39.434,
+        11.489,
+        -13.588
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vn4bs_127",
+      "modelPath": "./assets/mini-forest/fence.glb",
+      "position": [
+        37.944,
+        11.474,
+        -13.395
+      ],
+      "rotation": [
+        0,
+        -1.572,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vn5go_128",
+      "modelPath": "./assets/mini-forest/fence.glb",
+      "position": [
+        43.073,
+        11.49,
+        -13.726
+      ],
+      "rotation": [
+        0,
+        -1.572,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vnpgb_129",
+      "modelPath": "./assets/mini-forest/target.glb",
+      "position": [
+        40.129,
+        11.497,
+        -15.274
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vnsll_130",
+      "modelPath": "./assets/mini-forest/ladder.glb",
+      "position": [
+        41.574,
+        11.5,
+        -16.732
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vo0r8_131",
+      "modelPath": "./assets/mini-forest/weapon-bow.glb",
+      "position": [
+        38.471,
+        11.612,
+        -12.598
+      ],
+      "rotation": [
+        0,
+        -0.262,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vo8nc_132",
+      "modelPath": "./assets/mini-forest/weapon-arrow.glb",
+      "position": [
+        38.323,
+        11.49,
+        -13.75
+      ],
+      "rotation": [
+        0,
+        1.048,
+        0
+      ],
+      "scale": [
+        0.4,
+        0.4,
+        0.4
+      ]
+    },
+    {
+      "id": "obj_mx4vo8xo_133",
+      "modelPath": "./assets/mini-forest/weapon-arrow.glb",
+      "position": [
+        38.512,
+        11.991,
+        -14.031
+      ],
+      "rotation": [
+        0,
+        1.048,
+        0
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        0.3
+      ]
+    },
+    {
+      "id": "obj_mx4vo94g_134",
+      "modelPath": "./assets/mini-forest/weapon-arrow.glb",
+      "position": [
+        38.476,
+        11.492,
+        -14.155
+      ],
+      "rotation": [
+        0,
+        1.048,
+        0
+      ],
+      "scale": [
+        0.4,
+        0.4,
+        0.4
+      ]
+    },
+    {
+      "id": "obj_mx4vp7x5_135",
+      "modelPath": "./assets/coaster/tree-large.glb",
+      "position": [
+        -0.604,
+        0,
+        -15.28
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vpzwy_136",
+      "modelPath": "./assets/plants/cactus_D.gltf",
+      "position": [
+        -17.754,
+        0,
+        0.282
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vqnbk_137",
+      "modelPath": "./assets/plants/cactus_D.gltf",
+      "position": [
+        -4.25,
+        8.5,
+        -20.462
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vtjtw_139",
+      "modelPath": "./assets/city builder/building_A_withoutBase.gltf",
+      "position": [
+        -11.801,
+        0.06,
+        1.528
+      ],
+      "rotation": [
+        0,
+        1.572,
+        0
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    {
+      "id": "obj_mx4vv0l4_141",
+      "modelPath": "./assets/house/package.gltf",
+      "position": [
+        26.947,
+        11.5,
+        -16.827
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.15,
+        0.15,
+        0.15
+      ]
+    },
+    {
+      "id": "obj_mx4vv6iw_142",
+      "modelPath": "./assets/house/mailbox.gltf",
+      "position": [
+        35.27,
+        11.5,
+        -16.462
+      ],
+      "rotation": [
+        0,
+        0.524,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx4vvayo_143",
+      "modelPath": "./assets/house/foliage_A.gltf",
+      "position": [
+        34.061,
+        11.5,
+        -16.172
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.15,
+        0.15,
+        0.15
+      ]
+    },
+    {
+      "id": "obj_mx4vvjrs_144",
+      "modelPath": "./assets/house/cobblestones.gltf",
+      "position": [
+        30.913,
+        11.496,
+        -14.913
+      ],
+      "rotation": [
+        0,
+        -0.786,
+        0
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        0.3
+      ]
+    },
+    {
+      "id": "obj_mx4vyceg_145",
+      "modelPath": "./assets/city builder/building_E_withoutBase.gltf",
+      "position": [
+        -12.747,
+        0.06,
+        -10.889
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
     }
-  ]
+  ],
+  "stickers": []
 }
