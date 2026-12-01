@@ -53,6 +53,9 @@ function loadGroundedLandmarkGLB(modelPath, targetHeight) {
               mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
               mat.emissiveMap.needsUpdate = true;
             }
+            if (mat.isMeshStandardMaterial && !mat.metalnessMap && mat.metalness > 0.85 && mat.roughness > 0.65) {
+              mat.metalness = 0.15;
+            }
             mat.needsUpdate = true;
           });
         });

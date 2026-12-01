@@ -1253,14 +1253,14 @@ function buildTexturedTownRoads(parent, groundMeshes) {
   const SLAB_H = 0.022;
   const TILE_SIZE = 3.2;
 
-  function addRoadStrip({ name, x, z, width, depth, rotY = 0, broken = false }) {
+  function addRoadStrip({ name, x, z, width, depth, rotY = 0, broken = false, yBoost = 0 }) {
     const mat = createTiledRoadMaterial({
       broken,
       repeatX: Math.max(0.5, width / TILE_SIZE),
       repeatY: Math.max(0.5, depth / TILE_SIZE)
     });
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, SLAB_H, depth), mat);
-    mesh.position.set(x, ROAD_TOP_Y - SLAB_H * 0.5, z);
+    mesh.position.set(x, ROAD_TOP_Y + yBoost - SLAB_H * 0.5, z);
     mesh.rotation.y = rotY;
     mesh.receiveShadow = true;
     mesh.castShadow = false;
@@ -1288,9 +1288,10 @@ function buildTexturedTownRoads(parent, groundMeshes) {
   addRoadStrip({
     name: 'road-market-stairs-link',
     x: -12.1,
-    z: -1.6,
+    z: -2.4,
     width: 3.0,
-    depth: 7.4
+    depth: 5.5,
+    yBoost: 0.002
   });
 
   // Circular Tiled Stone Apron wrapping smoothly around the Town Fountain (-1, 2)
@@ -1303,7 +1304,9 @@ function buildTexturedTownRoads(parent, groundMeshes) {
   });
   const fountainApron = new THREE.Mesh(new THREE.RingGeometry(ringInnerR, ringOuterR, 28), ringMat);
   fountainApron.rotation.x = -Math.PI / 2;
-  fountainApron.position.set(-1.0, ROAD_TOP_Y, 2.0);
+  ringMat.polygonOffset = true;
+  ringMat.polygonOffsetFactor = -1;
+  fountainApron.position.set(-1.0, ROAD_TOP_Y + 0.005, 2.0);
   fountainApron.receiveShadow = true;
   fountainApron.name = 'road-fountain-ring';
   roads.add(fountainApron);
@@ -1322,10 +1325,11 @@ function buildTexturedTownRoads(parent, groundMeshes) {
   addRoadStrip({
     name: 'road-se-bridge-avenue',
     x: 11.8,
-    z: 12.6,
+    z: 13.4,
     width: 3.2,
-    depth: 20.6,
-    broken: true
+    depth: 19.4,
+    broken: true,
+    yBoost: 0.002
   });
 
   // -------------------------------------------------------
@@ -1338,7 +1342,8 @@ function buildTexturedTownRoads(parent, groundMeshes) {
     x: -0.6,
     z: -10.3,
     width: 12.6,
-    depth: 2.8
+    depth: 2.8,
+    yBoost: 0.003
   });
 
   // North Avenue Arm (x = -1.0, z: -11.5 down to Fountain Ring z = -3.4)
@@ -1353,10 +1358,11 @@ function buildTexturedTownRoads(parent, groundMeshes) {
   // Clocktower & Cafe East Plaza Spur (from North Avenue x=0.5 over to Clocktower front x=6.8, z=-4.4)
   addRoadStrip({
     name: 'road-clocktower-cafe-spur',
-    x: 4.0,
+    x: 4.2,
     z: -4.4,
-    width: 7.4,
-    depth: 2.6
+    width: 7.0,
+    depth: 2.6,
+    yBoost: 0.002
   });
 
   // South Avenue Arm (x = -1.0, z: 7.4 from Fountain Ring down to Southern Plaza Walkway z = 11.5)
@@ -1373,9 +1379,10 @@ function buildTexturedTownRoads(parent, groundMeshes) {
     name: 'road-south-plaza-walkway',
     x: 5.4,
     z: 11.2,
-    width: 13.0,
+    width: 11.8,
     depth: 2.8,
-    broken: true
+    broken: true,
+    yBoost: 0.003
   });
 
   // -------------------------------------------------------
@@ -1386,11 +1393,12 @@ function buildTexturedTownRoads(parent, groundMeshes) {
   // Main Avenue to Wooden Farm Gate (x: -18.5 to -1.0, z: 11.2)
   addRoadStrip({
     name: 'road-farm-lane-approach',
-    x: -9.8,
+    x: -10.4,
     z: 11.2,
-    width: 17.6,
+    width: 16.0,
     depth: 3.0,
-    broken: true
+    broken: true,
+    yBoost: 0.003
   });
 
   // Weathered Farm Yard Entry Spur (inside the gate, curving gently into SW Farm yard clear of van & barn)
@@ -1401,7 +1409,8 @@ function buildTexturedTownRoads(parent, groundMeshes) {
     width: 7.8,
     depth: 2.8,
     rotY: -0.14,
-    broken: true
+    broken: true,
+    yBoost: 0.001
   });
 
   parent.add(roads);
