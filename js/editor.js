@@ -1,14 +1,11 @@
 /**
  * Sunrail Town — In-Game 3D Map Builder, Auto-Layout Loader, Asset Previews & Sticker Tray
- * Chapter 1, Micro-Steps 3 & 4
+ * Chapter 1, Micro-Steps 3, 4 & 4.5
  *
- * Micro-Step 4 Additions:
- * 1. Auto-loads ./data/town_layout.json on startup (safe fallback if empty/missing)
- * 2. True-color .glb/.gltf material pipeline (SRGBColorSpace, immutable cached templates,
- *    clean logging & fallback shading for missing .gltf external textures)
- * 3. Excludes character/NPC models from the Map Builder catalog list
- * 4. Lightweight cached offscreen WebGL thumbnail previews in the left catalog bar
- * 5. Compact one-tap draggable 2D Sticker Tray in Build Mode (localStorage auto-save)
+ * Micro-Step 4.5 Fixes:
+ * 1. Always-visible Category Selector (synced compact <select> dropdown + non-shrinking pill bar)
+ * 2. Pack PNG colormap fallback & cache (THREE.SRGBColorSpace + flipY = false) for missing/404 maps
+ * 3. Automatic vertexColors: true when geometry.attributes.color exists; immutable placed materials
  */
 
 import * as THREE from 'three';
@@ -22,6 +19,16 @@ const STICKERS_SAVE_KEY = 'sunrail_town_stickers_v1';
 const PAGE_SIZE = 60;
 const DRAG_THRESHOLD_PX = 7;
 const MAX_CACHED_TEMPLATES = 140;
+
+// Verified pack colormap PNG fallbacks (ordered most-specific first)
+const PACK_COLORMAP_RULES = Object.freeze([
+  { folder: 'assets/mountain/green mountain/', texturePath: './assets/mountain/green mountain/T_Mountains_green_32.png' },
+  { folder: 'assets/mountain/desert/', texturePath: './assets/mountain/desert/T_Mountains_desert.png' },
+  { folder: 'assets/mountain/ice/', texturePath: './assets/mountain/ice/T_Mountains_winter_32.png' },
+  { folder: 'assets/coaster/', texturePath: './assets/coaster/coaster_olormap.png' },
+  { folder: 'assets/house/', texturePath: './assets/house/tiny_treats_texture_1.png' },
+  { folder: 'assets/car/', texturePath: './assets/car/car_colormap.png' }
+]);
 
 const FALLBACK_CATALOG = [
   { name: 'Clocktower', category: 'Buildings', path: './assets/buildings/clocktower.glb' },
@@ -45,14 +52,86 @@ const STICKER_PACK = Object.freeze([
   { id: 'sea_compass', label: 'Sky Compass', emoji: '🧭', bg: '#3e8c84', ring: '#ecfffa' }
 ]);
 
-// Dedicated LoadingManager so missing external .gltf textures (e.g. textures/colormap.png)
-// log cleanly once without breaking model loading or placement
+/* =========================================================
+   Pack Colormap Resolver, Texture Cache & LoadingManager
+   ========================================================= */
+
 const loggedMissingResources = new Set();
+const packTextureCache = new Map(); // texturePath -> Promise<THREE.Texture | null>
+const packTextureLoader = new THREE.TextureLoader();
+
+function safeDecodeURI(str) {
+  try {
+    return decodeURI(String(str || ''));
+  } catch {
+    return String(str || '');
+  }
+}
+
+function getPackColormapRule(pathOrUrl) {
+  const decoded = safeDecodeURI(pathOrUrl).replace(/\\/g, '/').toLowerCase();
+  for (const rule of PACK_COLORMAP_RULES) {
+    if (decoded.includes(rule.folder)) {
+      return rule;
+    }
+  }
+  return null;
+}
+
+function loadPackColormapTexture(texturePath) {
+  if (!texturePath) return Promise.resolve(null);
+  if (packTextureCache.has(texturePath)) {
+    return packTextureCache.get(texturePath);
+  }
+
+  const encodedUrl = encodeURI(texturePath);
+  const promise = new Promise((resolve) => {
+    packTextureLoader.load(
+      encodedUrl,
+      (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.flipY = false; // Align with glTF UV convention
+        tex.needsUpdate = true;
+        resolve(tex);
+      },
+      undefined,
+      (err) => {
+        if (!loggedMissingResources.has(encodedUrl)) {
+          loggedMissingResources.add(encodedUrl);
+          console.warn(`[Sunrail Editor] Pack colormap PNG unavailable (${texturePath}):`, err?.message || err);
+        }
+        resolve(null);
+      }
+    );
+  });
+
+  packTextureCache.set(texturePath, promise);
+  return promise;
+}
+
+// Redirect broken glTF "textures/colormap.png" requests inside known packs straight to verified pack PNGs,
+// and log any other missing external texture cleanly once without breaking placement.
 const loadingManager = new THREE.LoadingManager();
+loadingManager.setURLModifier((url) => {
+  const decoded = safeDecodeURI(url).replace(/\\/g, '/');
+  const lower = decoded.toLowerCase();
+  if (/\/textures\/colormap\.png(\?.*)?$/i.test(lower)) {
+    const rule = getPackColormapRule(decoded);
+    if (rule) {
+      const idx = lower.indexOf(rule.folder);
+      if (idx !== -1) {
+        const prefix = decoded.slice(0, idx);
+        const relTex = rule.texturePath.replace(/^\.\//, '');
+        return encodeURI(`${prefix}${relTex}`);
+      }
+    }
+  }
+  return url;
+});
 loadingManager.onError = (url) => {
   if (loggedMissingResources.has(url)) return;
   loggedMissingResources.add(url);
-  console.warn(`[Sunrail Editor] Missing external model texture/resource (using fallback shading): ${url}`);
+  console.warn(`[Sunrail Editor] Missing external model texture/resource (applying fallback): ${url}`);
 };
 
 const loader = new GLTFLoader(loadingManager);
@@ -61,7 +140,7 @@ const modelCache = new Map(); // normalizedUrl -> Promise<THREE.Group>
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
 
-// Lightweight offscreen thumbnail renderer (1 shared WebGL context for all 700+ models)
+// Lightweight offscreen thumbnail renderer (1 shared WebGL context for all models)
 const thumbCache = new Map(); // normalizedUrl -> dataURL
 const thumbQueue = [];
 const thumbQueuedKeys = new Set();
@@ -76,6 +155,7 @@ const editorState = {
   mode: 'select', // 'select' | 'place' | 'move'
   catalog: [],
   categories: ['All'],
+  categoryCounts: new Map(),
   selectedCategory: 'All',
   searchQuery: '',
   visibleLimit: PAGE_SIZE,
@@ -236,14 +316,24 @@ async function loadAssetCatalog() {
     editorState.catalog = [...FALLBACK_CATALOG];
   }
 
-  const catSet = new Set(editorState.catalog.map((a) => a.category));
-  editorState.categories = ['All', ...Array.from(catSet).sort((a, b) => a.localeCompare(b))];
-  renderCategoryPills();
+  const counts = new Map();
+  counts.set('All', editorState.catalog.length);
+  editorState.catalog.forEach((a) => {
+    counts.set(a.category, (counts.get(a.category) || 0) + 1);
+  });
+
+  editorState.categoryCounts = counts;
+  const catNames = Array.from(counts.keys())
+    .filter((c) => c !== 'All')
+    .sort((a, b) => a.localeCompare(b));
+  editorState.categories = ['All', ...catNames];
+
+  renderCategoryControls();
   renderAssetList();
 }
 
 /* =========================================================
-   GLTFLoader Cache, True-Color Material Fix & Immutable Cloning
+   GLTFLoader Cache, Pack PNG Fallback & True-Color Materials
    ========================================================= */
 
 function createFallbackMesh(label = 'Model') {
@@ -260,53 +350,92 @@ function createFallbackMesh(label = 'Model') {
   return group;
 }
 
-function fixSingleTextureColorSpace(tex, isColorTex, modelPath) {
-  if (!tex) return true;
-  // Detect broken/unloaded external .gltf textures so WebGL doesn't render solid black
+function isTextureUsable(tex) {
+  if (!tex) return false;
   const img = tex.image;
-  const isBroken = img && typeof img.width === 'number' && img.width === 0;
-  if (isBroken) {
-    const key = `${modelPath}::broken-tex`;
-    if (!loggedMissingResources.has(key)) {
-      loggedMissingResources.add(key);
-      console.warn(`[Sunrail Editor] Broken texture detached on "${modelPath}" (continuing with base color).`);
-    }
-    return false;
+  if (!img) return false;
+  if (typeof img.naturalWidth === 'number') {
+    return img.naturalWidth > 0 && img.naturalHeight > 0;
   }
-
-  if (isColorTex) {
-    tex.colorSpace = THREE.SRGBColorSpace;
+  if (typeof img.width === 'number') {
+    return img.width > 0 && img.height > 0;
   }
-  tex.needsUpdate = true;
   return true;
 }
 
-function normalizeModelMaterials(root, modelPath) {
+async function normalizeModelMaterials(root, modelPath) {
+  const packRule = getPackColormapRule(modelPath);
+  let needsPackFallback = false;
+
+  // First pass: check if any mesh is missing a valid diffuse map
+  root.traverse((child) => {
+    if (!child.isMesh) return;
+    const mats = Array.isArray(child.material) ? child.material : [child.material];
+    for (const mat of mats) {
+      if (!mat) continue;
+      if (!isTextureUsable(mat.map)) {
+        needsPackFallback = true;
+      }
+    }
+  });
+
+  // Load & cache matching pack PNG colormap once before finalizing materials/thumbnails
+  const packTexture = needsPackFallback && packRule
+    ? await loadPackColormapTexture(packRule.texturePath)
+    : null;
+
   root.traverse((child) => {
     if (!child.isMesh) return;
     child.castShadow = true;
     child.receiveShadow = true;
 
+    const hasVertexColors = Boolean(child.geometry?.attributes?.color);
+    const hasUVs = Boolean(child.geometry?.attributes?.uv);
+
     const mats = Array.isArray(child.material) ? child.material : [child.material];
     mats.forEach((mat) => {
       if (!mat) return;
 
-      if (mat.map) {
-        const ok = fixSingleTextureColorSpace(mat.map, true, modelPath);
-        if (!ok) {
-          mat.map = null;
-          if (mat.color && mat.color.r === 0 && mat.color.g === 0 && mat.color.b === 0) {
-            mat.color.setHex(0xd6c7b2);
+      // Enable vertexColors whenever geometry provides a color attribute
+      if (hasVertexColors && 'vertexColors' in mat) {
+        mat.vertexColors = true;
+      }
+
+      // Check diffuse map validity; apply cached pack PNG fallback if missing or broken
+      if (isTextureUsable(mat.map)) {
+        mat.map.colorSpace = THREE.SRGBColorSpace;
+        mat.map.needsUpdate = true;
+      } else {
+        if (mat.map) {
+          const key = `${modelPath}::broken-map`;
+          if (!loggedMissingResources.has(key)) {
+            loggedMissingResources.add(key);
+            console.warn(`[Sunrail Editor] Missing/broken texture on "${modelPath}" — assigning fallback.`);
           }
+          mat.map = null;
+        }
+
+        if (packTexture && hasUVs && 'map' in mat) {
+          mat.map = packTexture;
+          if (mat.color) {
+            mat.color.setHex(0xffffff);
+          }
+        } else if (!hasVertexColors && mat.color && mat.color.r === 0 && mat.color.g === 0 && mat.color.b === 0) {
+          mat.color.setHex(0xd6c7b2);
         }
       }
 
+      // Fix emissive map colorSpace or detach if broken
       if (mat.emissiveMap) {
-        const ok = fixSingleTextureColorSpace(mat.emissiveMap, true, modelPath);
-        if (!ok) mat.emissiveMap = null;
+        if (isTextureUsable(mat.emissiveMap)) {
+          mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+          mat.emissiveMap.needsUpdate = true;
+        } else {
+          mat.emissiveMap = null;
+        }
       }
 
-      // Keep stylized low-poly PBR assets rich instead of dark/metallic when untextured
+      // Keep stylized low-poly PBR assets rich instead of dark/over-metallic when untextured
       if (mat.isMeshStandardMaterial && !mat.metalnessMap && mat.metalness > 0.85 && mat.roughness > 0.65) {
         mat.metalness = 0.15;
       }
@@ -347,7 +476,7 @@ function loadModelTemplate(modelPath) {
   const promise = new Promise((resolve) => {
     loader.load(
       url,
-      (gltf) => {
+      async (gltf) => {
         const root = new THREE.Group();
         const model = gltf.scene || gltf.scenes?.[0];
 
@@ -366,7 +495,7 @@ function loadModelTemplate(modelPath) {
           model.position.y -= box.min.y;
         }
 
-        normalizeModelMaterials(model, normalized);
+        await normalizeModelMaterials(model, normalized);
         root.add(model);
         resolve(root);
       },
@@ -383,16 +512,16 @@ function loadModelTemplate(modelPath) {
 }
 
 /**
- * Placed models share the immutable, color-fixed template materials directly.
- * This guarantees original .glb/.gltf textures and materials are never lost or mutated.
+ * Placed models clone the immutable, color-fixed template hierarchy directly.
+ * Real materials are never mutated by ghost previews.
  */
 function instantiateFromTemplate(template) {
   return template.clone(true);
 }
 
 /**
- * Ghost preview clones materials ONLY onto the temporary ghost group so the cached
- * template and placed objects keep their original materials intact.
+ * Ghost preview clones materials exclusively onto the temporary ghost group so
+ * the cached template and placed objects keep their real colored materials intact.
  */
 function createGhostFromTemplate(template) {
   const ghost = template.clone(true);
@@ -469,7 +598,6 @@ async function autoloadTownLayout() {
     return;
   }
 
-  // Load placements concurrently (duplicate modelPaths share cached promises)
   const loadTasks = placements.map(async (entry, idx) => {
     const rawPath = entry?.modelPath || entry?.path;
     if (!rawPath) return null;
@@ -614,7 +742,6 @@ async function processThumbQueue() {
       // Keep placeholder cleanly if preview fails
     }
 
-    // Yield briefly between thumbnails so main 3D view stays locked at 60 FPS
     await new Promise((r) => window.setTimeout(r, 26));
   }
 
@@ -918,7 +1045,7 @@ function onKeyDown(e) {
   if (!editorState.active) return;
 
   const tag = document.activeElement?.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
   const key = e.key.toLowerCase();
   if (key === 'q') {
@@ -985,7 +1112,6 @@ function loadSavedStickers() {
     // Ignore storage read errors
   }
 
-  // Fallback to stickers saved in town_layout.json if present
   if (Array.isArray(gameData.townLayout?.stickers)) {
     editorState.stickers = gameData.townLayout.stickers.filter((s) => s && s.stickerId);
   }
@@ -1000,7 +1126,6 @@ function saveStickers() {
 }
 
 function placeStickerOneTap(stickerId) {
-  // Cascade along cozy outer spots so one-tap stickers stay visible and out of the island center
   const spots = [
     [88, 22], [88, 36], [88, 50], [79, 22], [79, 36],
     [14, 82], [24, 82], [76, 76], [86, 76]
@@ -1070,7 +1195,6 @@ function renderPlacedStickers() {
       removePlacedSticker(entry.uid);
     });
 
-    // Smooth pointer dragging inside Build Mode
     el.addEventListener('pointerdown', (e) => {
       if (!editorState.active || e.button !== 0) return;
       e.stopPropagation();
@@ -1156,11 +1280,26 @@ function exportTownLayout() {
 }
 
 /* =========================================================
-   Build Mode UI Construction & Updates
+   Build Mode UI Construction & Category Sync
    ========================================================= */
 
+function setSelectedCategory(cat, { scrollPill = false } = {}) {
+  if (!editorState.categories.includes(cat)) return;
+  editorState.selectedCategory = cat;
+  editorState.visibleLimit = PAGE_SIZE;
+
+  if (editorState.ui.categorySelect && editorState.ui.categorySelect.value !== cat) {
+    editorState.ui.categorySelect.value = cat;
+  }
+
+  renderCategoryPills(scrollPill);
+  renderAssetList();
+  if (editorState.ui.assetList) {
+    editorState.ui.assetList.scrollTop = 0;
+  }
+}
+
 function buildEditorUI() {
-  // Persistent 2D sticker overlay layer (interactive only in Build Mode)
   const stickerLayer = document.createElement('div');
   stickerLayer.id = 'sticker-layer';
   stickerLayer.className = 'sticker-layer';
@@ -1193,7 +1332,8 @@ function buildEditorUI() {
         </div>
       </div>
 
-      <div class="editor-search-wrap">
+      <div class="editor-filter-row">
+        <select id="editor-category-select" class="editor-cat-select" aria-label="Category Filter"></select>
         <input
           type="search"
           id="editor-search"
@@ -1243,6 +1383,7 @@ function buildEditorUI() {
     placedCount: root.querySelector('#editor-placed-count'),
     btnSelect: root.querySelector('#editor-btn-select'),
     btnExport: root.querySelector('#editor-btn-export'),
+    categorySelect: root.querySelector('#editor-category-select'),
     search: root.querySelector('#editor-search'),
     categories: root.querySelector('#editor-categories'),
     assetList: root.querySelector('#editor-asset-list'),
@@ -1265,6 +1406,10 @@ function buildEditorUI() {
 
   editorState.ui.btnSelect.addEventListener('click', () => enterSelectMode());
   editorState.ui.btnExport.addEventListener('click', () => exportTownLayout());
+
+  editorState.ui.categorySelect.addEventListener('change', (e) => {
+    setSelectedCategory(e.target.value, { scrollPill: true });
+  });
 
   editorState.ui.search.addEventListener('input', (e) => {
     editorState.searchQuery = e.target.value.trim().toLowerCase();
@@ -1297,24 +1442,45 @@ function buildEditorUI() {
   editorState.ui.btnClearStickers.addEventListener('click', () => clearAllStickers());
 }
 
-function renderCategoryPills() {
+function renderCategoryControls() {
+  const select = editorState.ui.categorySelect;
+  if (select) {
+    select.innerHTML = '';
+    editorState.categories.forEach((cat) => {
+      const opt = document.createElement('option');
+      const count = editorState.categoryCounts.get(cat) ?? 0;
+      opt.value = cat;
+      opt.textContent = `${cat} (${count})`;
+      select.appendChild(opt);
+    });
+    select.value = editorState.selectedCategory;
+  }
+
+  renderCategoryPills(false);
+}
+
+function renderCategoryPills(scrollActiveIntoView = false) {
   const container = editorState.ui.categories;
   if (!container) return;
   container.innerHTML = '';
 
+  let activeBtn = null;
   editorState.categories.forEach((cat) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `ed-cat-pill${cat === editorState.selectedCategory ? ' is-active' : ''}`;
+    const isActive = cat === editorState.selectedCategory;
+    btn.className = `ed-cat-pill${isActive ? ' is-active' : ''}`;
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', String(isActive));
     btn.textContent = cat;
-    btn.addEventListener('click', () => {
-      editorState.selectedCategory = cat;
-      editorState.visibleLimit = PAGE_SIZE;
-      renderCategoryPills();
-      renderAssetList();
-    });
+    btn.addEventListener('click', () => setSelectedCategory(cat, { scrollPill: false }));
     container.appendChild(btn);
+    if (isActive) activeBtn = btn;
   });
+
+  if (scrollActiveIntoView && activeBtn) {
+    activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  }
 }
 
 function getFilteredAssets() {
@@ -1392,7 +1558,6 @@ function renderAssetList() {
   list.innerHTML = '';
   list.appendChild(frag);
 
-  // Observe visible items for lazy cached thumbnail rendering only when Build Mode is open
   if (editorState.active && thumbObserver) {
     list.querySelectorAll('.editor-asset-item').forEach((btn) => {
       const key = normalizeModelPath(btn.dataset.assetPath);
@@ -1519,7 +1684,6 @@ export async function initEditor() {
     clearAllStickers
   };
 
-  // Auto-load 24 starter placements & load filtered asset catalog in parallel
   await Promise.all([autoloadTownLayout(), loadAssetCatalog()]);
   return editorState;
 }

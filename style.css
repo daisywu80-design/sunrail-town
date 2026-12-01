@@ -288,7 +288,7 @@ body.focus-active .action-danger {
 }
 
 /* =========================================================
-   Chapter 1, Micro-Steps 3 & 4 — Map Builder, Previews & Sticker Tray
+   Chapter 1, Micro-Steps 3, 4 & 4.5 — Map Builder, Previews & Sticker Tray
    ========================================================= */
 
 .hud-build-btn {
@@ -326,22 +326,25 @@ body.focus-active .editor-ui {
   top: calc(68px + env(safe-area-inset-top, 0px));
   left: calc(14px + env(safe-area-inset-left, 0px));
   bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-  width: min(308px, calc(100vw - 28px));
+  width: min(312px, calc(100vw - 28px));
   z-index: 15;
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 12px;
   border-radius: 18px;
-  background: rgba(255, 250, 240, 0.86);
+  background: rgba(255, 250, 240, 0.88);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   touch-action: pan-y;
+  overflow: hidden;
 }
 
 .editor-header {
+  flex: 0 0 auto;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -373,14 +376,44 @@ body.focus-active .editor-ui {
   gap: 6px;
 }
 
+/* Always-visible Category Dropdown + Search Row */
+.editor-filter-row {
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.editor-cat-select {
+  flex: 0 0 auto;
+  max-width: 48%;
+  min-height: 33px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(52, 41, 35, 0.18);
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  outline: none;
+  cursor: pointer;
+}
+
+.editor-cat-select:focus {
+  border-color: var(--accent-sage);
+}
+
 .editor-search {
-  width: 100%;
-  padding: 7px 11px;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 33px;
+  padding: 6px 10px;
   border-radius: 10px;
   border: 1px solid rgba(52, 41, 35, 0.16);
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.88);
   color: var(--ink-primary);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   outline: none;
 }
 
@@ -388,12 +421,20 @@ body.focus-active .editor-ui {
   border-color: var(--accent-sage);
 }
 
+/* Non-shrinking horizontal Category Pill Bar */
 .editor-categories {
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  min-height: 36px;
   display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
   gap: 5px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  overflow-y: hidden;
+  padding: 2px 0 6px;
   scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
 }
 
 .ed-cat-pill {
@@ -401,12 +442,19 @@ body.focus-active .editor-ui {
   appearance: none;
   border: none;
   border-radius: var(--radius-pill);
-  padding: 4px 10px;
-  font-size: 0.75rem;
+  padding: 5px 10px;
+  font-size: 0.74rem;
   font-weight: 700;
-  background: rgba(52, 41, 35, 0.08);
+  line-height: 1.15;
+  white-space: nowrap;
+  background: rgba(52, 41, 35, 0.09);
   color: var(--ink-muted);
   cursor: pointer;
+}
+
+.ed-cat-pill:hover {
+  background: rgba(52, 41, 35, 0.15);
+  color: var(--ink-primary);
 }
 
 .ed-cat-pill.is-active {
@@ -414,17 +462,21 @@ body.focus-active .editor-ui {
   color: #fffdf8;
 }
 
+/* Scrollable Asset List (min-height: 0 prevents compressing siblings above) */
 .editor-asset-list {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding-right: 2px;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .editor-asset-item {
+  flex: 0 0 auto;
   appearance: none;
   border: 1px solid rgba(52, 41, 35, 0.08);
   border-radius: 12px;
@@ -515,6 +567,7 @@ body.focus-active .editor-ui {
 }
 
 .editor-load-more {
+  flex: 0 0 auto;
   margin-top: 4px;
   width: 100%;
 }
@@ -555,7 +608,7 @@ body.focus-active .editor-ui {
   top: calc(68px + env(safe-area-inset-top, 0px));
   right: calc(14px + env(safe-area-inset-right, 0px));
   z-index: 14;
-  max-width: min(380px, calc(100vw - 340px));
+  max-width: min(380px, calc(100vw - 344px));
   padding: 6px 12px;
   border-radius: var(--radius-pill);
   background: rgba(34, 52, 46, 0.78);
@@ -577,7 +630,7 @@ body.focus-active .editor-ui {
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
-  max-width: calc(100vw - 340px);
+  max-width: calc(100vw - 344px);
   pointer-events: none;
 }
 
@@ -782,9 +835,26 @@ body.build-active .placed-sticker:focus-within .sticker-remove-btn {
 
   .editor-drawer {
     top: calc(52px + env(safe-area-inset-top, 0px));
-    width: 248px;
+    width: 260px;
     padding: 8px;
     gap: 6px;
+  }
+
+  .editor-cat-select,
+  .editor-search {
+    min-height: 29px;
+    padding: 4px 7px;
+    font-size: 0.74rem;
+  }
+
+  .editor-categories {
+    min-height: 32px;
+    padding: 1px 0 4px;
+  }
+
+  .ed-cat-pill {
+    padding: 4px 8px;
+    font-size: 0.7rem;
   }
 
   .asset-thumb {
@@ -794,7 +864,7 @@ body.build-active .placed-sticker:focus-within .sticker-remove-btn {
   }
 
   .editor-bottom-stack {
-    max-width: calc(100vw - 274px);
+    max-width: calc(100vw - 286px);
     bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   }
 
@@ -839,7 +909,7 @@ body.build-active .placed-sticker:focus-within .sticker-remove-btn {
     left: 10px;
     right: 10px;
     width: auto;
-    height: 34vh;
+    height: 38vh;
   }
 
   .editor-status {
@@ -849,7 +919,7 @@ body.build-active .placed-sticker:focus-within .sticker-remove-btn {
   .editor-bottom-stack {
     left: 10px;
     right: 10px;
-    bottom: calc(34vh + 16px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(38vh + 16px + env(safe-area-inset-bottom, 0px));
     max-width: none;
     align-items: stretch;
   }
