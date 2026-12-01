@@ -1,0 +1,23 @@
+{
+  "version": "2.0",
+  "meta": {
+    "islandName": "Sunrail Town",
+    "gridSize": 24,
+    "lastExported": null
+  },
+  "environment": {
+    "skyTheme": "azure_day",
+    "waterLevel": -0.4,
+    "mainGroundLevel": 0.0,
+    "northRidgeLevel": 1.2
+  },
+  "placements": [],
+  "deskSouvenirs": {
+    "slot_1": null,
+    "slot_2": null,
+    "slot_3": null,
+    "slot_4": null,
+    "slot_5": null
+  },
+  "stickers": []
+}

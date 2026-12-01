@@ -1,0 +1,397 @@
+{
+  "version": "2.0",
+  "missions": [
+    {
+      "id": "M01",
+      "title": "First Sprouts",
+      "targetHours": 0.5,
+      "chapter": 1,
+      "npcId": "npc_pippa",
+      "objective": "Buy Wheat Seeds from Pippa, plant on Farm Terrace, and complete 1 focus session.",
+      "requirements": {
+        "focusHours": 0.5,
+        "harvestItem": {
+          "id": "wheat",
+          "qty": 1
+        }
+      },
+      "rewards": {
+        "coins": 100,
+        "stickers": [
+          "sticker_sprout"
+        ],
+        "unlocks": []
+      }
+    },
+    {
+      "id": "M02",
+      "title": "Coffee & Quiet Pages",
+      "targetHours": 1.0,
+      "chapter": 1,
+      "npcId": "npc_theo",
+      "objective": "Complete 1 focus session at Theo's Café and 1 at Eleanor's Library.",
+      "requirements": {
+        "focusHours": 1.0,
+        "sessionsAt": [
+          "town_cafe",
+          "town_library"
+        ]
+      },
+      "rewards": {
+        "coins": 150,
+        "stickers": [
+          "sticker_mug"
+        ],
+        "unlocks": [
+          "cafe_drink_buffs"
+        ]
+      }
+    },
+    {
+      "id": "M03",
+      "title": "Bridge to Lanternwood",
+      "targetHours": 2.0,
+      "chapter": 2,
+      "npcId": "npc_moss",
+      "objective": "Gather 150 Coins and repair the West Footbridge.",
+      "requirements": {
+        "focusHours": 2.0,
+        "coins": 150
+      },
+      "rewards": {
+        "coins": 0,
+        "stickers": [],
+        "unlocks": [
+          "zone_lanternwood_forest",
+          "mechanic_woodchopping",
+          "npc_moss"
+        ]
+      }
+    },
+    {
+      "id": "M04",
+      "title": "All Aboard to Ironbrook!",
+      "targetHours": 4.0,
+      "chapter": 3,
+      "npcId": "npc_barnaby",
+      "objective": "Pack 5 crops into the Market Car and complete a 25m focus journey on the Vintage Train.",
+      "requirements": {
+        "focusHours": 4.0,
+        "trainTrips": 1,
+        "packedCargoQty": 5
+      },
+      "rewards": {
+        "coins": 200,
+        "stickers": [
+          "sticker_train"
+        ],
+        "unlocks": [
+          "zone_ironbrook_city",
+          "mechanic_train_window_selling",
+          "npc_juno",
+          "npc_vera"
+        ]
+      }
+    },
+    {
+      "id": "M05",
+      "title": "Window Rush Hour",
+      "targetHours": 5.0,
+      "chapter": 3,
+      "npcId": "npc_juno",
+      "objective": "Fulfill 10 Train-Window customer requests at Ironbrook Grand Station.",
+      "requirements": {
+        "focusHours": 5.0,
+        "windowSales": 10
+      },
+      "rewards": {
+        "coins": 300,
+        "stickers": [],
+        "unlocks": [
+          "cargo_rack_upgrade_1"
+        ]
+      }
+    },
+    {
+      "id": "M06",
+      "title": "Into Sunstone Quarry",
+      "targetHours": 6.0,
+      "chapter": 2,
+      "npcId": "npc_slate",
+      "objective": "Deliver 40 Cedar Timber to Foreman Slate to clear the NW rockslide.",
+      "requirements": {
+        "focusHours": 6.0,
+        "items": [
+          {
+            "id": "cedar_timber",
+            "qty": 40
+          }
+        ]
+      },
+      "rewards": {
+        "coins": 250,
+        "stickers": [],
+        "unlocks": [
+          "zone_sunstone_quarry",
+          "mechanic_mining",
+          "npc_slate"
+        ]
+      }
+    },
+    {
+      "id": "M07",
+      "title": "Rising Steam: First Factory",
+      "targetHours": 8.0,
+      "chapter": 3,
+      "npcId": "npc_vera",
+      "objective": "Deliver 60 Cedar Timber and 40 Cobblestone to Chief Engineer Vera in Ironbrook.",
+      "requirements": {
+        "focusHours": 8.0,
+        "items": [
+          {
+            "id": "cedar_timber",
+            "qty": 60
+          },
+          {
+            "id": "cobblestone",
+            "qty": 40
+          }
+        ]
+      },
+      "rewards": {
+        "coins": 350,
+        "stickers": [
+          "sticker_chef_hat"
+        ],
+        "unlocks": [
+          "factory_bakery_mill"
+        ]
+      }
+    },
+    {
+      "id": "M08",
+      "title": "Cast Your Line",
+      "targetHours": 12.0,
+      "chapter": 2,
+      "npcId": "npc_pip",
+      "objective": "Deliver 60 Cedar Timber and 40 Cobblestone to rebuild the SW boardwalk.",
+      "requirements": {
+        "focusHours": 12.0,
+        "items": [
+          {
+            "id": "cedar_timber",
+            "qty": 60
+          },
+          {
+            "id": "cobblestone",
+            "qty": 40
+          }
+        ]
+      },
+      "rewards": {
+        "coins": 400,
+        "stickers": [],
+        "unlocks": [
+          "zone_coral_cove",
+          "mechanic_fishing",
+          "npc_pip"
+        ]
+      }
+    },
+    {
+      "id": "M09",
+      "title": "Heart of the Town",
+      "targetHours": 15.0,
+      "chapter": 2,
+      "npcId": "npc_mochi",
+      "objective": "Reach Friendship Level 5 with any 3 Town NPCs.",
+      "requirements": {
+        "focusHours": 15.0,
+        "npcsAtHeartLevel": {
+          "count": 3,
+          "hearts": 5
+        }
+      },
+      "rewards": {
+        "coins": 500,
+        "stickers": [
+          "sticker_cat"
+        ],
+        "unlocks": [
+          "building_glass_greenhouse",
+          "souvenir_tabby_cat"
+        ]
+      }
+    },
+    {
+      "id": "M10",
+      "title": "Light the Foundry",
+      "targetHours": 18.0,
+      "chapter": 3,
+      "npcId": "npc_vera",
+      "objective": "Deliver 40 Iron Ore and 30 Coal to Chief Engineer Vera.",
+      "requirements": {
+        "focusHours": 18.0,
+        "items": [
+          {
+            "id": "iron_ore",
+            "qty": 40
+          },
+          {
+            "id": "coal",
+            "qty": 30
+          }
+        ]
+      },
+      "rewards": {
+        "coins": 600,
+        "stickers": [],
+        "unlocks": [
+          "factory_clockwork_foundry"
+        ]
+      }
+    },
+    {
+      "id": "M11",
+      "title": "Launch the SS Suncrest",
+      "targetHours": 25.0,
+      "chapter": 4,
+      "npcId": "npc_pip",
+      "objective": "Deliver 150 Cedar Timber, 20 Ship Hull Bolts, and 1 Ship Mast to Azure Pier.",
+      "requirements": {
+        "focusHours": 25.0,
+        "items": [
+          {
+            "id": "cedar_timber",
+            "qty": 150
+          },
+          {
+            "id": "ship_hull_bolts",
+            "qty": 20
+          },
+          {
+            "id": "ship_mast",
+            "qty": 1
+          }
+        ]
+      },
+      "rewards": {
+        "coins": 800,
+        "stickers": [],
+        "unlocks": [
+          "vehicle_sailing_ship",
+          "retreat_pirate_cove",
+          "npc_scarlet"
+        ]
+      }
+    },
+    {
+      "id": "M12",
+      "title": "Tropical Harvest",
+      "targetHours": 32.0,
+      "chapter": 4,
+      "npcId": "npc_scarlet",
+      "objective": "Obtain Golden Pineapple & Starfruit Seeds from Pirate Cove study sessions and harvest 5 at home.",
+      "requirements": {
+        "focusHours": 32.0,
+        "harvestTropicalQty": 5
+      },
+      "rewards": {
+        "coins": 1200,
+        "stickers": [
+          "sticker_pineapple"
+        ],
+        "unlocks": [
+          "souvenir_pirate_spyglass"
+        ]
+      }
+    },
+    {
+      "id": "M13",
+      "title": "Wings Above the Cove",
+      "targetHours": 45.0,
+      "chapter": 4,
+      "npcId": "npc_vera",
+      "objective": "Deliver 100 Cedar Timber, 30 Brass Gears, 20 Airframe Struts, and 10 Obsidian Shards.",
+      "requirements": {
+        "focusHours": 45.0,
+        "items": [
+          {
+            "id": "cedar_timber",
+            "qty": 100
+          },
+          {
+            "id": "brass_gears",
+            "qty": 30
+          },
+          {
+            "id": "airframe_struts",
+            "qty": 20
+          },
+          {
+            "id": "obsidian_shard",
+            "qty": 10
+          }
+        ]
+      },
+      "rewards": {
+        "coins": 1500,
+        "stickers": [
+          "sticker_seaplane"
+        ],
+        "unlocks": [
+          "vehicle_vintage_seaplane",
+          "retreat_cloud_sky_land",
+          "npc_aria"
+        ]
+      }
+    },
+    {
+      "id": "M14",
+      "title": "Starlight Botanist",
+      "targetHours": 65.0,
+      "chapter": 4,
+      "npcId": "npc_aria",
+      "objective": "Harvest Cloudberries, Moonwheat, and Starlight Lotus brought back from Cloud Sky Land.",
+      "requirements": {
+        "focusHours": 65.0,
+        "harvestMythicSet": [
+          "cloudberry",
+          "moonwheat",
+          "starlight_lotus"
+        ]
+      },
+      "rewards": {
+        "coins": 2500,
+        "stickers": [
+          "sticker_crystal"
+        ],
+        "unlocks": [
+          "sky_theme_aurora"
+        ]
+      }
+    },
+    {
+      "id": "M15",
+      "title": "Master of Sunrail Archipelago",
+      "targetHours": 100.0,
+      "chapter": 4,
+      "npcId": "npc_aria",
+      "objective": "Reach 100 total focus hours and unlock all map zones & factories.",
+      "requirements": {
+        "focusHours": 100.0,
+        "allZonesUnlocked": true
+      },
+      "rewards": {
+        "coins": 5000,
+        "stickers": [
+          "sticker_master_crown"
+        ],
+        "unlocks": [
+          "prestige_floating_sky_garden",
+          "skin_golden_clocktower"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,559 @@
+{
+  "version": "2.0",
+  "items": [
+    {
+      "id": "wheat",
+      "name": "Wheat",
+      "category": "crop",
+      "source": "harvest_farm",
+      "seedCost": 6,
+      "baseValue": 12,
+      "windowHighDemand": 24,
+      "focusMinutesToGrow": 25,
+      "use": "Raw sale; Artisan Bakery Mill input"
+    },
+    {
+      "id": "strawberry",
+      "name": "Strawberries",
+      "category": "crop",
+      "source": "harvest_farm",
+      "seedCost": 12,
+      "baseValue": 25,
+      "windowHighDemand": 55,
+      "focusMinutesToGrow": 25,
+      "use": "Direct sales; Gourmet Jam input"
+    },
+    {
+      "id": "sunflower",
+      "name": "Golden Sunflower",
+      "category": "crop",
+      "source": "harvest_farm",
+      "seedCost": 20,
+      "baseValue": 45,
+      "windowHighDemand": 95,
+      "focusMinutesToGrow": 50,
+      "use": "Pippa favorite gift & high-margin bloom"
+    },
+    {
+      "id": "coffee_beans",
+      "name": "Coffee Beans",
+      "category": "crop",
+      "source": "ironbrook_market",
+      "seedCost": 22,
+      "baseValue": 40,
+      "windowHighDemand": 85,
+      "focusMinutesToGrow": 50,
+      "use": "Ironbrook Coffee Roastery input"
+    },
+    {
+      "id": "golden_pineapple",
+      "name": "Golden Pineapple",
+      "category": "rare_crop",
+      "source": "pirate_cove",
+      "seedCost": null,
+      "baseValue": 180,
+      "windowHighDemand": 400,
+      "focusMinutesToGrow": 50,
+      "use": "Tropical rare crop; high-tier window sale"
+    },
+    {
+      "id": "ember_chili",
+      "name": "Ember Chili",
+      "category": "rare_crop",
+      "source": "pirate_cove",
+      "seedCost": null,
+      "baseValue": 150,
+      "windowHighDemand": 340,
+      "focusMinutesToGrow": 50,
+      "use": "Foreman Slate favorite gift & spice trade"
+    },
+    {
+      "id": "starfruit",
+      "name": "Starfruit",
+      "category": "rare_crop",
+      "source": "pirate_cove",
+      "seedCost": null,
+      "baseValue": 260,
+      "windowHighDemand": 580,
+      "focusMinutesToGrow": 90,
+      "use": "Required for Aria's Sky Botanist quest"
+    },
+    {
+      "id": "cloudberry",
+      "name": "Cloudberry",
+      "category": "mythic_crop",
+      "source": "cloud_sky_land",
+      "seedCost": null,
+      "baseValue": 400,
+      "windowHighDemand": 900,
+      "focusMinutesToGrow": 90,
+      "use": "Mythic night-glowing crop"
+    },
+    {
+      "id": "moonwheat",
+      "name": "Moonwheat",
+      "category": "mythic_crop",
+      "source": "cloud_sky_land",
+      "seedCost": null,
+      "baseValue": 460,
+      "windowHighDemand": 1050,
+      "focusMinutesToGrow": 90,
+      "use": "Eleanor & Aria favorite; glows at night"
+    },
+    {
+      "id": "starlight_lotus",
+      "name": "Starlight Lotus",
+      "category": "mythic_crop",
+      "source": "cloud_sky_land",
+      "seedCost": null,
+      "baseValue": 650,
+      "windowHighDemand": 1500,
+      "focusMinutesToGrow": 120,
+      "use": "Highest value crop in game; prestige unlocks"
+    },
+    {
+      "id": "softwood_log",
+      "name": "Softwood Logs",
+      "category": "timber",
+      "source": "lanternwood_forest",
+      "baseValue": 10,
+      "windowHighDemand": 20,
+      "use": "Early bridge repairs & Pippa shelf crates"
+    },
+    {
+      "id": "cedar_timber",
+      "name": "Cedar Timber",
+      "category": "timber",
+      "source": "lanternwood_forest",
+      "baseValue": 18,
+      "windowHighDemand": 36,
+      "use": "Bridge repairs, building upgrades, Ship Masts"
+    },
+    {
+      "id": "forest_honey",
+      "name": "Forest Honey",
+      "category": "forage",
+      "source": "lanternwood_forest",
+      "baseValue": 35,
+      "windowHighDemand": 75,
+      "use": "Honey Espresso input & town gifts"
+    },
+    {
+      "id": "wild_truffle",
+      "name": "Wild Truffle",
+      "category": "forage",
+      "source": "lanternwood_forest",
+      "baseValue": 65,
+      "windowHighDemand": 140,
+      "use": "Baker Mochi request & gourmet trades"
+    },
+    {
+      "id": "pinecone",
+      "name": "Pinecone",
+      "category": "forage",
+      "source": "lanternwood_forest",
+      "baseValue": 8,
+      "windowHighDemand": 16,
+      "use": "Ranger Moss gift & woodland lanterns"
+    },
+    {
+      "id": "cobblestone",
+      "name": "Cobblestone",
+      "category": "ore",
+      "source": "sunstone_quarry",
+      "baseValue": 12,
+      "windowHighDemand": 24,
+      "use": "Factory foundations & boardwalks"
+    },
+    {
+      "id": "copper_ore",
+      "name": "Copper Ore",
+      "category": "ore",
+      "source": "sunstone_quarry",
+      "baseValue": 20,
+      "windowHighDemand": 45,
+      "use": "Copper tools & Coffee Roastery"
+    },
+    {
+      "id": "iron_ore",
+      "name": "Iron Ore",
+      "category": "ore",
+      "source": "sunstone_quarry",
+      "baseValue": 30,
+      "windowHighDemand": 65,
+      "use": "Refined Iron Plates & Ship Bolts"
+    },
+    {
+      "id": "coal",
+      "name": "Coal",
+      "category": "ore",
+      "source": "sunstone_quarry",
+      "baseValue": 22,
+      "windowHighDemand": 48,
+      "use": "Train firebox & Clockwork Foundry fuel"
+    },
+    {
+      "id": "sunstone_gem",
+      "name": "Sunstone Gem",
+      "category": "rare_ore",
+      "source": "sunstone_quarry",
+      "baseValue": 140,
+      "windowHighDemand": 300,
+      "use": "Master tool upgrades & Vera gift"
+    },
+    {
+      "id": "silver_perch",
+      "name": "Silver Perch",
+      "category": "fish",
+      "source": "coral_cove",
+      "baseValue": 28,
+      "windowHighDemand": 60,
+      "use": "Market sales & harbor cooking"
+    },
+    {
+      "id": "golden_koi",
+      "name": "Golden Koi",
+      "category": "fish",
+      "source": "coral_cove",
+      "baseValue": 85,
+      "windowHighDemand": 190,
+      "use": "High-value NPC gifts & rare merchant sales"
+    },
+    {
+      "id": "sea_glass",
+      "name": "Sea Glass",
+      "category": "forage",
+      "source": "coral_cove",
+      "baseValue": 45,
+      "windowHighDemand": 95,
+      "use": "Eleanor lamp quest & Timber Craft Mill"
+    },
+    {
+      "id": "deep_sea_pearl",
+      "name": "Deep-Sea Pearl",
+      "category": "rare_resource",
+      "source": "pirate_cove",
+      "baseValue": 220,
+      "windowHighDemand": 480,
+      "use": "Captain Pip & Scarlet favorite gift"
+    },
+    {
+      "id": "obsidian_shard",
+      "name": "Obsidian Shard",
+      "category": "rare_resource",
+      "source": "pirate_cove",
+      "baseValue": 250,
+      "windowHighDemand": 520,
+      "use": "Required for Vintage Seaplane assembly"
+    },
+    {
+      "id": "aether_crystal",
+      "name": "Aether Crystal",
+      "category": "mythic_resource",
+      "source": "cloud_sky_land",
+      "baseValue": 800,
+      "windowHighDemand": null,
+      "use": "Essential for Floating Sky Garden construction"
+    },
+    {
+      "id": "sourdough_loaf",
+      "name": "Sourdough Loaf",
+      "category": "factory_good",
+      "source": "factory_bakery_mill",
+      "recipe": [
+        {
+          "id": "wheat",
+          "qty": 3
+        }
+      ],
+      "baseValue": 70,
+      "windowHighDemand": 160,
+      "use": "High-value Train-Window market good"
+    },
+    {
+      "id": "berry_tart",
+      "name": "Berry Tart",
+      "category": "factory_good",
+      "source": "factory_bakery_mill",
+      "recipe": [
+        {
+          "id": "wheat",
+          "qty": 2
+        },
+        {
+          "id": "strawberry",
+          "qty": 2
+        }
+      ],
+      "baseValue": 95,
+      "windowHighDemand": 215,
+      "use": "Theo & Ranger Moss favorite gift"
+    },
+    {
+      "id": "honey_espresso",
+      "name": "Honey Espresso",
+      "category": "factory_good",
+      "source": "factory_coffee_roastery",
+      "recipe": [
+        {
+          "id": "coffee_beans",
+          "qty": 2
+        },
+        {
+          "id": "forest_honey",
+          "qty": 1
+        }
+      ],
+      "baseValue": 110,
+      "windowHighDemand": 250,
+      "use": "Café Focus Buff (+15% Coin Bonus)"
+    },
+    {
+      "id": "velvet_roast",
+      "name": "Velvet Roast",
+      "category": "factory_good",
+      "source": "factory_coffee_roastery",
+      "recipe": [
+        {
+          "id": "coffee_beans",
+          "qty": 3
+        }
+      ],
+      "baseValue": 100,
+      "windowHighDemand": 220,
+      "use": "Barista Theo menu request"
+    },
+    {
+      "id": "gourmet_jam",
+      "name": "Gourmet Jam",
+      "category": "factory_good",
+      "source": "factory_cannery",
+      "recipe": [
+        {
+          "id": "strawberry",
+          "qty": 3
+        },
+        {
+          "id": "forest_honey",
+          "qty": 1
+        }
+      ],
+      "baseValue": 140,
+      "windowHighDemand": 320,
+      "use": "Top-tier NPC gifts & Pirate Cove trade"
+    },
+    {
+      "id": "bottled_matcha",
+      "name": "Bottled Matcha",
+      "category": "factory_good",
+      "source": "factory_cannery",
+      "recipe": [
+        {
+          "id": "forest_honey",
+          "qty": 1
+        },
+        {
+          "id": "sea_glass",
+          "qty": 1
+        }
+      ],
+      "baseValue": 130,
+      "windowHighDemand": 290,
+      "use": "Eleanor favorite gift & library buff"
+    },
+    {
+      "id": "refined_iron",
+      "name": "Refined Iron Plates",
+      "category": "industrial_part",
+      "source": "factory_clockwork_foundry",
+      "recipe": [
+        {
+          "id": "iron_ore",
+          "qty": 3
+        },
+        {
+          "id": "coal",
+          "qty": 2
+        }
+      ],
+      "baseValue": 120,
+      "windowHighDemand": 240,
+      "use": "Factory upgrades & Vera gift"
+    },
+    {
+      "id": "brass_gears",
+      "name": "Brass Gears",
+      "category": "industrial_part",
+      "source": "factory_clockwork_foundry",
+      "recipe": [
+        {
+          "id": "copper_ore",
+          "qty": 3
+        },
+        {
+          "id": "iron_ore",
+          "qty": 2
+        },
+        {
+          "id": "coal",
+          "qty": 2
+        }
+      ],
+      "baseValue": 210,
+      "windowHighDemand": 450,
+      "use": "Critical component for Seaplane construction"
+    },
+    {
+      "id": "ship_hull_bolts",
+      "name": "Ship Hull Bolts",
+      "category": "industrial_part",
+      "source": "factory_clockwork_foundry",
+      "recipe": [
+        {
+          "id": "iron_ore",
+          "qty": 2
+        },
+        {
+          "id": "coal",
+          "qty": 1
+        }
+      ],
+      "baseValue": 90,
+      "windowHighDemand": null,
+      "use": "Required to restore the SS Suncrest Sailing Ship"
+    },
+    {
+      "id": "ship_mast",
+      "name": "Ship Mast",
+      "category": "industrial_part",
+      "source": "factory_timber_mill",
+      "recipe": [
+        {
+          "id": "cedar_timber",
+          "qty": 40
+        },
+        {
+          "id": "refined_iron",
+          "qty": 5
+        }
+      ],
+      "baseValue": 450,
+      "windowHighDemand": null,
+      "use": "Required to restore the SS Suncrest Sailing Ship"
+    },
+    {
+      "id": "airframe_struts",
+      "name": "Airframe Struts",
+      "category": "industrial_part",
+      "source": "factory_clockwork_foundry",
+      "recipe": [
+        {
+          "id": "refined_iron",
+          "qty": 2
+        },
+        {
+          "id": "copper_ore",
+          "qty": 2
+        }
+      ],
+      "baseValue": 260,
+      "windowHighDemand": null,
+      "use": "Required to build the Cloudhopper Seaplane"
+    }
+  ],
+  "factories": [
+    {
+      "id": "factory_bakery_mill",
+      "name": "Artisan Flour & Bakery Mill",
+      "unlockHours": 8,
+      "unlockItems": [
+        {
+          "id": "cedar_timber",
+          "qty": 60
+        },
+        {
+          "id": "cobblestone",
+          "qty": 40
+        }
+      ],
+      "outputs": [
+        "sourdough_loaf",
+        "berry_tart"
+      ]
+    },
+    {
+      "id": "factory_coffee_roastery",
+      "name": "Ironbrook Coffee Roastery",
+      "unlockHours": 12,
+      "unlockItems": [
+        {
+          "id": "cedar_timber",
+          "qty": 80
+        },
+        {
+          "id": "copper_ore",
+          "qty": 50
+        }
+      ],
+      "outputs": [
+        "honey_espresso",
+        "velvet_roast"
+      ]
+    },
+    {
+      "id": "factory_cannery",
+      "name": "Preserves & Tea Cannery",
+      "unlockHours": 16,
+      "unlockItems": [
+        {
+          "id": "iron_ore",
+          "qty": 60
+        }
+      ],
+      "unlockCoins": 400,
+      "outputs": [
+        "gourmet_jam",
+        "bottled_matcha"
+      ]
+    },
+    {
+      "id": "factory_clockwork_foundry",
+      "name": "Clockwork & Smelting Foundry",
+      "unlockHours": 18,
+      "unlockItems": [
+        {
+          "id": "cobblestone",
+          "qty": 100
+        },
+        {
+          "id": "iron_ore",
+          "qty": 80
+        }
+      ],
+      "outputs": [
+        "refined_iron",
+        "brass_gears",
+        "ship_hull_bolts",
+        "airframe_struts"
+      ]
+    },
+    {
+      "id": "factory_timber_mill",
+      "name": "Timber & Craft Mill",
+      "unlockHours": 22,
+      "unlockItems": [
+        {
+          "id": "cedar_timber",
+          "qty": 120
+        },
+        {
+          "id": "iron_ore",
+          "qty": 60
+        }
+      ],
+      "outputs": [
+        "ship_mast"
+      ]
+    }
+  ]
+}

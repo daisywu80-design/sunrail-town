@@ -1,0 +1,580 @@
+{
+  "version": "2.0",
+  "friendshipRules": {
+    "maxHearts": 10,
+    "pointsPerRequest": 1.0,
+    "pointsPerFavoriteGift": 0.5,
+    "pointsPerStudySessionInZone": 0.25,
+    "globalMilestones": {
+      "3": "10% shop discount or enhanced drop rate",
+      "6": "Unique transparent PNG sticker & 3D desk souvenir",
+      "10": "Master Town Landmark blueprint or rare seed recipe"
+    }
+  },
+  "npcs": [
+    {
+      "id": "npc_pippa",
+      "name": "Pippa",
+      "role": "Seed & General Shopkeeper",
+      "zone": "sunrail_town",
+      "locationLabel": "Town Seed Shop",
+      "transform": {
+        "position": {
+          "x": -3.5,
+          "y": 0.0,
+          "z": 2.0
+        },
+        "rotationY": 45
+      },
+      "appearance": {
+        "description": "Straw sunhat, green apron, floral satchel",
+        "modelRef": "assets/models/npc_pippa.glb",
+        "defaultAnim": "Idle",
+        "colors": {
+          "primary": "#4A7C59",
+          "secondary": "#E8C547",
+          "accent": "#F4A261"
+        }
+      },
+      "favoriteGifts": [
+        "strawberry",
+        "sunflower",
+        "forest_honey"
+      ],
+      "request": {
+        "itemId": "softwood_log",
+        "quantity": 15,
+        "reward": "Expanded Seed Shelf & +1 Heart"
+      },
+      "milestones": {
+        "3": "10% discount on all starter seeds",
+        "6": "Golden Sunflower Seeds & Sprout Sticker",
+        "10": "Master Botanical Stand Blueprint"
+      },
+      "dialogue": {
+        "greeting": "Morning, neighbor! Fresh soil and fresh seeds—what are we growing today?",
+        "preFocus": "Go get some good studying done. Your sprouts will be stretching toward the sun when you get back!",
+        "postFocus": "Look at that harvest! You've got real green thumbs—and serious focus.",
+        "request": "My seed shelves are running low on crates. Could you bring me 15 Softwood Logs from Lanternwood Forest?",
+        "highFriendship": "I saved a packet of my secret Golden Sunflower seeds under the counter—just for you!"
+      }
+    },
+    {
+      "id": "npc_theo",
+      "name": "Barista Theo",
+      "role": "Cozy Coffee Shop Owner",
+      "zone": "sunrail_town",
+      "locationLabel": "Town Café Terrace",
+      "transform": {
+        "position": {
+          "x": 3.5,
+          "y": 0.0,
+          "z": -1.5
+        },
+        "rotationY": -45
+      },
+      "appearance": {
+        "description": "Cream knit sweater, brown barista apron, warm mug prop",
+        "modelRef": "assets/models/npc_theo.glb",
+        "defaultAnim": "Idle",
+        "colors": {
+          "primary": "#F5EBE0",
+          "secondary": "#6F4E37",
+          "accent": "#D4A373"
+        }
+      },
+      "favoriteGifts": [
+        "honey_espresso",
+        "berry_tart",
+        "forest_honey"
+      ],
+      "request": {
+        "itemId": "velvet_roast",
+        "quantity": 3,
+        "reward": "Town Café Velvet Roast Menu & +1 Heart"
+      },
+      "milestones": {
+        "3": "10% off Café Focus Drinks",
+        "6": "Steaming Café Mug 3D Train Desk Souvenir & Mug Sticker",
+        "10": "Grand Espresso Terrace Blueprint"
+      },
+      "dialogue": {
+        "greeting": "Your usual corner table is saved. Want a latte before the clock starts?",
+        "preFocus": "No distractions, warm lighting, steady rhythm. I'll keep the espresso machine humming quietly.",
+        "postFocus": "Session complete! Here's a fresh pour—take five minutes to stretch your shoulders.",
+        "request": "Once the train reaches Ironbrook, bring back 3 bags of Velvet Roast so I can add it to our town menu!",
+        "highFriendship": "You've turned this little café into the best study spot on the coast. Here's my personal Café Mug souvenir for your train desk."
+      }
+    },
+    {
+      "id": "npc_eleanor",
+      "name": "Eleanor",
+      "role": "Sunrail Librarian",
+      "zone": "sunrail_town",
+      "locationLabel": "Sunrail Library",
+      "transform": {
+        "position": {
+          "x": 3.5,
+          "y": 0.0,
+          "z": 2.0
+        },
+        "rotationY": -135
+      },
+      "appearance": {
+        "description": "Round brass glasses, navy cardigan, stack of leather books",
+        "modelRef": "assets/models/npc_eleanor.glb",
+        "defaultAnim": "Reading",
+        "colors": {
+          "primary": "#2B3A67",
+          "secondary": "#C9A227",
+          "accent": "#E6D5B8"
+        }
+      },
+      "favoriteGifts": [
+        "bottled_matcha",
+        "sea_glass",
+        "moonwheat"
+      ],
+      "request": {
+        "itemId": "sea_glass",
+        "quantity": 5,
+        "reward": "Reading Lamp Upgrade (+5% Study XP) & +1 Heart"
+      },
+      "milestones": {
+        "3": "Bonus Study Log Coin Stamp",
+        "6": "Restricted Atlas Lore & Bookworm Sticker",
+        "10": "Stained-Glass Library Dome Blueprint"
+      },
+      "dialogue": {
+        "greeting": "Quiet shelves, bright minds. Looking for a peaceful corner to read or study?",
+        "preFocus": "The library clock is set. Let's sink into deep focus together.",
+        "postFocus": "Splendid work! I stamped your reading log and tucked a little bonus inside.",
+        "request": "Our reading lamps need new lenses. If you find 5 pieces of Sea Glass at Coral Cove, I'd be forever grateful.",
+        "highFriendship": "I've unlocked the Restricted Atlas for you—it reveals the oldest trade routes to Nimbus Isles!"
+      }
+    },
+    {
+      "id": "npc_barnaby",
+      "name": "Conductor Barnaby",
+      "role": "Vintage Train Master",
+      "zone": "sunrail_town",
+      "locationLabel": "Sunrail Station Platform",
+      "transform": {
+        "position": {
+          "x": 0.0,
+          "y": 1.2,
+          "z": -9.5
+        },
+        "rotationY": 0
+      },
+      "appearance": {
+        "description": "Navy conductor cap, brass pocket watch, red neckerchief",
+        "modelRef": "assets/models/npc_barnaby.glb",
+        "defaultAnim": "Idle",
+        "colors": {
+          "primary": "#1D3557",
+          "secondary": "#E63946",
+          "accent": "#D4AF37"
+        }
+      },
+      "favoriteGifts": [
+        "sourdough_loaf",
+        "coal",
+        "honey_espresso"
+      ],
+      "request": {
+        "itemId": "coal",
+        "quantity": 20,
+        "reward": "Expanded Train Cargo Slots (+2) & +1 Heart"
+      },
+      "milestones": {
+        "3": "Faster Turn & Scenic Route Selector",
+        "6": "Vintage Brass Train Clock 3D Souvenir & Train Sticker",
+        "10": "Golden Express Carriage Trim"
+      },
+      "dialogue": {
+        "greeting": "All aboard the Sunrail Express! Cargo loaded and tickets punched?",
+        "preFocus": "Settling into your window seat? Sit back, focus hard, and we'll roll right into Ironbrook on time.",
+        "postFocus": "Ironbrook Grand Station! Step into the Market Car and slide open the window—the crowd is lining up to buy!",
+        "request": "The engine's firebox loves clean fuel. Bring me 20 Coal from Sunstone Quarry and I'll boost your cargo slots!",
+        "highFriendship": "Best regular passenger I've had in thirty years! Take this vintage Brass Train Clock for your booth table."
+      }
+    },
+    {
+      "id": "npc_mochi",
+      "name": "Baker Mochi",
+      "role": "Town Bakery Chef",
+      "zone": "sunrail_town",
+      "locationLabel": "Town Bakery",
+      "transform": {
+        "position": {
+          "x": -3.5,
+          "y": 0.0,
+          "z": -1.0
+        },
+        "rotationY": 90
+      },
+      "appearance": {
+        "description": "Puffy chef toque, flour-dusted apron, sleepy tabby cat nearby",
+        "modelRef": "assets/models/npc_mochi.glb",
+        "defaultAnim": "Idle",
+        "colors": {
+          "primary": "#FFF8F0",
+          "secondary": "#E07A5F",
+          "accent": "#F2CC8F"
+        }
+      },
+      "favoriteGifts": [
+        "wheat",
+        "wild_truffle",
+        "golden_pineapple"
+      ],
+      "request": {
+        "itemId": "wild_truffle",
+        "quantity": 4,
+        "reward": "Forest Focaccia Recipe & +1 Heart"
+      },
+      "milestones": {
+        "3": "10% bonus coins on baked goods",
+        "6": "Sleeping Tabby Cat 3D Train Seat Companion & Cat Sticker",
+        "10": "Artisan Stone Hearth Blueprint"
+      },
+      "dialogue": {
+        "greeting": "Smell that cinnamon? Nothing pairs with a study break like warm bread!",
+        "preFocus": "I'll pop a tray in the oven while you focus—when your timer chimes, it'll be golden brown.",
+        "postFocus": "Ding! Fresh out of the oven, just like your finished focus block!",
+        "request": "I want to bake a legendary forest focaccia—could you forage 4 Wild Truffles in Lanternwood Forest?",
+        "highFriendship": "My little tabby cat loves your company so much—she wants to nap on your train seat whenever you travel!"
+      }
+    },
+    {
+      "id": "npc_moss",
+      "name": "Ranger Moss",
+      "role": "Woodland Forester",
+      "zone": "lanternwood_forest",
+      "locationLabel": "Lanternwood Forest Cabin",
+      "transform": {
+        "position": {
+          "x": -17.0,
+          "y": 0.3,
+          "z": -1.0
+        },
+        "rotationY": 60
+      },
+      "appearance": {
+        "description": "Moss-green cloak, wooden axe, lantern badge",
+        "modelRef": "assets/models/npc_moss.glb",
+        "defaultAnim": "Idle",
+        "colors": {
+          "primary": "#386641",
+          "secondary": "#6A994E",
+          "accent": "#BC6C25"
+        }
+      },
+      "favoriteGifts": [
+        "berry_tart",
+        "pinecone",
+        "cedar_timber"
+      ],
+      "request": {
+        "itemId": "softwood_log",
+        "quantity": 30,
+        "reward": "Reinforced Forest Trail (+20% Wood Yield) & +1 Heart"
+      },
+      "milestones": {
+        "3": "+15% chance for Wild Truffles & Honey",
+        "6": "Woodland Lantern Blueprint & Pine Sticker",
+        "10": "Treehouse Study Lookout Blueprint"
+      },
+      "dialogue": {
+        "greeting": "Hear the pines? The forest always gives back to those who take their time.",
+        "preFocus": "Rest your notes by the creek. The birds and swaying trees will keep you steady.",
+        "postFocus": "Great session! I stacked the fresh timber you earned right by the bridge.",
+        "request": "The old west footbridge planks are creaking—bring 30 Softwood Logs and we'll reinforce the whole trail.",
+        "highFriendship": "Here's my Woodland Lantern blueprint. Hang them across your town and the whole valley will glow at dusk."
+      }
+    },
+    {
+      "id": "npc_slate",
+      "name": "Foreman Slate",
+      "role": "Sunstone Quarry Miner",
+      "zone": "sunstone_quarry",
+      "locationLabel": "Sunstone Quarry Entrance",
+      "transform": {
+        "position": {
+          "x": -12.0,
+          "y": 1.5,
+          "z": -13.0
+        },
+        "rotationY": 20
+      },
+      "appearance": {
+        "description": "Yellow lantern helmet, leather vest, sturdy pickaxe",
+        "modelRef": "assets/models/npc_slate.glb",
+        "defaultAnim": "Idle",
+        "colors": {
+          "primary": "#F4D35E",
+          "secondary": "#5C4742",
+          "accent": "#8D99AE"
+        }
+      },
+      "favoriteGifts": [
+        "sourdough_loaf",
+        "iron_ore",
+        "ember_chili"
+      ],
+      "request": {
+        "itemId": "copper_ore",
+        "quantity": 15,
+        "reward": "Free Copper Pickaxe Upgrade & +1 Heart"
+      },
+      "milestones": {
+        "3": "+15% Coal & Iron drop rate",
+        "6": "Sunstone Crystal 3D Desk Souvenir",
+        "10": "Automated Quarry Ore Cart Blueprint"
+      },
+      "dialogue": {
+        "greeting": "Careful on the rails! Rich copper and iron veins are shining deep in the ridge today.",
+        "preFocus": "Focus steady like a pickaxe strike—chip away one minute at a time.",
+        "postFocus": "Solid haul! Your ore cart is overflowing—haul that over to the Ironbrook Foundry.",
+        "request": "My ore crusher needs reinforcement. Bring 15 Copper Ore and I'll forge your Copper Pickaxe for free.",
+        "highFriendship": "I found a flawless Sunstone crystal in the lowest tunnel—keep it on your desk for good luck!"
+      }
+    },
+    {
+      "id": "npc_pip",
+      "name": "Captain Pip",
+      "role": "Retired Fisherman & Harbor Guide",
+      "zone": "coral_cove",
+      "locationLabel": "Coral Message Cove / Azure Pier",
+      "transform": {
+        "position": {
+          "x": 7.5,
+          "y": -0.4,
+          "z": 6.5
+        },
+        "rotationY": -90
+      },
+      "appearance": {
+        "description": "Yellow raincoat, striped sailor shirt, wooden fishing rod",
+        "modelRef": "assets/models/npc_pip.glb",
+        "defaultAnim": "Fishing",
+        "colors": {
+          "primary": "#FFB703",
+          "secondary": "#219EBC",
+          "accent": "#FFFFFF"
+        }
+      },
+      "favoriteGifts": [
+        "golden_koi",
+        "honey_espresso",
+        "deep_sea_pearl"
+      ],
+      "request": {
+        "itemId": "ship_hull_bolts",
+        "quantity": 20,
+        "reward": "SS Suncrest Sailing Ship Restoration Progress & +1 Heart"
+      },
+      "milestones": {
+        "3": "Higher chance for Golden Koi & Message Bottles",
+        "6": "Miniature Lighthouse Desk Souvenir",
+        "10": "Golden Harbor Lanterns Blueprint"
+      },
+      "dialogue": {
+        "greeting": "Tide's rolling in gentle today! Cast a line or check if any message bottles washed up.",
+        "preFocus": "Calm seas make sharp minds. I'll mind the nets while you focus.",
+        "postFocus": "Aha! Look what washed ashore during your session—a gleaming bottle and a fresh catch!",
+        "request": "Bring me 150 Cedar Timber and 20 Ship Hull Bolts from Ironbrook Foundry, and I'll restore the SS Suncrest for you!",
+        "highFriendship": "She's seaworthy at last! Set your compass for Pirate Cove whenever you're ready for rare seeds."
+      }
+    },
+    {
+      "id": "npc_vera",
+      "name": "Chief Engineer Vera",
+      "role": "Ironbrook Factory Architect",
+      "zone": "ironbrook_city",
+      "locationLabel": "Ironbrook Market City — Foundry Square",
+      "transform": {
+        "position": {
+          "x": 4.0,
+          "y": 0.0,
+          "z": -6.0
+        },
+        "rotationY": 180
+      },
+      "appearance": {
+        "description": "Brass goggles on forehead, charcoal overalls, rolled blueprints",
+        "modelRef": "assets/models/npc_vera.glb",
+        "defaultAnim": "Idle",
+        "colors": {
+          "primary": "#3D405B",
+          "secondary": "#C9A227",
+          "accent": "#E07A5F"
+        }
+      },
+      "favoriteGifts": [
+        "sunstone_gem",
+        "gourmet_jam",
+        "refined_iron"
+      ],
+      "request": {
+        "itemId": "iron_ore",
+        "quantity": 40,
+        "reward": "Clockwork Foundry Ignition & +1 Heart"
+      },
+      "milestones": {
+        "3": "15% faster factory crafting speed",
+        "6": "Cloudhopper Seaplane Blueprint & Brass Gear Sticker",
+        "10": "Master Clockwork Tower Blueprint"
+      },
+      "dialogue": {
+        "greeting": "Welcome to Ironbrook! Raw crops are nice, but processed craft goods make a fortune at the train window.",
+        "preFocus": "I'll keep the gears turning smoothly while you study—come collect your fresh parts when you're done.",
+        "postFocus": "Precision work! Your factory batch is boxed and ready to load back onto the train.",
+        "request": "Deliver 40 Iron Ore and 30 Coal so we can light the Clockwork Foundry furnace!",
+        "highFriendship": "You've got the mind of a master builder. Here are the blueprints for the Cloudhopper Seaplane!"
+      }
+    },
+    {
+      "id": "npc_juno",
+      "name": "Merchant Juno",
+      "role": "Train-Window Market Broker",
+      "zone": "ironbrook_city",
+      "locationLabel": "Ironbrook Grand Station Platform",
+      "transform": {
+        "position": {
+          "x": -2.0,
+          "y": 0.0,
+          "z": 3.0
+        },
+        "rotationY": 0
+      },
+      "appearance": {
+        "description": "Plum velvet coat, top hat, brass ledger",
+        "modelRef": "assets/models/npc_juno.glb",
+        "defaultAnim": "Waving",
+        "colors": {
+          "primary": "#6D2E46",
+          "secondary": "#D4AF37",
+          "accent": "#F4F1DE"
+        }
+      },
+      "favoriteGifts": [
+        "gourmet_jam",
+        "starfruit",
+        "cloudberry"
+      ],
+      "request": {
+        "itemId": "sourdough_loaf",
+        "quantity": 5,
+        "reward": "VIP Express Window Buyers & +1 Heart"
+      },
+      "milestones": {
+        "3": "Preview tomorrow's High-Demand item early",
+        "6": "Grand Guild Merchant (+15% window tips)",
+        "10": "Golden Market Canopy for Carriage 2"
+      },
+      "dialogue": {
+        "greeting": "Slide that Market Car window wide open! Commuters are paying double for town-fresh goods today!",
+        "preFocus": "Ride steady—when the whistle blows, I'll gather the hungriest buyers right outside your Market Carriage.",
+        "postFocus": "What a rush! Every shelf cleared out—your coin pouch is looking heavy!",
+        "request": "Complete 10 Train-Window sales in a single market stop and I'll unlock VIP Express Buyers!",
+        "highFriendship": "Consider yourself a Grand Guild Merchant. Every window customer now tips an extra 15%!"
+      }
+    },
+    {
+      "id": "npc_scarlet",
+      "name": "Captain Scarlet",
+      "role": "Pirate Cove Quartermaster",
+      "zone": "pirate_cove",
+      "locationLabel": "Pirate Cove Study Retreat",
+      "transform": {
+        "position": {
+          "x": 2.0,
+          "y": 0.0,
+          "z": -3.0
+        },
+        "rotationY": -30
+      },
+      "appearance": {
+        "description": "Red tricorn hat, compass belt, friendly parrot on shoulder",
+        "modelRef": "assets/models/npc_scarlet.glb",
+        "defaultAnim": "Idle",
+        "colors": {
+          "primary": "#9B2226",
+          "secondary": "#E9D8A6",
+          "accent": "#CA6702"
+        }
+      },
+      "favoriteGifts": [
+        "golden_pineapple",
+        "deep_sea_pearl",
+        "sunstone_gem"
+      ],
+      "request": {
+        "itemId": "gourmet_jam",
+        "quantity": 5,
+        "reward": "Starfruit Saplings & +1 Heart"
+      },
+      "milestones": {
+        "3": "+1 bonus rare tropical seed per Pirate Cove study session",
+        "6": "Pirate's Brass Spyglass 3D Desk Souvenir & Pineapple Sticker",
+        "10": "Gilded Galleon Cabin Theme"
+      },
+      "dialogue": {
+        "greeting": "Ahoy, scholar! Took some grit to sail this far—care to trade for seeds no mainlander's ever seen?",
+        "preFocus": "Keep your eyes on the lagoon and your mind on your charts. Treasure awaits the disciplined!",
+        "postFocus": "Brilliant voyage! Pick your share of rare island seeds before the tide turns.",
+        "request": "Bring me 5 jars of Gourmet Jam from Ironbrook—my crew is tired of dry biscuits—and I'll trade you Starfruit Saplings!",
+        "highFriendship": "You've earned the Pirate's Spyglass souvenir! Put it on your cabin desk and spot rare drops faster."
+      }
+    },
+    {
+      "id": "npc_aria",
+      "name": "Aria",
+      "role": "Sky Botanist of Cloud Sky Land",
+      "zone": "cloud_sky_land",
+      "locationLabel": "Cloud Sky Land Study Ledge",
+      "transform": {
+        "position": {
+          "x": 1.5,
+          "y": 0.0,
+          "z": -4.0
+        },
+        "rotationY": 15
+      },
+      "appearance": {
+        "description": "Flowing azure scarf, vintage aviator goggles, glowing floating seed lantern",
+        "modelRef": "assets/models/npc_aria.glb",
+        "defaultAnim": "Idle",
+        "colors": {
+          "primary": "#48CAE4",
+          "secondary": "#FFFDF7",
+          "accent": "#90E0EF"
+        }
+      },
+      "favoriteGifts": [
+        "starlight_lotus",
+        "cloudberry",
+        "moonwheat"
+      ],
+      "request": {
+        "itemId": "starfruit",
+        "quantity": 5,
+        "reward": "Starlight Lotus Seed Cultivation & +1 Heart"
+      },
+      "milestones": {
+        "3": "+1 bonus Aether Crystal per Cloud Sky Land flight",
+        "6": "Glowing Aether Crystal 3D Desk Souvenir & Seaplane Sticker",
+        "10": "Floating Sky Garden Prestige Blueprint"
+      },
+      "dialogue": {
+        "greeting": "Welcome above the clouds! Up here, sunlight lasts longer and the rarest seeds in the world bloom.",
+        "preFocus": "Drift quietly among the clouds. Up here, nothing from below can interrupt your thoughts.",
+        "postFocus": "Your focus shone all the way through the mist! Look—the Moonwheat just blossomed.",
+        "request": "Bring 10 Aether Crystals and 5 Starfruits so we can cultivate the mythical Starlight Lotus together.",
+        "highFriendship": "You've mastered earth, sea, and sky. The Floating Sky Garden blueprint above Sunrail Town is now yours!"
+      }
+    }
+  ]
+}
