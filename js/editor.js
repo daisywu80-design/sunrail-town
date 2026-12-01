@@ -1,21 +1,31 @@
 /**
- * Sunrail Town — In-Game 3D Map Builder, Auto-Layout Loader, Asset Previews & Sticker Tray
- * Chapter 1, Micro-Steps 3, 4, 4.5 & 4A
+ * Sunrail Town — In-Game 3D Map Builder, Terrain Height/Slope Editor & World-Scale Normalizer
+ * Chapter 1, Sub-Step 4B Upgrade
  *
- * Sub-Step 4A Addition:
- * - Added assets/train/ -> ./assets/train/train colormap.png (encoded via encodeURI -> train%20colormap.png)
- *   into PACK_COLORMAP_RULES & LoadingManager redirect so all train tracks, locomotives, trams, and carriages
- *   render with full SRGBColorSpace + flipY = false colors on both the 3D map and thumbnail previews.
+ * Additions:
+ * 1. Terrain Tab in Map Builder: select any terrain zone (North Ridge, Market Terrace,
+ *    East Hill Slope, South-East Headland, SW Farm Valley) and adjust Height (Y) + Slope Tilt X/Z
+ *    live with sliders; saves/loads `terrainOverrides` inside `town_layout.json`.
+ * 2. Coherent Real-World Asset Scaling: normalizes inconsistent raw `.glb`/`.gltf` sizes across
+ *    packs (buildings ~8.5u, stalls ~4.5u, trains ~4.2u, cars ~2.4u, trees ~7.5u, props/bushes ~2.0u)
+ *    with bounding-box checks while preserving manual `-`/`+` scaling.
  */
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { townContext } from './town.js';
+import {
+  townContext,
+  EDITABLE_TERRAIN_DEFS,
+  applyTerrainOverrides,
+  setTerrainZoneTransform,
+  getTerrainOverrides
+} from './town.js';
 import { gameData, on } from './state.js';
 
 const CATALOG_URL = './data/asset_catalog.json';
 const LAYOUT_URL = './data/town_layout.json';
 const STICKERS_SAVE_KEY = 'sunrail_town_stickers_v1';
+const TERRAIN_SAVE_KEY = 'sunrail_town_terrain_v1';
 const PAGE_SIZE = 60;
 const DRAG_THRESHOLD_PX = 7;
 const MAX_CACHED_TEMPLATES = 140;
@@ -31,6 +41,21 @@ const PACK_COLORMAP_RULES = Object.freeze([
   { folder: 'assets/car/', texturePath: './assets/car/car_colormap.png' }
 ]);
 
+// Coherent World-Scale Normalizer targets (world units on the 96 x 84 island)
+const WORLD_SCALE_PROFILES = Object.freeze({
+  landmark_tall: { targetHeight: 11.5, minH: 9.0, maxH: 15.0 },
+  building: { targetHeight: 8.4, minH: 6.8, maxH: 10.5 },
+  market_stall: { targetHeight: 4.5, minH: 3.6, maxH: 5.4 },
+  train: { targetHeight: 4.2, minH: 3.4, maxH: 5.0 },
+  track: { targetWidth: 4.2, minW: 3.6, maxW: 5.0 },
+  car: { targetHeight: 2.4, minH: 1.9, maxH: 2.9 },
+  tree: { targetHeight: 7.4, minH: 5.8, maxH: 9.4 },
+  bush_plant: { targetHeight: 1.9, minH: 1.3, maxH: 2.6 },
+  furniture: { targetHeight: 2.1, minH: 1.4, maxH: 2.8 },
+  mountain: { targetHeight: 11.0, minH: 8.0, maxH: 15.0 },
+  prop: { targetHeight: 2.1, minH: 1.4, maxH: 2.8 }
+});
+
 const FALLBACK_CATALOG = [
   { name: 'Clocktower', category: 'Buildings', path: './assets/buildings/clocktower.glb' },
   { name: 'Town Cafe', category: 'Buildings', path: './assets/buildings/cafe.glb' },
@@ -40,7 +65,6 @@ const FALLBACK_CATALOG = [
   { name: 'Wooden Bench', category: 'Props', path: './assets/props/bench.glb' }
 ];
 
-// Starter 2D Die-Cut Stickers (inline glossy SVG badges = zero 404s, works offline/mobile)
 const STICKER_PACK = Object.freeze([
   { id: 'sunrail_train', label: 'Sunrail Express', emoji: '🚂', bg: '#e37752', ring: '#fff5e4' },
   { id: 'cafe_latte', label: 'Cafe Espresso', emoji: '☕', bg: '#b0794c', ring: '#fff8ec' },
@@ -58,7 +82,7 @@ const STICKER_PACK = Object.freeze([
    ========================================================= */
 
 const loggedMissingResources = new Set();
-const packTextureCache = new Map(); // texturePath -> Promise<THREE.Texture | null>
+const packTextureCache = new Map();
 const packTextureLoader = new THREE.TextureLoader();
 
 function safeDecodeURI(str) {
@@ -91,7 +115,7 @@ function loadPackColormapTexture(texturePath) {
       encodedUrl,
       (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace;
-        tex.flipY = false; // Align with glTF UV convention
+        tex.flipY = false;
         tex.needsUpdate = true;
         resolve(tex);
       },
@@ -110,8 +134,6 @@ function loadPackColormapTexture(texturePath) {
   return promise;
 }
 
-// Redirect broken glTF "textures/colormap.png" or "colormap.png" requests inside known packs
-// straight to verified pack PNGs (with encodeURI so spaces like "train colormap.png" become "train%20colormap.png").
 const loadingManager = new THREE.LoadingManager();
 loadingManager.setURLModifier((url) => {
   const decoded = safeDecodeURI(url).replace(/\\/g, '/');
@@ -136,13 +158,12 @@ loadingManager.onError = (url) => {
 };
 
 const loader = new GLTFLoader(loadingManager);
-const modelCache = new Map(); // normalizedUrl -> Promise<THREE.Group>
+const modelCache = new Map();
 
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
 
-// Lightweight offscreen thumbnail renderer (1 shared WebGL context for all models)
-const thumbCache = new Map(); // normalizedUrl -> dataURL
+const thumbCache = new Map();
 const thumbQueue = [];
 const thumbQueuedKeys = new Set();
 let thumbProcessing = false;
@@ -153,6 +174,8 @@ let thumbObserver = null;
 
 const editorState = {
   active: false,
+  drawerTab: 'assets', // 'assets' | 'terrain'
+  selectedTerrainId: EDITABLE_TERRAIN_DEFS[0].id,
   mode: 'select', // 'select' | 'place' | 'move'
   catalog: [],
   categories: ['All'],
@@ -160,21 +183,131 @@ const editorState = {
   selectedCategory: 'All',
   searchQuery: '',
   visibleLimit: PAGE_SIZE,
-  activeAsset: null, // { name, category, path }
+  activeAsset: null,
   ghostGroup: null,
   ghostRotationY: 0,
   ghostScale: 1,
   ghostYOffset: 0,
   placedGroup: null,
-  placedItems: [], // [{ id, modelPath, name, object }]
+  placedItems: [],
   selectedItem: null,
   selectionBox: null,
   nextIdCounter: 1,
   isPointerDown: false,
   pointerDownPos: { x: 0, y: 0 },
-  stickers: [], // [{ uid, stickerId, xPct, yPct }]
+  stickers: [],
   ui: {}
 };
+
+/* =========================================================
+   Coherent Real-World Asset Scale Classifier & Normalizer
+   ========================================================= */
+
+function classifyWorldScaleProfile(modelPath) {
+  const p = safeDecodeURI(modelPath).toLowerCase();
+
+  // Market stalls, tents, awnings & kiosks (~4.5 units)
+  if (/(stall|tent|awning|booth|stand|kiosk|cart|gazebo|pergola)/.test(p)) {
+    return WORLD_SCALE_PROFILES.market_stall;
+  }
+
+  // Tall landmarks (clocktower, lighthouse, windmill, church, tower ~11.5 units)
+  if (/(clocktower|clock_tower|lighthouse|windmill|belltower|church|cathedral|skyscraper)/.test(p)) {
+    return WORLD_SCALE_PROFILES.landmark_tall;
+  }
+
+  // Train tracks / rails / bridges (scaled by width ~4.2 units so tracks match viaduct)
+  if (p.includes('assets/train/') || p.includes('assets/coaster/')) {
+    if (/(track|rail|straight|curve|turn|switch|cross|ramp|slope|bridge|tunnel|bumper|stop|platform)/.test(p)) {
+      return WORLD_SCALE_PROFILES.track;
+    }
+    return WORLD_SCALE_PROFILES.train;
+  }
+
+  // Vehicles / cars / trucks / boats (~2.4 units tall)
+  if (p.includes('assets/car/') || /(car|van|truck|bus|taxi|sedan|suv|jeep|tractor|scooter|bike|ambulance|police)/.test(p)) {
+    return WORLD_SCALE_PROFILES.car;
+  }
+
+  // Mountains / cliffs / rocks (~11 units)
+  if (p.includes('assets/mountain/') || /(mountain|cliff|boulder)/.test(p)) {
+    return WORLD_SCALE_PROFILES.mountain;
+  }
+
+  // Trees (~7.4 units tall) vs small bushes/flowers/crops (~1.9 units)
+  if (p.includes('assets/mini-forest/') || p.includes('assets/forest nature/') || p.includes('assets/plants/')) {
+    if (/(tree|pine|oak|birch|maple|sakura|cherry|palm|willow|cypress|fir|spruce|redwood)/.test(p)) {
+      return WORLD_SCALE_PROFILES.tree;
+    }
+    return WORLD_SCALE_PROFILES.bush_plant;
+  }
+  if (/(tree|pine|oak|sakura|palm)/.test(p) && !/(street|planter|pot)/.test(p)) {
+    return WORLD_SCALE_PROFILES.tree;
+  }
+
+  // Furniture & interior props (~2.1 units)
+  if (p.includes('assets/furniture/') || /(chair|table|bench|lamp|post|fence|barrel|crate|box|sign|fountain|well|bush|hedge|flower|crop|wheat|pumpkin|rock|stone)/.test(p)) {
+    return WORLD_SCALE_PROFILES.furniture;
+  }
+
+  // Buildings & houses (~8.4 units tall)
+  if (
+    p.includes('assets/town/') ||
+    p.includes('assets/city builder/') ||
+    p.includes('assets/house/') ||
+    /(house|building|shop|cafe|bakery|library|station|barn|greenhouse|cottage|villa|inn|tavern|cabin|hall|roof)/.test(p)
+  ) {
+    return WORLD_SCALE_PROFILES.building;
+  }
+
+  return WORLD_SCALE_PROFILES.prop;
+}
+
+function normalizeModelWorldScale(model, modelPath) {
+  model.updateMatrixWorld(true);
+  const rawBox = new THREE.Box3().setFromObject(model);
+  if (rawBox.isEmpty()) return;
+
+  const rawSize = new THREE.Vector3();
+  rawBox.getSize(rawSize);
+  const profile = classifyWorldScaleProfile(modelPath);
+
+  let scaleFactor = 1;
+  if ('targetWidth' in profile) {
+    // Track pieces: normalize across horizontal span so rail gauge stays consistent
+    const horizSpan = Math.max(rawSize.x, rawSize.z, 0.05);
+    scaleFactor = profile.targetWidth / horizSpan;
+    const resultingW = horizSpan * scaleFactor;
+    if (resultingW < profile.minW) scaleFactor = profile.minW / horizSpan;
+    if (resultingW > profile.maxW) scaleFactor = profile.maxW / horizSpan;
+  } else {
+    // Standard objects: normalize by height, with horizontal footprint safety clamp
+    const rawH = Math.max(rawSize.y, 0.05);
+    scaleFactor = profile.targetHeight / rawH;
+    const resultingH = rawH * scaleFactor;
+    if (resultingH < profile.minH) scaleFactor = profile.minH / rawH;
+    if (resultingH > profile.maxH) scaleFactor = profile.maxH / rawH;
+
+    // Prevent ultra-flat wide slabs from exploding horizontally
+    const maxHoriz = Math.max(rawSize.x, rawSize.z);
+    if (maxHoriz * scaleFactor > profile.targetHeight * 2.4) {
+      scaleFactor = (profile.targetHeight * 2.4) / Math.max(maxHoriz, 0.05);
+    }
+  }
+
+  scaleFactor = clamp(scaleFactor, 0.02, 40);
+  model.scale.multiplyScalar(scaleFactor);
+
+  // Re-ground bottom center precisely at (0, 0, 0) after world scaling
+  model.updateMatrixWorld(true);
+  const scaledBox = new THREE.Box3().setFromObject(model);
+  if (!scaledBox.isEmpty()) {
+    const center = scaledBox.getCenter(new THREE.Vector3());
+    model.position.x -= center.x;
+    model.position.z -= center.z;
+    model.position.y -= scaledBox.min.y;
+  }
+}
 
 /* =========================================================
    Catalog Fetcher, Character Filter & Flexible Normalizer
@@ -311,7 +444,7 @@ async function loadAssetCatalog() {
     }
 
     editorState.catalog = parsed;
-    console.info(`[Sunrail Editor] Loaded ${parsed.length} buildable 3D models (characters excluded).`);
+    console.info(`[Sunrail Editor] Loaded ${parsed.length} buildable 3D models (coherent world scale active).`);
   } catch (err) {
     console.warn(`[Sunrail Editor] Using fallback catalog (${err.message}).`);
     editorState.catalog = [...FALLBACK_CATALOG];
@@ -340,10 +473,10 @@ async function loadAssetCatalog() {
 function createFallbackMesh(label = 'Model') {
   const group = new THREE.Group();
   const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(1.1, 1.1, 1.1),
+    new THREE.BoxGeometry(2.0, 2.0, 2.0),
     new THREE.MeshStandardMaterial({ color: 0xe38c67, roughness: 0.78, flatShading: true })
   );
-  mesh.position.y = 0.55;
+  mesh.position.y = 1.0;
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   group.add(mesh);
@@ -480,16 +613,8 @@ function loadModelTemplate(modelPath) {
           return;
         }
 
-        // Normalize pivot so the model rests cleanly on Y = 0
-        model.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(model);
-        if (!box.isEmpty()) {
-          const center = box.getCenter(new THREE.Vector3());
-          model.position.x -= center.x;
-          model.position.z -= center.z;
-          model.position.y -= box.min.y;
-        }
-
+        // Normalize real-world scale + ground pivot cleanly at (0, 0, 0)
+        normalizeModelWorldScale(model, normalized);
         await normalizeModelMaterials(model, normalized);
         root.add(model);
         resolve(root);
@@ -539,7 +664,7 @@ function createGhostFromTemplate(template) {
 }
 
 /* =========================================================
-   Auto-Load ./data/town_layout.json on Startup
+   Auto-Load ./data/town_layout.json (Placements + Terrain Overrides)
    ========================================================= */
 
 function parseVec3(val, fallback = 0) {
@@ -563,6 +688,32 @@ function parseVec3(val, fallback = 0) {
   return { x: fallback, y: fallback, z: fallback };
 }
 
+function loadSavedTerrainOverrides(layoutObj) {
+  if (layoutObj?.terrainOverrides && typeof layoutObj.terrainOverrides === 'object') {
+    applyTerrainOverrides(layoutObj.terrainOverrides);
+    return;
+  }
+  try {
+    const raw = window.localStorage.getItem(TERRAIN_SAVE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        applyTerrainOverrides(parsed);
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+}
+
+function persistTerrainOverridesLocal() {
+  try {
+    window.localStorage.setItem(TERRAIN_SAVE_KEY, JSON.stringify(getTerrainOverrides()));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
 async function autoloadTownLayout() {
   let layout = gameData.townLayout;
 
@@ -575,13 +726,16 @@ async function autoloadTownLayout() {
       }
     } catch (err) {
       console.warn('[Sunrail Editor] Could not fetch town_layout.json for autoload:', err.message);
-      return;
     }
   }
 
+  // Apply terrainOverrides first so any placed props align with customized terrain heights/slopes
+  loadSavedTerrainOverrides(layout);
+  syncTerrainControlsUI();
+
   const placements = Array.isArray(layout) ? layout : layout?.placements;
   if (!Array.isArray(placements) || placements.length === 0) {
-    console.info('[Sunrail Editor] town_layout.json has 0 starter placements; starting with empty island.');
+    console.info('[Sunrail Editor] town_layout.json has 0 starter placements; island ready.');
     return;
   }
 
@@ -621,7 +775,7 @@ async function autoloadTownLayout() {
   editorState.placedItems.push(...loaded);
   editorState.nextIdCounter = Math.max(editorState.nextIdCounter, editorState.placedItems.length + 1);
   updatePlacedCount();
-  console.info(`[Sunrail Editor] Auto-loaded ${loaded.length} starter placements from ./data/town_layout.json.`);
+  console.info(`[Sunrail Editor] Auto-loaded ${loaded.length} placements & terrain settings from ./data/town_layout.json.`);
 }
 
 /* =========================================================
@@ -650,7 +804,7 @@ function ensureThumbRenderer() {
     fill.position.set(-4, 3, -3);
     thumbScene.add(hemi, key, fill);
 
-    thumbCamera = new THREE.PerspectiveCamera(34, 1, 0.05, 200);
+    thumbCamera = new THREE.PerspectiveCamera(34, 1, 0.05, 250);
     return true;
   } catch (err) {
     console.warn('[Sunrail Editor] Thumbnail preview renderer unavailable:', err?.message || err);
@@ -678,7 +832,7 @@ async function renderAssetThumbnail(modelPath) {
   const dist = maxDim * 1.95;
 
   thumbCamera.near = Math.max(0.01, maxDim * 0.04);
-  thumbCamera.far = maxDim * 20;
+  thumbCamera.far = maxDim * 25;
   thumbCamera.position.set(center.x + dist * 0.72, center.y + dist * 0.52, center.z + dist * 0.76);
   thumbCamera.lookAt(center);
   thumbCamera.updateProjectionMatrix();
@@ -716,7 +870,7 @@ async function processThumbQueue() {
   if (thumbProcessing) return;
   thumbProcessing = true;
 
-  while (thumbQueue.length > 0 && editorState.active) {
+  while (thumbQueue.length > 0 && editorState.active && editorState.drawerTab === 'assets') {
     const job = thumbQueue.shift();
     thumbQueuedKeys.delete(job.key);
 
@@ -935,7 +1089,7 @@ function raycastGround(clientX, clientY) {
 
 function raycastDownToGround(x, z) {
   if (!townContext.groundMeshes?.length) return null;
-  raycaster.set(new THREE.Vector3(x, 20, z), new THREE.Vector3(0, -1, 0));
+  raycaster.set(new THREE.Vector3(x, 35, z), new THREE.Vector3(0, -1, 0));
   const hits = raycaster.intersectObjects(townContext.groundMeshes, true);
   return hits.length > 0 ? hits[0].point.y : null;
 }
@@ -1049,10 +1203,10 @@ function onKeyDown(e) {
     mutateSelected({ dScale: -0.1 });
   } else if (key === 'r') {
     e.preventDefault();
-    mutateSelected({ dY: 0.1 });
+    mutateSelected({ dY: 0.25 });
   } else if (key === 'f') {
     e.preventDefault();
-    mutateSelected({ dY: -0.1 });
+    mutateSelected({ dY: -0.25 });
   } else if ((key === 'delete' || key === 'backspace') && editorState.selectedItem) {
     e.preventDefault();
     deleteSelected();
@@ -1223,7 +1377,7 @@ function renderPlacedStickers() {
 }
 
 /* =========================================================
-   Export town_layout.json
+   Export town_layout.json (Placements + TerrainOverrides + Stickers)
    ========================================================= */
 
 function exportTownLayout() {
@@ -1249,6 +1403,7 @@ function exportTownLayout() {
 
   const payload = {
     ...existing,
+    terrainOverrides: getTerrainOverrides(),
     placements,
     stickers: editorState.stickers
   };
@@ -1263,12 +1418,54 @@ function exportTownLayout() {
   a.remove();
   URL.revokeObjectURL(url);
 
-  updateStatusBanner(`Exported town_layout.json (${placements.length} placement${placements.length === 1 ? '' : 's'})`);
+  updateStatusBanner(`Exported town_layout.json (${placements.length} placements + terrainOverrides)`);
 }
 
 /* =========================================================
-   Build Mode UI Construction & Category Sync
+   Build Mode UI Construction (Assets Tab + Terrain Height/Slope Tab)
    ========================================================= */
+
+function switchDrawerTab(tabName) {
+  editorState.drawerTab = tabName === 'terrain' ? 'terrain' : 'assets';
+  const isTerrain = editorState.drawerTab === 'terrain';
+
+  editorState.ui.tabAssets?.classList.toggle('is-active', !isTerrain);
+  editorState.ui.tabTerrain?.classList.toggle('is-active', isTerrain);
+  if (editorState.ui.assetsPane) editorState.ui.assetsPane.hidden = isTerrain;
+  if (editorState.ui.terrainPane) editorState.ui.terrainPane.hidden = !isTerrain;
+
+  if (isTerrain) {
+    clearGhost();
+    syncTerrainControlsUI();
+    updateStatusBanner('Terrain Mode — adjust zone Height (Y) & Slope Tilt');
+  } else {
+    renderAssetList();
+    updateStatusBanner('Select Mode — tap any placed object to edit, or pick an asset');
+  }
+}
+
+function syncTerrainControlsUI() {
+  const { terrainZoneSelect, terrainYSlider, terrainYVal, terrainTiltXSlider, terrainTiltXVal, terrainTiltZSlider, terrainTiltZVal } = editorState.ui;
+  if (!terrainZoneSelect) return;
+
+  const zoneId = editorState.selectedTerrainId;
+  const def = EDITABLE_TERRAIN_DEFS.find((d) => d.id === zoneId) || EDITABLE_TERRAIN_DEFS[0];
+  const overrides = getTerrainOverrides();
+  const cur = overrides[def.id] || { y: def.defaultY, tiltX: 0, tiltZ: 0 };
+
+  terrainZoneSelect.value = def.id;
+  terrainYSlider.min = String(def.minY);
+  terrainYSlider.max = String(def.maxY);
+  terrainYSlider.step = '0.1';
+  terrainYSlider.value = String(cur.y);
+  terrainYVal.textContent = `${cur.y.toFixed(1)}u`;
+
+  terrainTiltXSlider.value = String(cur.tiltX);
+  terrainTiltXVal.textContent = `${cur.tiltX.toFixed(1)}°`;
+
+  terrainTiltZSlider.value = String(cur.tiltZ);
+  terrainTiltZVal.textContent = `${cur.tiltZ.toFixed(1)}°`;
+}
 
 function setSelectedCategory(cat, { scrollPill = false } = {}) {
   if (!editorState.categories.includes(cat)) return;
@@ -1306,6 +1503,10 @@ function buildEditorUI() {
     `
   ).join('');
 
+  const terrainOptionsHtml = EDITABLE_TERRAIN_DEFS.map(
+    (d) => `<option value="${d.id}">${d.label}</option>`
+  ).join('');
+
   root.innerHTML = `
     <aside class="editor-drawer" aria-label="3D Map Builder">
       <div class="editor-header">
@@ -1317,21 +1518,66 @@ function buildEditorUI() {
           <button type="button" id="editor-btn-select" class="ed-btn ed-btn-soft" title="Switch to Select Mode (Esc)">Select</button>
           <button type="button" id="editor-btn-export" class="ed-btn ed-btn-primary">Export JSON</button>
         </div>
+        <div class="editor-mode-tabs" role="tablist" aria-label="Builder Mode Tabs">
+          <button type="button" id="editor-tab-assets" class="ed-mode-tab is-active" role="tab">Assets</button>
+          <button type="button" id="editor-tab-terrain" class="ed-mode-tab" role="tab">Terrain</button>
+        </div>
       </div>
 
-      <div class="editor-filter-row">
-        <select id="editor-category-select" class="editor-cat-select" aria-label="Category Filter"></select>
-        <input
-          type="search"
-          id="editor-search"
-          class="editor-search"
-          placeholder="Search models..."
-          autocomplete="off"
-        />
+      <!-- ASSETS PANE -->
+      <div id="editor-pane-assets" class="editor-pane">
+        <div class="editor-filter-row">
+          <select id="editor-category-select" class="editor-cat-select" aria-label="Category Filter"></select>
+          <input
+            type="search"
+            id="editor-search"
+            class="editor-search"
+            placeholder="Search models..."
+            autocomplete="off"
+          />
+        </div>
+
+        <div id="editor-categories" class="editor-categories" role="tablist" aria-label="Asset Categories"></div>
+        <div id="editor-asset-list" class="editor-asset-list"></div>
       </div>
 
-      <div id="editor-categories" class="editor-categories" role="tablist" aria-label="Asset Categories"></div>
-      <div id="editor-asset-list" class="editor-asset-list"></div>
+      <!-- TERRAIN HEIGHT & SLOPE PANE -->
+      <div id="editor-pane-terrain" class="editor-pane editor-terrain-pane" hidden>
+        <label class="terrain-field-label" for="terrain-zone-select">Terrain Zone</label>
+        <select id="terrain-zone-select" class="editor-cat-select terrain-zone-select">
+          ${terrainOptionsHtml}
+        </select>
+
+        <div class="terrain-slider-card">
+          <div class="terrain-slider-head">
+            <span>Elevation Height (Y)</span>
+            <strong id="terrain-y-val">8.5u</strong>
+          </div>
+          <input type="range" id="terrain-y-slider" class="terrain-slider" min="4" max="14" step="0.1" value="8.5" />
+        </div>
+
+        <div class="terrain-slider-card">
+          <div class="terrain-slider-head">
+            <span>North-South Slope Tilt</span>
+            <strong id="terrain-tiltx-val">0.0°</strong>
+          </div>
+          <input type="range" id="terrain-tiltx-slider" class="terrain-slider" min="-15" max="15" step="0.5" value="0" />
+        </div>
+
+        <div class="terrain-slider-card">
+          <div class="terrain-slider-head">
+            <span>East-West Slope Tilt</span>
+            <strong id="terrain-tiltz-val">0.0°</strong>
+          </div>
+          <input type="range" id="terrain-tiltz-slider" class="terrain-slider" min="-15" max="15" step="0.5" value="0" />
+        </div>
+
+        <div class="terrain-actions">
+          <button type="button" id="terrain-btn-reset-zone" class="ed-btn ed-btn-soft">Reset Zone</button>
+          <button type="button" id="terrain-btn-reset-all" class="ed-btn ed-btn-danger">Reset All</button>
+        </div>
+        <p class="terrain-hint">Saved automatically into <code>terrainOverrides</code> when you click <strong>Export JSON</strong>.</p>
+      </div>
     </aside>
 
     <div id="editor-status" class="editor-status">Select Mode — tap an asset to place</div>
@@ -1370,10 +1616,23 @@ function buildEditorUI() {
     placedCount: root.querySelector('#editor-placed-count'),
     btnSelect: root.querySelector('#editor-btn-select'),
     btnExport: root.querySelector('#editor-btn-export'),
+    tabAssets: root.querySelector('#editor-tab-assets'),
+    tabTerrain: root.querySelector('#editor-tab-terrain'),
+    assetsPane: root.querySelector('#editor-pane-assets'),
+    terrainPane: root.querySelector('#editor-pane-terrain'),
     categorySelect: root.querySelector('#editor-category-select'),
     search: root.querySelector('#editor-search'),
     categories: root.querySelector('#editor-categories'),
     assetList: root.querySelector('#editor-asset-list'),
+    terrainZoneSelect: root.querySelector('#terrain-zone-select'),
+    terrainYSlider: root.querySelector('#terrain-y-slider'),
+    terrainYVal: root.querySelector('#terrain-y-val'),
+    terrainTiltXSlider: root.querySelector('#terrain-tiltx-slider'),
+    terrainTiltXVal: root.querySelector('#terrain-tiltx-val'),
+    terrainTiltZSlider: root.querySelector('#terrain-tiltz-slider'),
+    terrainTiltZVal: root.querySelector('#terrain-tiltz-val'),
+    terrainResetZone: root.querySelector('#terrain-btn-reset-zone'),
+    terrainResetAll: root.querySelector('#terrain-btn-reset-all'),
     status: root.querySelector('#editor-status'),
     inspector: root.querySelector('#editor-inspector'),
     inspName: root.querySelector('#inspector-name'),
@@ -1393,6 +1652,8 @@ function buildEditorUI() {
 
   editorState.ui.btnSelect.addEventListener('click', () => enterSelectMode());
   editorState.ui.btnExport.addEventListener('click', () => exportTownLayout());
+  editorState.ui.tabAssets.addEventListener('click', () => switchDrawerTab('assets'));
+  editorState.ui.tabTerrain.addEventListener('click', () => switchDrawerTab('terrain'));
 
   editorState.ui.categorySelect.addEventListener('change', (e) => {
     setSelectedCategory(e.target.value, { scrollPill: true });
@@ -1404,6 +1665,56 @@ function buildEditorUI() {
     renderAssetList();
   });
 
+  // Terrain Height & Slope Live Controls
+  editorState.ui.terrainZoneSelect.addEventListener('change', (e) => {
+    editorState.selectedTerrainId = e.target.value;
+    syncTerrainControlsUI();
+  });
+
+  editorState.ui.terrainYSlider.addEventListener('input', (e) => {
+    const val = parseFloat(e.target.value);
+    const updated = setTerrainZoneTransform(editorState.selectedTerrainId, { y: val });
+    if (updated) {
+      editorState.ui.terrainYVal.textContent = `${updated.y.toFixed(1)}u`;
+      persistTerrainOverridesLocal();
+    }
+  });
+
+  editorState.ui.terrainTiltXSlider.addEventListener('input', (e) => {
+    const val = parseFloat(e.target.value);
+    const updated = setTerrainZoneTransform(editorState.selectedTerrainId, { tiltX: val });
+    if (updated) {
+      editorState.ui.terrainTiltXVal.textContent = `${updated.tiltX.toFixed(1)}°`;
+      persistTerrainOverridesLocal();
+    }
+  });
+
+  editorState.ui.terrainTiltZSlider.addEventListener('input', (e) => {
+    const val = parseFloat(e.target.value);
+    const updated = setTerrainZoneTransform(editorState.selectedTerrainId, { tiltZ: val });
+    if (updated) {
+      editorState.ui.terrainTiltZVal.textContent = `${updated.tiltZ.toFixed(1)}°`;
+      persistTerrainOverridesLocal();
+    }
+  });
+
+  editorState.ui.terrainResetZone.addEventListener('click', () => {
+    const def = EDITABLE_TERRAIN_DEFS.find((d) => d.id === editorState.selectedTerrainId);
+    if (!def) return;
+    setTerrainZoneTransform(def.id, { y: def.defaultY, tiltX: 0, tiltZ: 0 });
+    syncTerrainControlsUI();
+    persistTerrainOverridesLocal();
+    updateStatusBanner(`Reset terrain: ${def.label}`);
+  });
+
+  editorState.ui.terrainResetAll.addEventListener('click', () => {
+    applyTerrainOverrides({});
+    syncTerrainControlsUI();
+    persistTerrainOverridesLocal();
+    updateStatusBanner('Reset all terrain zones to default heights');
+  });
+
+  // Inspector controls
   editorState.ui.inspMove.addEventListener('click', () => {
     if (!editorState.selectedItem) return;
     editorState.mode = editorState.mode === 'move' ? 'select' : 'move';
@@ -1415,8 +1726,8 @@ function buildEditorUI() {
     updateInspectorUI();
   });
 
-  editorState.ui.inspYDown.addEventListener('click', () => mutateSelected({ dY: -0.1 }));
-  editorState.ui.inspYUp.addEventListener('click', () => mutateSelected({ dY: 0.1 }));
+  editorState.ui.inspYDown.addEventListener('click', () => mutateSelected({ dY: -0.25 }));
+  editorState.ui.inspYUp.addEventListener('click', () => mutateSelected({ dY: 0.25 }));
   editorState.ui.inspRotL.addEventListener('click', () => mutateSelected({ dRotY: -Math.PI / 12 }));
   editorState.ui.inspRotR.addEventListener('click', () => mutateSelected({ dRotY: Math.PI / 12 }));
   editorState.ui.inspScaleDown.addEventListener('click', () => mutateSelected({ dScale: -0.1 }));
@@ -1545,7 +1856,7 @@ function renderAssetList() {
   list.innerHTML = '';
   list.appendChild(frag);
 
-  if (editorState.active && thumbObserver) {
+  if (editorState.active && editorState.drawerTab === 'assets' && thumbObserver) {
     list.querySelectorAll('.editor-asset-item').forEach((btn) => {
       const key = normalizeModelPath(btn.dataset.assetPath);
       if (!thumbCache.has(key)) {
@@ -1628,7 +1939,12 @@ export function setBuildMode(enabled) {
     thumbQueue.length = 0;
     thumbQueuedKeys.clear();
   } else {
-    enterSelectMode();
+    if (editorState.drawerTab === 'terrain') {
+      syncTerrainControlsUI();
+      updateStatusBanner('Terrain Mode — adjust zone Height (Y) & Slope Tilt');
+    } else {
+      enterSelectMode();
+    }
   }
 }
 
@@ -1653,7 +1969,6 @@ export async function initEditor() {
   const toggleBtn = document.getElementById('btn-build-mode');
   toggleBtn?.addEventListener('click', () => toggleBuildMode());
 
-  // Enforce Zero-Distraction Focus Mode: auto-close Build Mode when timer starts
   on('timer:start', () => setBuildMode(false));
 
   const domEl = townContext.renderer.domElement;
@@ -1666,6 +1981,7 @@ export async function initEditor() {
     editorState,
     setBuildMode,
     toggleBuildMode,
+    switchDrawerTab,
     exportTownLayout,
     placeStickerOneTap,
     clearAllStickers
