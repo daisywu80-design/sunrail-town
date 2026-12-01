@@ -16,6 +16,70 @@
  */
 
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const ACTIVE_LANDMARK_GLBS = Object.freeze({
+  windmill: './assets/landmarks/Windmill by Poly by Google - aimCZwA8rd6.glb',
+  lighthouse: './assets/landmarks/Lighthouse by Poly by Google - bk72ChfpGo-.glb'
+});
+
+const landmarkLoader = new GLTFLoader();
+
+function loadGroundedLandmarkGLB(modelPath, targetHeight) {
+  const url = encodeURI(modelPath);
+  return new Promise((resolve, reject) => {
+    landmarkLoader.load(
+      url,
+      (gltf) => {
+        const model = gltf.scene || gltf.scenes?.[0];
+        if (!model) {
+          reject(new Error(`Empty GLB scene: ${modelPath}`));
+          return;
+        }
+        model.traverse((child) => {
+          if (!child.isMesh) return;
+          child.castShadow = true;
+          child.receiveShadow = true;
+          const hasVertexColors = Boolean(child.geometry?.attributes?.color);
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          mats.forEach((mat) => {
+            if (!mat) return;
+            if (hasVertexColors && 'vertexColors' in mat) mat.vertexColors = true;
+            if (mat.map) {
+              mat.map.colorSpace = THREE.SRGBColorSpace;
+              mat.map.needsUpdate = true;
+            }
+            if (mat.emissiveMap) {
+              mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+              mat.emissiveMap.needsUpdate = true;
+            }
+            mat.needsUpdate = true;
+          });
+        });
+        model.updateMatrixWorld(true);
+        const rawBox = new THREE.Box3().setFromObject(model);
+        const rawSize = new THREE.Vector3();
+        rawBox.getSize(rawSize);
+        if (rawSize.y > 0.01 && targetHeight > 0) {
+          const s = targetHeight / rawSize.y;
+          model.scale.multiplyScalar(s);
+        }
+        model.updateMatrixWorld(true);
+        const groundedBox = new THREE.Box3().setFromObject(model);
+        const center = groundedBox.getCenter(new THREE.Vector3());
+        const finalSize = groundedBox.getSize(new THREE.Vector3());
+        model.position.x -= center.x;
+        model.position.z -= center.z;
+        model.position.y -= groundedBox.min.y;
+        const root = new THREE.Group();
+        root.add(model);
+        resolve({ root, height: finalSize.y });
+      },
+      undefined,
+      (err) => reject(err)
+    );
+  });
+}
 
 const PALETTE = Object.freeze({
   stoneLight: 0xe6dcc9,
@@ -333,57 +397,20 @@ function buildHarvestFarmEnsemble(farmParent) {
     opacity: 0.48
   });
 
-  // --- A. Rotating Windmill (-34.2, 0.05, 13.6) ---
+  // --- A. Windmill .glb Model (-34.2, 0.05, 13.6, ~9.5u tall, rotY 0.55 rad) ---
   const mill = new THREE.Group();
+  mill.name = 'hero-glb-windmill';
   mill.position.set(-34.2, 0.05, 13.6);
   mill.rotation.y = 0.55;
-
-  const millBase = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.15, 2.2, 8), stoneMat);
-  millBase.position.y = 1.1;
-  millBase.castShadow = true;
-  millBase.receiveShadow = true;
-  mill.add(millBase);
-
-  const millBody = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.75, 4.6, 8), woodMat);
-  millBody.position.y = 4.5;
-  millBody.castShadow = true;
-  millBody.receiveShadow = true;
-  mill.add(millBody);
-
-  const millRoof = new THREE.Mesh(new THREE.ConeGeometry(1.75, 2.3, 8), darkWoodMat);
-  millRoof.position.y = 7.9;
-  millRoof.castShadow = true;
-  mill.add(millRoof);
-
-  const millDoor = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.5, 0.2), darkWoodMat);
-  millDoor.position.set(0, 0.75, 1.95);
-  mill.add(millDoor);
-
-  const hub = new THREE.Group();
-  hub.position.set(0, 6.2, 1.55);
-  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.9, 8), darkWoodMat);
-  axle.rotation.x = Math.PI / 2;
-  hub.add(axle);
-
-  for (let i = 0; i < 4; i++) {
-    const armGroup = new THREE.Group();
-    armGroup.rotation.z = (i * Math.PI) / 2;
-
-    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.1, 0.12), darkWoodMat);
-    spar.position.y = 2.05;
-    spar.castShadow = true;
-    armGroup.add(spar);
-
-    const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.95, 3.1, 0.04), sailMat);
-    cloth.position.set(0.52, 2.35, 0.04);
-    cloth.castShadow = true;
-    armGroup.add(cloth);
-
-    hub.add(armGroup);
-  }
-  mill.add(hub);
-  animState.windmillHub = hub;
   farm.add(mill);
+
+  loadGroundedLandmarkGLB(ACTIVE_LANDMARK_GLBS.windmill, 9.5)
+    .then(({ root }) => {
+      mill.add(root);
+    })
+    .catch((err) => {
+      console.warn('[Sunrail Landmarks] Could not load Windmill GLB:', err?.message || err);
+    });
 
   // --- B. Cozy Red Barn (-27.6, 0.05, 12.6) ---
   const barn = new THREE.Group();
@@ -662,70 +689,24 @@ function buildCoastalLighthouse(seHeadlandParent) {
   const group = new THREE.Group();
   group.name = 'hero-se-lighthouse';
 
-  const stoneMat = new THREE.MeshStandardMaterial({ color: PALETTE.stoneMid, roughness: 0.9, flatShading: true });
-  const redMat = new THREE.MeshStandardMaterial({ color: PALETTE.lighthouseRed, roughness: 0.72, flatShading: true });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: PALETTE.lighthouseWhite, roughness: 0.72, flatShading: true });
-  const ironMat = new THREE.MeshStandardMaterial({ color: PALETTE.ironDark, roughness: 0.55, metalness: 0.35 });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0xfff3cc,
-    emissive: 0xffd26a,
-    emissiveIntensity: 0.85,
-    roughness: 0.15,
-    transparent: true,
-    opacity: 0.86
-  });
-
-  // Prominent coastal lighthouse standing on the rocky SE cliff headland immediately behind/beside the dock boathouse
+  // Load user's Lighthouse .glb at (34.2, 1.2, 16.4), ~12.5u tall, with subtle warm lantern beacon glow
   const lh = new THREE.Group();
-  lh.position.set(34.4, 1.2, 17.8);
+  lh.name = 'hero-glb-lighthouse';
+  lh.position.set(34.2, 1.2, 16.4);
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(2.25, 2.65, 1.2, 10), stoneMat);
-  base.position.y = 0.6;
-  base.castShadow = true;
-  base.receiveShadow = true;
-  lh.add(base);
+  const beaconRig = new THREE.Group();
+  beaconRig.position.y = 10.6;
 
-  const bands = [
-    { rTop: 1.98, rBot: 2.2, h: 1.85, y: 2.1, mat: whiteMat },
-    { rTop: 1.78, rBot: 1.98, h: 1.85, y: 3.95, mat: redMat },
-    { rTop: 1.58, rBot: 1.78, h: 1.85, y: 5.8, mat: whiteMat },
-    { rTop: 1.4, rBot: 1.58, h: 1.85, y: 7.65, mat: redMat },
-    { rTop: 1.26, rBot: 1.4, h: 1.45, y: 9.3, mat: whiteMat }
-  ];
-  bands.forEach((b) => {
-    const seg = new THREE.Mesh(new THREE.CylinderGeometry(b.rTop, b.rBot, b.h, 12), b.mat);
-    seg.position.y = b.y;
-    seg.castShadow = true;
-    seg.receiveShadow = true;
-    lh.add(seg);
+  // Soft warm glowing lantern halo + subtle rotating dual beacon beams
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: PALETTE.beaconGlow,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false
   });
+  const lanternHalo = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 10), haloMat);
+  beaconRig.add(lanternHalo);
 
-  const gallery = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.45, 0.36, 12), ironMat);
-  gallery.position.y = 10.2;
-  gallery.castShadow = true;
-  lh.add(gallery);
-
-  const railRing = new THREE.Mesh(new THREE.TorusGeometry(1.66, 0.06, 6, 16), ironMat);
-  railRing.rotation.x = Math.PI / 2;
-  railRing.position.y = 10.85;
-  lh.add(railRing);
-
-  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 1.5, 10), glassMat);
-  lantern.position.y = 11.1;
-  lh.add(lantern);
-
-  const dome = new THREE.Mesh(new THREE.ConeGeometry(1.32, 1.55, 10), redMat);
-  dome.position.y = 12.6;
-  dome.castShadow = true;
-  lh.add(dome);
-
-  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), ironMat);
-  finial.position.y = 13.45;
-  lh.add(finial);
-
-  // Subtle rotating dual beacon beam
-  const beamRig = new THREE.Group();
-  beamRig.position.y = 11.15;
   const beamMat = new THREE.MeshBasicMaterial({
     color: PALETTE.beaconGlow,
     transparent: true,
@@ -733,21 +714,30 @@ function buildCoastalLighthouse(seHeadlandParent) {
     depthWrite: false,
     side: THREE.DoubleSide
   });
-  const beamGeo = new THREE.ConeGeometry(2.1, 14.0, 10, 1, true);
-  beamGeo.translate(0, -7.0, 0);
+  const beamGeo = new THREE.ConeGeometry(2.0, 13.5, 10, 1, true);
+  beamGeo.translate(0, -6.75, 0);
   beamGeo.rotateX(Math.PI / 2);
 
   const beam1 = new THREE.Mesh(beamGeo, beamMat);
-  beam1.position.z = 0.8;
+  beam1.position.z = 0.7;
   const beam2 = new THREE.Mesh(beamGeo, beamMat);
   beam2.rotation.y = Math.PI;
-  beam2.position.z = -0.8;
-  beamRig.add(beam1, beam2);
-  lh.add(beamRig);
-  animState.beaconRig = beamRig;
+  beam2.position.z = -0.7;
+  beaconRig.add(beam1, beam2);
+
+  lh.add(beaconRig);
+  animState.beaconRig = beaconRig;
+
+  loadGroundedLandmarkGLB(ACTIVE_LANDMARK_GLBS.lighthouse, 12.5)
+    .then(({ root, height }) => {
+      lh.add(root);
+      beaconRig.position.y = Math.max(8.5, height * 0.84);
+    })
+    .catch((err) => {
+      console.warn('[Sunrail Landmarks] Could not load Lighthouse GLB:', err?.message || err);
+    });
 
   group.add(lh);
-
   seHeadlandParent.add(group);
   return group;
 }

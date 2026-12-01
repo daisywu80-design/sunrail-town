@@ -51,6 +51,7 @@ const WORLD_SCALE_PROFILES = Object.freeze({
   track: { targetWidth: 4.2, minW: 3.6, maxW: 5.0 },
   car: { targetHeight: 2.4, minH: 1.9, maxH: 2.9 },
   tree: { targetHeight: 7.4, minH: 5.8, maxH: 9.4 },
+  crop: { targetHeight: 0.9, minH: 0.65, maxH: 1.25 },
   bush_plant: { targetHeight: 1.9, minH: 1.3, maxH: 2.6 },
   furniture: { targetHeight: 2.1, minH: 1.4, maxH: 2.8 },
   mountain: { targetHeight: 11.0, minH: 8.0, maxH: 15.0 },
@@ -206,6 +207,16 @@ const editorState = {
 
 function classifyWorldScaleProfile(modelPath) {
   const p = safeDecodeURI(modelPath).toLowerCase();
+
+  // Dedicated crops folder (~0.9u target height)
+  if (p.includes('assets/crops/')) {
+    return WORLD_SCALE_PROFILES.crop;
+  }
+
+  // Dedicated landmarks folder (~11.5u target height)
+  if (p.includes('assets/landmarks/')) {
+    return WORLD_SCALE_PROFILES.landmark_tall;
+  }
 
   // Market stalls, tents, awnings & kiosks (~4.5 units)
   if (/(stall|tent|awning|booth|stand|kiosk|cart|gazebo|pergola)/.test(p)) {
@@ -467,7 +478,10 @@ async function loadAssetCatalog() {
   editorState.categories = ['All', ...catNames];
 
   renderCategoryControls();
-  renderAssetList();
+  // Strictly lazy: only populate asset DOM / observe thumbnails if Build Mode is already open
+  if (editorState.active && editorState.drawerTab === 'assets') {
+    renderAssetList();
+  }
 }
 
 /* =========================================================
@@ -787,6 +801,7 @@ async function autoloadTownLayout() {
    ========================================================= */
 
 function ensureThumbRenderer() {
+  if (!editorState.active) return false;
   if (thumbRenderer) return true;
   try {
     thumbRenderer = new THREE.WebGLRenderer({
@@ -817,6 +832,7 @@ function ensureThumbRenderer() {
 }
 
 async function renderAssetThumbnail(modelPath) {
+  if (!editorState.active) return null;
   const key = normalizeModelPath(modelPath);
   if (thumbCache.has(key)) return thumbCache.get(key);
   if (!ensureThumbRenderer()) return null;
@@ -851,6 +867,7 @@ async function renderAssetThumbnail(modelPath) {
 }
 
 function enqueueThumbnail(asset, thumbEl) {
+  if (!editorState.active || editorState.drawerTab !== 'assets') return;
   const key = normalizeModelPath(asset.path);
   if (thumbCache.has(key)) {
     applyThumbImage(thumbEl, thumbCache.get(key));
@@ -1652,7 +1669,7 @@ function buildEditorUI() {
     btnClearStickers: root.querySelector('#btn-clear-stickers')
   };
 
-  setupThumbObserver();
+  // thumbObserver & thumbRenderer remain strictly dormant until setBuildMode(true)
 
   editorState.ui.btnSelect.addEventListener('click', () => enterSelectMode());
   editorState.ui.btnExport.addEventListener('click', () => exportTownLayout());
@@ -1860,13 +1877,16 @@ function renderAssetList() {
   list.innerHTML = '';
   list.appendChild(frag);
 
-  if (editorState.active && editorState.drawerTab === 'assets' && thumbObserver) {
-    list.querySelectorAll('.editor-asset-item').forEach((btn) => {
-      const key = normalizeModelPath(btn.dataset.assetPath);
-      if (!thumbCache.has(key)) {
-        thumbObserver.observe(btn);
-      }
-    });
+  if (editorState.active && editorState.drawerTab === 'assets') {
+    if (!thumbObserver) setupThumbObserver();
+    if (thumbObserver) {
+      list.querySelectorAll('.editor-asset-item').forEach((btn) => {
+        const key = normalizeModelPath(btn.dataset.assetPath);
+        if (!thumbCache.has(key)) {
+          thumbObserver.observe(btn);
+        }
+      });
+    }
   }
 }
 
@@ -1940,6 +1960,9 @@ export function setBuildMode(enabled) {
     selectPlacedItem(null);
     editorState.mode = 'select';
     editorState.activeAsset = null;
+    if (thumbObserver) {
+      thumbObserver.disconnect();
+    }
     thumbQueue.length = 0;
     thumbQueuedKeys.clear();
   } else {

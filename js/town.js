@@ -1093,18 +1093,21 @@ function createIslandGeography(groundMeshes) {
     [7.4, 8.0, 9.2, 7.6, mats.plazaMid]
   ];
   plazaInlays.forEach(([px, pz, pw, pd, pmat], idx) => {
-    addBox(island, pw, 0.04, pd, px, 0.08, pz, pmat, { name: `plaza-inlay-${idx}`, castShadow: false });
+    addBox(island, pw, 0.02, pd, px, 0.064, pz, pmat, { name: `plaza-inlay-${idx}`, castShadow: false });
   });
 
-  const courtRing = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 6.0, 0.07, 16), mats.plazaCurb);
-  courtRing.position.set(-1, 0.055, 2);
+  const courtRing = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 6.0, 0.04, 16), mats.plazaCurb);
+  courtRing.position.set(-1, 0.045, 2);
   courtRing.receiveShadow = true;
   island.add(courtRing);
 
-  const courtCenter = new THREE.Mesh(new THREE.CylinderGeometry(5.1, 5.1, 0.08, 16), mats.plazaMid);
-  courtCenter.position.set(-1, 0.065, 2);
+  const courtCenter = new THREE.Mesh(new THREE.CylinderGeometry(5.1, 5.1, 0.04, 16), mats.plazaMid);
+  courtCenter.position.set(-1, 0.05, 2);
   courtCenter.receiveShadow = true;
   island.add(courtCenter);
+
+  // Textured stone/cobblestone road network at Y = 0.075 (cleanly above plaza inlays, zero z-fighting)
+  buildTexturedTownRoads(island, groundMeshes);
 
   // Grand multi-flight walled staircase climbing North from Center Plaza (Y = 0 -> Y = 8.5) to NW Station Ridge
   const plazaStationSteps = 16;
@@ -1165,6 +1168,244 @@ function createIslandGeography(groundMeshes) {
   addInstancedPerimeterTrees(island, northParent, eastSlopeParent);
 
   return island;
+}
+
+
+/* =========================================================
+   Textured Cobblestone Town Roads (Y = 0.075)
+   Uses ./assets/texture png/GroundTilesColor.png + Normal & Broken variants
+   ========================================================= */
+
+const ROAD_TEXTURE_PATHS = Object.freeze({
+  tilesColor: './assets/texture png/GroundTilesColor.png',
+  tilesNormal: './assets/texture png/GroundTilesNormal.png',
+  brokenColor: './assets/texture png/GroundTilesBrokenColor.png',
+  brokenNormal: './assets/texture png/GroundTilesBrokenNormal.png'
+});
+
+const roadImageLoader = new THREE.ImageLoader();
+const roadImageCache = new Map();
+
+function loadSharedRoadImage(rawPath) {
+  if (roadImageCache.has(rawPath)) return roadImageCache.get(rawPath);
+  const url = encodeURI(rawPath);
+  const promise = new Promise((resolve) => {
+    roadImageLoader.load(
+      url,
+      (img) => resolve(img),
+      undefined,
+      (err) => {
+        console.warn(`[Sunrail Roads] Texture unavailable (${url}):`, err?.message || err);
+        resolve(null);
+      }
+    );
+  });
+  roadImageCache.set(rawPath, promise);
+  return promise;
+}
+
+function createTiledRoadMaterial({ broken = false, repeatX = 1, repeatY = 1 }) {
+  const mat = new THREE.MeshStandardMaterial({
+    color: broken ? 0xd8cbb6 : 0xe3d8c6,
+    roughness: broken ? 0.92 : 0.86,
+    metalness: 0.02
+  });
+
+  const colorPath = broken ? ROAD_TEXTURE_PATHS.brokenColor : ROAD_TEXTURE_PATHS.tilesColor;
+  const normalPath = broken ? ROAD_TEXTURE_PATHS.brokenNormal : ROAD_TEXTURE_PATHS.tilesNormal;
+
+  loadSharedRoadImage(colorPath).then((img) => {
+    if (!img) return;
+    const tex = new THREE.Texture(img);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    mat.map = tex;
+    mat.color.setHex(0xffffff);
+    mat.needsUpdate = true;
+  });
+
+  loadSharedRoadImage(normalPath).then((img) => {
+    if (!img) return;
+    const tex = new THREE.Texture(img);
+    tex.colorSpace = THREE.LinearSRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    mat.normalMap = tex;
+    mat.normalScale.set(0.65, 0.65);
+    mat.needsUpdate = true;
+  });
+
+  return mat;
+}
+
+function buildTexturedTownRoads(parent, groundMeshes) {
+  const roads = new THREE.Group();
+  roads.name = 'textured-town-roads';
+
+  const ROAD_TOP_Y = 0.075;
+  const SLAB_H = 0.022;
+  const TILE_SIZE = 3.2;
+
+  function addRoadStrip({ name, x, z, width, depth, rotY = 0, broken = false }) {
+    const mat = createTiledRoadMaterial({
+      broken,
+      repeatX: Math.max(0.5, width / TILE_SIZE),
+      repeatY: Math.max(0.5, depth / TILE_SIZE)
+    });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, SLAB_H, depth), mat);
+    mesh.position.set(x, ROAD_TOP_Y - SLAB_H * 0.5, z);
+    mesh.rotation.y = rotY;
+    mesh.receiveShadow = true;
+    mesh.castShadow = false;
+    mesh.name = name;
+    roads.add(mesh);
+    groundMeshes.push(mesh);
+    return mesh;
+  }
+
+  // -------------------------------------------------------
+  // 1. Main Plaza Promenade (East-West along z = 2.0 from Market Terrace stairs x = -12.5 to river approach x = 13.2)
+  //    Sweeps cleanly around the circular Town Fountain (-1, 2) via a tiled stone ring apron
+  // -------------------------------------------------------
+
+  // West Promenade Arm (x: -12.5 to -4.9, z: 2.0)
+  addRoadStrip({
+    name: 'road-promenade-west',
+    x: -8.7,
+    z: 2.0,
+    width: 7.6,
+    depth: 3.4
+  });
+
+  // Market Terrace Stairs Connector (links Market stairs landing at x=-12.5, z=-5.0 down to Promenade at z=2.0)
+  addRoadStrip({
+    name: 'road-market-stairs-link',
+    x: -12.1,
+    z: -1.6,
+    width: 3.0,
+    depth: 7.4
+  });
+
+  // Circular Tiled Stone Apron wrapping smoothly around the Town Fountain (-1, 2)
+  const ringOuterR = 5.65;
+  const ringInnerR = 3.65;
+  const ringMat = createTiledRoadMaterial({
+    broken: false,
+    repeatX: (ringOuterR * 2) / TILE_SIZE,
+    repeatY: (ringOuterR * 2) / TILE_SIZE
+  });
+  const fountainApron = new THREE.Mesh(new THREE.RingGeometry(ringInnerR, ringOuterR, 28), ringMat);
+  fountainApron.rotation.x = -Math.PI / 2;
+  fountainApron.position.set(-1.0, ROAD_TOP_Y, 2.0);
+  fountainApron.receiveShadow = true;
+  fountainApron.name = 'road-fountain-ring';
+  roads.add(fountainApron);
+  groundMeshes.push(fountainApron);
+
+  // East Promenade Arm (x: 2.9 to 13.2, z: 2.0) toward the river & upper/lower footbridges
+  addRoadStrip({
+    name: 'road-promenade-east',
+    x: 8.05,
+    z: 2.0,
+    width: 10.3,
+    depth: 3.4
+  });
+
+  // Weathered SE Riverfront Path connecting East Promenade (x=12.0, z=2.0) down to Lower River Footbridge (z=23.5)
+  addRoadStrip({
+    name: 'road-se-bridge-avenue',
+    x: 11.8,
+    z: 12.6,
+    width: 3.2,
+    depth: 20.6,
+    broken: true
+  });
+
+  // -------------------------------------------------------
+  // 2. North-South Avenue (North Station stairs z = -11.5 past Clocktower & Cafe to southern walkway z = 11.5)
+  // -------------------------------------------------------
+
+  // North Station Stairs Connector (from station stairs landing x=-6.0, z=-11.5 east past Clocktower & Cafe)
+  addRoadStrip({
+    name: 'road-north-station-crosswalk',
+    x: -0.6,
+    z: -10.3,
+    width: 12.6,
+    depth: 2.8
+  });
+
+  // North Avenue Arm (x = -1.0, z: -11.5 down to Fountain Ring z = -3.4)
+  addRoadStrip({
+    name: 'road-ns-avenue-north',
+    x: -1.0,
+    z: -7.45,
+    width: 3.4,
+    depth: 8.1
+  });
+
+  // Clocktower & Cafe East Plaza Spur (from North Avenue x=0.5 over to Clocktower front x=6.8, z=-4.4)
+  addRoadStrip({
+    name: 'road-clocktower-cafe-spur',
+    x: 4.0,
+    z: -4.4,
+    width: 7.4,
+    depth: 2.6
+  });
+
+  // South Avenue Arm (x = -1.0, z: 7.4 from Fountain Ring down to Southern Plaza Walkway z = 11.5)
+  addRoadStrip({
+    name: 'road-ns-avenue-south',
+    x: -1.0,
+    z: 9.8,
+    width: 3.4,
+    depth: 5.2
+  });
+
+  // Southern Plaza Promenade Link (connects South Avenue x=-1.0 east to SE Riverfront Path x=11.8 at z=11.2)
+  addRoadStrip({
+    name: 'road-south-plaza-walkway',
+    x: 5.4,
+    z: 11.2,
+    width: 13.0,
+    depth: 2.8,
+    broken: true
+  });
+
+  // -------------------------------------------------------
+  // 3. Weathered Farm Lane (branching from main avenue at x=-1.0, z=11.2
+  //    west through the wooden Farm Gate at x=-17.2, z=11.2 into the SW Farm yard)
+  // -------------------------------------------------------
+
+  // Main Avenue to Wooden Farm Gate (x: -18.5 to -1.0, z: 11.2)
+  addRoadStrip({
+    name: 'road-farm-lane-approach',
+    x: -9.8,
+    z: 11.2,
+    width: 17.6,
+    depth: 3.0,
+    broken: true
+  });
+
+  // Weathered Farm Yard Entry Spur (inside the gate, curving gently into SW Farm yard clear of van & barn)
+  addRoadStrip({
+    name: 'road-farm-yard-entry',
+    x: -22.2,
+    z: 11.6,
+    width: 7.8,
+    depth: 2.8,
+    rotY: -0.14,
+    broken: true
+  });
+
+  parent.add(roads);
+  return roads;
 }
 
 /* =========================================================
@@ -1525,7 +1766,7 @@ function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
 
   // Cobblestone walkway linking SE Plaza corner (z=14) cleanly to the lower harbor bridge west abutment (z=23.5)
   const sePlazaWalkway = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 10.6), mats.plazaMid);
-  sePlazaWalkway.position.set(11.6, 0.02, 19.0);
+  sePlazaWalkway.position.set(11.6, 0.01, 19.0);
   sePlazaWalkway.rotation.y = 0.08;
   sePlazaWalkway.receiveShadow = true;
   sePlazaWalkway.name = 'se-plaza-bridge-walkway';
