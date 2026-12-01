@@ -326,3 +326,305 @@ body.focus-active .action-danger {
     display: none;
   }
 }
+
+/* =========================================================
+   Chapter 1, Micro-Step 3 — Build Mode Toggle & Map Builder UI
+   ========================================================= */
+
+.hud-build-btn {
+  border: 1px solid var(--glass-border);
+  color: var(--ink-primary);
+  font-size: 0.86rem;
+  font-weight: 700;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.hud-build-btn:hover {
+  background: rgba(255, 252, 245, 0.92);
+}
+
+.hud-build-btn.is-active {
+  background: var(--accent-sage);
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #fffdf8;
+}
+
+/* Hide Build Mode button & UI strictly during active Focus Mode */
+body.focus-active .hud-build-btn,
+body.focus-active .editor-ui {
+  opacity: 0;
+  pointer-events: none;
+  display: none;
+}
+
+.editor-ui[hidden] {
+  display: none;
+}
+
+.editor-drawer {
+  position: fixed;
+  top: calc(68px + env(safe-area-inset-top, 0px));
+  left: calc(14px + env(safe-area-inset-left, 0px));
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  width: min(300px, calc(100vw - 28px));
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 18px;
+  background: rgba(255, 250, 240, 0.86);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  touch-action: pan-y;
+}
+
+.editor-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.editor-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.editor-title {
+  font-size: 0.96rem;
+  font-weight: 800;
+}
+
+.editor-badge {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(52, 41, 35, 0.08);
+  color: var(--ink-muted);
+}
+
+.editor-header-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.editor-search {
+  width: 100%;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(52, 41, 35, 0.16);
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--ink-primary);
+  font-size: 0.84rem;
+  outline: none;
+}
+
+.editor-search:focus {
+  border-color: var(--accent-sage);
+}
+
+.editor-categories {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.ed-cat-pill {
+  flex: 0 0 auto;
+  appearance: none;
+  border: none;
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: rgba(52, 41, 35, 0.08);
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.ed-cat-pill.is-active {
+  background: var(--accent-sage);
+  color: #fffdf8;
+}
+
+.editor-asset-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 2px;
+  overscroll-behavior: contain;
+}
+
+.editor-asset-item {
+  appearance: none;
+  border: 1px solid rgba(52, 41, 35, 0.08);
+  border-radius: 10px;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.editor-asset-item:hover {
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.editor-asset-item.is-active {
+  background: rgba(60, 110, 92, 0.14);
+  border-color: var(--accent-sage);
+}
+
+.asset-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asset-cat {
+  flex: 0 0 auto;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.editor-empty {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  text-align: center;
+  padding: 18px 8px;
+}
+
+.editor-load-more {
+  margin-top: 4px;
+  width: 100%;
+}
+
+.ed-btn {
+  appearance: none;
+  border: none;
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ed-btn[hidden] {
+  display: none;
+}
+
+.ed-btn-primary {
+  background: var(--accent-warm);
+  color: #fffdf8;
+  flex: 1;
+}
+
+.ed-btn-soft {
+  background: rgba(52, 41, 35, 0.1);
+  color: var(--ink-primary);
+}
+
+.ed-btn-danger {
+  background: rgba(182, 69, 54, 0.16);
+  color: #8f2d20;
+}
+
+/* Status Pill & Bottom Inspector */
+.editor-status {
+  position: fixed;
+  top: calc(68px + env(safe-area-inset-top, 0px));
+  right: calc(14px + env(safe-area-inset-right, 0px));
+  z-index: 14;
+  max-width: min(360px, calc(100vw - 330px));
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(34, 52, 46, 0.78);
+  color: #fffdf8;
+  font-size: 0.78rem;
+  font-weight: 600;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.editor-inspector {
+  position: fixed;
+  right: calc(14px + env(safe-area-inset-right, 0px));
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: rgba(255, 250, 240, 0.9);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  max-width: calc(100vw - 330px);
+}
+
+.editor-inspector[hidden] {
+  display: none;
+}
+
+.inspector-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.82rem;
+}
+
+.inspector-coords {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.inspector-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+@media (max-width: 720px) {
+  .editor-drawer {
+    top: auto;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    left: 10px;
+    right: 10px;
+    width: auto;
+    height: 36vh;
+  }
+
+  .editor-status {
+    display: none;
+  }
+
+  .editor-inspector {
+    left: 10px;
+    right: 10px;
+    bottom: calc(36vh + 18px + env(safe-area-inset-bottom, 0px));
+    max-width: none;
+  }
+}

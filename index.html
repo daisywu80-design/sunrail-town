@@ -41,6 +41,11 @@
       </div>
     </section>
 
+    <button type="button" id="btn-build-mode" class="hud-pill hud-build-btn" aria-pressed="false" title="Toggle 3D Map Builder">
+      <span aria-hidden="true">🛠️</span>
+      <span>Build</span>
+    </button>
+
     <!-- Right: Focus Timer Pill -->
     <section class="hud-pill hud-timer" aria-label="Focus Timer">
       <div class="timer-presets" role="group" aria-label="Focus Duration">
@@ -67,9 +72,11 @@
   <script type="module">
     import { initState } from './js/state.js';
     import { initTown } from './js/town.js';
+    import { initEditor } from './js/editor.js';
 
     initTown('canvas-container');
-    initState();
+    await initState();
+    initEditor();
   </script>
 </body>
 </html>
