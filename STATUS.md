@@ -1,30 +1,16 @@
-# Sunrail Town — Project Anchor & Status
+# Sunrail Town — Project Anchor & Progress Tracker
+- **Repo:** https://github.com/daisywu80-design/sunrail-town
+- **Live URL:** https://daisywu80-design.github.io/sunrail-town/
+- **Stack:** Vanilla HTML, CSS, ES Module JS, Three.js (r170), GitHub Pages (Mobile 60 FPS cap: DPR <= 2)
+- **Data Files:** `./data/items.json`, `./data/npcs.json`, `./data/missions.json`, `./data/town_layout.json`, `./data/asset_catalog.json`
 
-## 1. Links & Stack
-- **GitHub Repo:** https://github.com/daisywu80-design/sunrail-town
-- **Live GitHub Pages:** https://daisywu80-design.github.io/sunrail-town/
-- **Stack:** Vanilla HTML / CSS / ES Module JavaScript + Three.js (no build tools, no frameworks)
-- **Assets Folder:** `/assets/` (CC0 low-poly `.glb` models & transparent `.png` stickers)
-- **Master Blueprint:** Sunrail Town — Master Game Design Blueprint v2 (Google Doc / PDF)
+## Chapter 1: Core Engine & Map Editor (COMPLETE)
+- [x] **Step 1:** App shell (`index.html`), transparent Focus HUD (`style.css`), `js/state.js` (auto-save, 15s/25m/50m/90m timer, JSON fetch).
+- [x] **Step 2:** `js/town.js` — 24×24 Starter Island (3 heights), azure sky, animated ocean, warm lighting, OrbitControls.
+- [x] **Step 3:** `js/editor.js` — Build Mode, `asset_catalog.json` search/filter, GLTFLoader ghost placement, transform inspector, JSON export.
+- [x] **Step 4:** Auto-load 24-piece `town_layout.json`, true-color `.glb`/`.gltf` materials + subtle PBR env light, character filter, cached left-bar asset previews, one-tap draggable 2D Sticker Tray.
 
-## 2. Non-Negotiable Rules
-- **1 Micro-Step Per Prompt:** Only build the single active step below. Do NOT add future chapters or placeholders.
-- **No Unnecessary Rewrites:** Only update the specific module file(s) needed for this step; never overwrite `data/town_layout.json` or untouched modules.
-- **Mobile 60 FPS Cap:** Keep `Math.min(window.devicePixelRatio, 2)`, lightweight lighting, and `InstancedMesh` for repeated trees/crops.
-- **Zero-Distraction Focus Mode:** Minimal transparent HUD during active timers; no mid-session popups.
-- **Pause Before Timeout:** If an edit is large, build it in small safe chunks instead of cutting off code.
-
-## 3. Active File Map
-- `index.html` / `style.css` — App shell, touch HUD, focus timer, sticker tray
-- `js/state.js` — Coins, inventory, friendship hearts, unlocks, `localStorage` save
-- `js/town.js` — 3D island, exterior gathering zones, farming/chopping/mining/fishing
-- `js/travel.js` — Two-carriage train (Quiet Study Car + Market/Cargo Car), Ship, Seaplane
-- `js/city_factories.js` — Ironbrook Market City, train-window shoppers, 5 factories
-- `js/editor.js` — In-game World & NPC Customizer + JSON exporter
-- `data/` — `town_layout.json`, `npcs.json`, `missions.json`, `items.json`
-
-## 4. Progress Tracker
-- **Current Chapter:** Chat 1 — Core Engine & Editor (Steps 1–4)
-- **Completed:** None yet
-- **Next Micro-Step:** Step 1 — Create `index.html`, `style.css`, and `js/state.js` with Focus Timer (`15s` test, `25m`, `50m`), coins, and `localStorage` auto-save.
-- **Known Bugs / Notes:** None yet.
+## Next Up — Chapter 2: Farming, Shops & NPCs (Fresh Chat)
+- [ ] **Step 5:** 16 tappable Harvest Farm plots tied to focus timer completion progress.
+- [ ] **Step 6:** Pippa's Seed Shop + Theo's Café (+15% buff) & Eleanor's Library study spots.
+- [ ] **Steps 7–9:** NPC Placer (`npcs.json`), Dialogue & 1–10 Hearts, Mission Board (`missions.json`).

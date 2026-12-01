@@ -1,14 +1,14 @@
 /**
- * Sunrail Town — In-Game 3D Map Builder & Layout Exporter
- * Chapter 1, Micro-Step 3
+ * Sunrail Town — In-Game 3D Map Builder, Auto-Layout Loader, Asset Previews & Sticker Tray
+ * Chapter 1, Micro-Steps 3 & 4
  *
- * Features:
- * - Toggleable Build Mode (auto-closes during Focus Mode)
- * - Fetches ./data/asset_catalog.json (supports multiple JSON layouts + offline fallback)
- * - Category filter + live search with paginated rendering (keeps mobile 60 FPS)
- * - GLTFLoader with in-memory template cache & translucent ghost placement preview
- * - Select placed objects to Move, adjust Y-Height, Rotate (Q/E), Scale (+/-), or Delete
- * - Export town_layout.json matching { placements: [{ id, modelPath, position, rotation, scale }] }
+ * Micro-Step 4 Additions:
+ * 1. Auto-loads ./data/town_layout.json on startup (safe fallback if empty/missing)
+ * 2. True-color .glb/.gltf material pipeline (SRGBColorSpace, immutable cached templates,
+ *    clean logging & fallback shading for missing .gltf external textures)
+ * 3. Excludes character/NPC models from the Map Builder catalog list
+ * 4. Lightweight cached offscreen WebGL thumbnail previews in the left catalog bar
+ * 5. Compact one-tap draggable 2D Sticker Tray in Build Mode (localStorage auto-save)
  */
 
 import * as THREE from 'three';
@@ -17,8 +17,11 @@ import { townContext } from './town.js';
 import { gameData, on } from './state.js';
 
 const CATALOG_URL = './data/asset_catalog.json';
+const LAYOUT_URL = './data/town_layout.json';
+const STICKERS_SAVE_KEY = 'sunrail_town_stickers_v1';
 const PAGE_SIZE = 60;
 const DRAG_THRESHOLD_PX = 7;
+const MAX_CACHED_TEMPLATES = 140;
 
 const FALLBACK_CATALOG = [
   { name: 'Clocktower', category: 'Buildings', path: './assets/buildings/clocktower.glb' },
@@ -29,11 +32,44 @@ const FALLBACK_CATALOG = [
   { name: 'Wooden Bench', category: 'Props', path: './assets/props/bench.glb' }
 ];
 
-const loader = new GLTFLoader();
+// Starter 2D Die-Cut Stickers (inline glossy SVG badges = zero 404s, works offline/mobile)
+const STICKER_PACK = Object.freeze([
+  { id: 'sunrail_train', label: 'Sunrail Express', emoji: '🚂', bg: '#e37752', ring: '#fff5e4' },
+  { id: 'cafe_latte', label: 'Cafe Espresso', emoji: '☕', bg: '#b0794c', ring: '#fff8ec' },
+  { id: 'first_sprout', label: 'First Sprout', emoji: '🌱', bg: '#67ab5b', ring: '#f2ffe8' },
+  { id: 'clocktower', label: 'Clocktower', emoji: '🕰️', bg: '#c95c48', ring: '#fff3e8' },
+  { id: 'library_pages', label: 'Quiet Pages', emoji: '📖', bg: '#4e89b8', ring: '#eef8ff' },
+  { id: 'golden_wheat', label: 'Harvest Wheat', emoji: '🌾', bg: '#dba034', ring: '#fff9e6' },
+  { id: 'lighthouse', label: 'Harbor Light', emoji: '🗼', bg: '#d45a5a', ring: '#fff1f1' },
+  { id: 'tabby_cat', label: 'Study Cat', emoji: '🐱', bg: '#e09a58', ring: '#fff6eb' },
+  { id: 'sea_compass', label: 'Sky Compass', emoji: '🧭', bg: '#3e8c84', ring: '#ecfffa' }
+]);
+
+// Dedicated LoadingManager so missing external .gltf textures (e.g. textures/colormap.png)
+// log cleanly once without breaking model loading or placement
+const loggedMissingResources = new Set();
+const loadingManager = new THREE.LoadingManager();
+loadingManager.onError = (url) => {
+  if (loggedMissingResources.has(url)) return;
+  loggedMissingResources.add(url);
+  console.warn(`[Sunrail Editor] Missing external model texture/resource (using fallback shading): ${url}`);
+};
+
+const loader = new GLTFLoader(loadingManager);
 const modelCache = new Map(); // normalizedUrl -> Promise<THREE.Group>
 
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
+
+// Lightweight offscreen thumbnail renderer (1 shared WebGL context for all 700+ models)
+const thumbCache = new Map(); // normalizedUrl -> dataURL
+const thumbQueue = [];
+const thumbQueuedKeys = new Set();
+let thumbProcessing = false;
+let thumbRenderer = null;
+let thumbScene = null;
+let thumbCamera = null;
+let thumbObserver = null;
 
 const editorState = {
   active: false,
@@ -55,11 +91,12 @@ const editorState = {
   nextIdCounter: 1,
   isPointerDown: false,
   pointerDownPos: { x: 0, y: 0 },
+  stickers: [], // [{ uid, stickerId, xPct, yPct }]
   ui: {}
 };
 
 /* =========================================================
-   Catalog Fetcher & Flexible Normalizer
+   Catalog Fetcher, Character Filter & Flexible Normalizer
    ========================================================= */
 
 function cleanDisplayName(pathStr, explicitName) {
@@ -98,6 +135,14 @@ function formatCategoryLabel(cat) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Uncategorized';
 }
 
+function isExcludedCharacterAsset(category, pathStr) {
+  const catLower = String(category || '').toLowerCase();
+  const pathLower = String(pathStr || '').toLowerCase();
+  if (/\b(character|characters|npc|npcs)\b/.test(catLower)) return true;
+  if (/(^|\/)(character|characters|npc|npcs)(\/|$)/.test(pathLower)) return true;
+  return false;
+}
+
 function parseCatalogJson(raw) {
   const results = [];
   const seen = new Set();
@@ -106,8 +151,11 @@ function parseCatalogJson(raw) {
     const path = normalizeModelPath(pathVal);
     if (!path || !/\.(glb|gltf)(\?.*)?$/i.test(path)) return;
     if (seen.has(path)) return;
-    seen.add(path);
+
     const category = formatCategoryLabel(categoryVal || inferCategoryFromPath(path));
+    if (isExcludedCharacterAsset(category, path)) return;
+
+    seen.add(path);
     const name = cleanDisplayName(path, nameVal);
     results.push({ name, category, path });
   }
@@ -127,7 +175,11 @@ function parseCatalogJson(raw) {
         } else if (item && typeof item === 'object') {
           const itemPath = item.path || item.modelPath || item.file || item.url || item.src;
           if (itemPath) {
-            pushEntry(itemPath, item.category || item.folder || item.group || inheritedCategory, item.name || item.label || item.id);
+            pushEntry(
+              itemPath,
+              item.category || item.folder || item.group || inheritedCategory,
+              item.name || item.label || item.id
+            );
           } else {
             walk(item, item.category || item.name || inheritedCategory);
           }
@@ -174,11 +226,11 @@ async function loadAssetCatalog() {
     const parsed = parseCatalogJson(json);
 
     if (parsed.length === 0) {
-      throw new Error('Catalog JSON parsed to 0 .glb/.gltf models');
+      throw new Error('Catalog JSON parsed to 0 non-character .glb/.gltf models');
     }
 
     editorState.catalog = parsed;
-    console.info(`[Sunrail Editor] Loaded ${parsed.length} 3D models from ${CATALOG_URL}.`);
+    console.info(`[Sunrail Editor] Loaded ${parsed.length} buildable 3D models (characters excluded).`);
   } catch (err) {
     console.warn(`[Sunrail Editor] Using fallback catalog (${err.message}).`);
     editorState.catalog = [...FALLBACK_CATALOG];
@@ -191,14 +243,14 @@ async function loadAssetCatalog() {
 }
 
 /* =========================================================
-   GLTFLoader Cache & Grounded Wrapper Factory
+   GLTFLoader Cache, True-Color Material Fix & Immutable Cloning
    ========================================================= */
 
 function createFallbackMesh(label = 'Model') {
   const group = new THREE.Group();
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(1.1, 1.1, 1.1),
-    new THREE.MeshStandardMaterial({ color: 0xe38c67, roughness: 0.75, flatShading: true })
+    new THREE.MeshStandardMaterial({ color: 0xe38c67, roughness: 0.78, flatShading: true })
   );
   mesh.position.y = 0.55;
   mesh.castShadow = true;
@@ -208,11 +260,89 @@ function createFallbackMesh(label = 'Model') {
   return group;
 }
 
+function fixSingleTextureColorSpace(tex, isColorTex, modelPath) {
+  if (!tex) return true;
+  // Detect broken/unloaded external .gltf textures so WebGL doesn't render solid black
+  const img = tex.image;
+  const isBroken = img && typeof img.width === 'number' && img.width === 0;
+  if (isBroken) {
+    const key = `${modelPath}::broken-tex`;
+    if (!loggedMissingResources.has(key)) {
+      loggedMissingResources.add(key);
+      console.warn(`[Sunrail Editor] Broken texture detached on "${modelPath}" (continuing with base color).`);
+    }
+    return false;
+  }
+
+  if (isColorTex) {
+    tex.colorSpace = THREE.SRGBColorSpace;
+  }
+  tex.needsUpdate = true;
+  return true;
+}
+
+function normalizeModelMaterials(root, modelPath) {
+  root.traverse((child) => {
+    if (!child.isMesh) return;
+    child.castShadow = true;
+    child.receiveShadow = true;
+
+    const mats = Array.isArray(child.material) ? child.material : [child.material];
+    mats.forEach((mat) => {
+      if (!mat) return;
+
+      if (mat.map) {
+        const ok = fixSingleTextureColorSpace(mat.map, true, modelPath);
+        if (!ok) {
+          mat.map = null;
+          if (mat.color && mat.color.r === 0 && mat.color.g === 0 && mat.color.b === 0) {
+            mat.color.setHex(0xd6c7b2);
+          }
+        }
+      }
+
+      if (mat.emissiveMap) {
+        const ok = fixSingleTextureColorSpace(mat.emissiveMap, true, modelPath);
+        if (!ok) mat.emissiveMap = null;
+      }
+
+      // Keep stylized low-poly PBR assets rich instead of dark/metallic when untextured
+      if (mat.isMeshStandardMaterial && !mat.metalnessMap && mat.metalness > 0.85 && mat.roughness > 0.65) {
+        mat.metalness = 0.15;
+      }
+
+      mat.needsUpdate = true;
+    });
+  });
+}
+
+function trimModelCacheIfNeeded() {
+  if (modelCache.size <= MAX_CACHED_TEMPLATES) return;
+
+  const protectedUrls = new Set();
+  if (editorState.activeAsset) {
+    protectedUrls.add(encodeURI(normalizeModelPath(editorState.activeAsset.path)));
+  }
+  editorState.placedItems.forEach((p) => {
+    protectedUrls.add(encodeURI(normalizeModelPath(p.modelPath)));
+  });
+
+  for (const key of modelCache.keys()) {
+    if (modelCache.size <= MAX_CACHED_TEMPLATES - 20) break;
+    if (!protectedUrls.has(key)) {
+      modelCache.delete(key);
+    }
+  }
+}
+
 function loadModelTemplate(modelPath) {
-  const url = encodeURI(normalizeModelPath(modelPath));
+  const normalized = normalizeModelPath(modelPath);
+  const url = encodeURI(normalized);
   if (modelCache.has(url)) {
     return modelCache.get(url);
   }
+
+  trimModelCacheIfNeeded();
 
   const promise = new Promise((resolve) => {
     loader.load(
@@ -222,7 +352,7 @@ function loadModelTemplate(modelPath) {
         const model = gltf.scene || gltf.scenes?.[0];
 
         if (!model) {
-          resolve(createFallbackMesh(modelPath));
+          resolve(createFallbackMesh(normalized));
           return;
         }
 
@@ -236,20 +366,14 @@ function loadModelTemplate(modelPath) {
           model.position.y -= box.min.y;
         }
 
-        model.traverse((child) => {
-          if (child.isMesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-          }
-        });
-
+        normalizeModelMaterials(model, normalized);
         root.add(model);
         resolve(root);
       },
       undefined,
       (err) => {
-        console.warn(`[Sunrail Editor] Failed to load "${modelPath}":`, err?.message || err);
-        resolve(createFallbackMesh(modelPath));
+        console.warn(`[Sunrail Editor] Failed to load "${normalized}":`, err?.message || err);
+        resolve(createFallbackMesh(normalized));
       }
     );
   });
@@ -258,38 +382,267 @@ function loadModelTemplate(modelPath) {
   return promise;
 }
 
-function cloneForPlacement(template) {
-  const clone = template.clone(true);
-  clone.traverse((child) => {
-    if (child.isMesh && child.material) {
-      child.material = Array.isArray(child.material)
-        ? child.material.map((m) => m.clone())
-        : child.material.clone();
-    }
-  });
-  return clone;
+/**
+ * Placed models share the immutable, color-fixed template materials directly.
+ * This guarantees original .glb/.gltf textures and materials are never lost or mutated.
+ */
+function instantiateFromTemplate(template) {
+  return template.clone(true);
 }
 
-function applyGhostStyle(group) {
-  group.traverse((child) => {
-    if (!child.isMesh) return;
+/**
+ * Ghost preview clones materials ONLY onto the temporary ghost group so the cached
+ * template and placed objects keep their original materials intact.
+ */
+function createGhostFromTemplate(template) {
+  const ghost = template.clone(true);
+  ghost.traverse((child) => {
+    if (!child.isMesh || !child.material) return;
     child.castShadow = false;
     child.receiveShadow = false;
-    const makeGhostMat = (mat) => {
-      const m = mat.clone();
+
+    const toGhostMat = (srcMat) => {
+      const m = srcMat.clone();
       m.transparent = true;
-      m.opacity = 0.52;
+      m.opacity = 0.54;
       m.depthWrite = false;
+      if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
       if ('emissive' in m && m.emissive) {
-        m.emissive.setHex(0x2c6e5b);
-        m.emissiveIntensity = 0.35;
+        m.emissive = new THREE.Color(0x2c6e5b);
+        m.emissiveIntensity = 0.3;
       }
+      m.needsUpdate = true;
       return m;
     };
+
     child.material = Array.isArray(child.material)
-      ? child.material.map(makeGhostMat)
-      : makeGhostMat(child.material);
+      ? child.material.map(toGhostMat)
+      : toGhostMat(child.material);
   });
+  return ghost;
+}
+
+/* =========================================================
+   Auto-Load ./data/town_layout.json on Startup
+   ========================================================= */
+
+function parseVec3(val, fallback = 0) {
+  if (Array.isArray(val)) {
+    return {
+      x: Number(val[0]) || fallback,
+      y: Number(val[1]) || fallback,
+      z: Number(val[2]) || fallback
+    };
+  }
+  if (val && typeof val === 'object') {
+    return {
+      x: Number(val.x) || fallback,
+      y: Number(val.y) || fallback,
+      z: Number(val.z) || fallback
+    };
+  }
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    return { x: val, y: val, z: val };
+  }
+  return { x: fallback, y: fallback, z: fallback };
+}
+
+async function autoloadTownLayout() {
+  let layout = gameData.townLayout;
+
+  if (!layout || (!Array.isArray(layout) && !Array.isArray(layout.placements))) {
+    try {
+      const res = await fetch(LAYOUT_URL, { cache: 'no-cache' });
+      if (res.ok) {
+        layout = await res.json();
+        gameData.townLayout = layout;
+      }
+    } catch (err) {
+      console.warn('[Sunrail Editor] Could not fetch town_layout.json for autoload:', err.message);
+      return;
+    }
+  }
+
+  const placements = Array.isArray(layout) ? layout : layout?.placements;
+  if (!Array.isArray(placements) || placements.length === 0) {
+    console.info('[Sunrail Editor] town_layout.json has 0 starter placements; starting with empty island.');
+    return;
+  }
+
+  // Load placements concurrently (duplicate modelPaths share cached promises)
+  const loadTasks = placements.map(async (entry, idx) => {
+    const rawPath = entry?.modelPath || entry?.path;
+    if (!rawPath) return null;
+
+    const modelPath = normalizeModelPath(rawPath);
+    const template = await loadModelTemplate(modelPath);
+    const placedObj = instantiateFromTemplate(template);
+
+    const pos = parseVec3(entry.position, 0);
+    const rot = parseVec3(entry.rotation, 0);
+    const scl = parseVec3(entry.scale, 1);
+
+    const id = entry.id || `starter_${idx + 1}`;
+    placedObj.position.set(round3(pos.x), round3(pos.y), round3(pos.z));
+    placedObj.rotation.set(round3(rot.x), round3(rot.y), round3(rot.z));
+    placedObj.scale.set(
+      clamp(round3(scl.x || 1), 0.05, 20),
+      clamp(round3(scl.y || 1), 0.05, 20),
+      clamp(round3(scl.z || 1), 0.05, 20)
+    );
+    placedObj.userData.placementId = id;
+    placedObj.userData.modelPath = modelPath;
+
+    editorState.placedGroup.add(placedObj);
+    return {
+      id,
+      name: cleanDisplayName(modelPath, entry.name),
+      modelPath,
+      object: placedObj
+    };
+  });
+
+  const loaded = (await Promise.all(loadTasks)).filter(Boolean);
+  editorState.placedItems.push(...loaded);
+  editorState.nextIdCounter = Math.max(editorState.nextIdCounter, editorState.placedItems.length + 1);
+  updatePlacedCount();
+  console.info(`[Sunrail Editor] Auto-loaded ${loaded.length} starter placements from ./data/town_layout.json.`);
+}
+
+/* =========================================================
+   Lightweight Cached Asset Thumbnail Previews (Left Bar)
+   ========================================================= */
+
+function ensureThumbRenderer() {
+  if (thumbRenderer) return true;
+  try {
+    thumbRenderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'low-power'
+    });
+    thumbRenderer.setSize(88, 88);
+    thumbRenderer.setPixelRatio(1);
+    thumbRenderer.outputColorSpace = THREE.SRGBColorSpace;
+    thumbRenderer.toneMapping = THREE.NeutralToneMapping ?? THREE.ACESFilmicToneMapping;
+    thumbRenderer.toneMappingExposure = 1.05;
+
+    thumbScene = new THREE.Scene();
+    const hemi = new THREE.HemisphereLight(0xc4ecff, 0x8ea672, 1.25);
+    const key = new THREE.DirectionalLight(0xfff4dc, 1.45);
+    key.position.set(4, 7, 5);
+    const fill = new THREE.DirectionalLight(0xcbe8ff, 0.55);
+    fill.position.set(-4, 3, -3);
+    thumbScene.add(hemi, key, fill);
+
+    thumbCamera = new THREE.PerspectiveCamera(34, 1, 0.05, 200);
+    return true;
+  } catch (err) {
+    console.warn('[Sunrail Editor] Thumbnail preview renderer unavailable:', err?.message || err);
+    return false;
+  }
+}
+
+async function renderAssetThumbnail(modelPath) {
+  const key = normalizeModelPath(modelPath);
+  if (thumbCache.has(key)) return thumbCache.get(key);
+  if (!ensureThumbRenderer()) return null;
+
+  const template = await loadModelTemplate(key);
+  const previewObj = template.clone(true);
+  thumbScene.add(previewObj);
+
+  previewObj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(previewObj);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  const maxDim = Math.max(size.x, size.y, size.z, 0.5);
+  const dist = maxDim * 1.95;
+
+  thumbCamera.near = Math.max(0.01, maxDim * 0.04);
+  thumbCamera.far = maxDim * 20;
+  thumbCamera.position.set(center.x + dist * 0.72, center.y + dist * 0.52, center.z + dist * 0.76);
+  thumbCamera.lookAt(center);
+  thumbCamera.updateProjectionMatrix();
+
+  thumbRenderer.clear();
+  thumbRenderer.render(thumbScene, thumbCamera);
+  const dataUrl = thumbRenderer.domElement.toDataURL('image/png');
+
+  thumbScene.remove(previewObj);
+  thumbCache.set(key, dataUrl);
+  return dataUrl;
+}
+
+function enqueueThumbnail(asset, thumbEl) {
+  const key = normalizeModelPath(asset.path);
+  if (thumbCache.has(key)) {
+    applyThumbImage(thumbEl, thumbCache.get(key));
+    return;
+  }
+  if (thumbQueuedKeys.has(key)) return;
+  thumbQueuedKeys.add(key);
+  thumbQueue.push({ key, asset, thumbEl });
+  if (!thumbProcessing) {
+    processThumbQueue();
+  }
+}
+
+function applyThumbImage(thumbEl, dataUrl) {
+  if (!thumbEl || !thumbEl.isConnected || !dataUrl) return;
+  thumbEl.classList.add('is-loaded');
+  thumbEl.innerHTML = `<img src="${dataUrl}" alt="" decoding="async" />`;
+}
+
+async function processThumbQueue() {
+  if (thumbProcessing) return;
+  thumbProcessing = true;
+
+  while (thumbQueue.length > 0 && editorState.active) {
+    const job = thumbQueue.shift();
+    thumbQueuedKeys.delete(job.key);
+
+    if (!job.thumbEl || !job.thumbEl.isConnected) continue;
+
+    try {
+      const dataUrl = await renderAssetThumbnail(job.asset.path);
+      if (dataUrl) applyThumbImage(job.thumbEl, dataUrl);
+    } catch {
+      // Keep placeholder cleanly if preview fails
+    }
+
+    // Yield briefly between thumbnails so main 3D view stays locked at 60 FPS
+    await new Promise((r) => window.setTimeout(r, 26));
+  }
+
+  thumbProcessing = false;
+}
+
+function setupThumbObserver() {
+  if (thumbObserver) thumbObserver.disconnect();
+  if (!editorState.ui.assetList || typeof IntersectionObserver === 'undefined') return;
+
+  thumbObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const btn = entry.target;
+        const thumbEl = btn.querySelector('.asset-thumb');
+        const assetPath = btn.dataset.assetPath;
+        if (assetPath && thumbEl) {
+          enqueueThumbnail({ path: assetPath }, thumbEl);
+        }
+        thumbObserver.unobserve(btn);
+      }
+    },
+    {
+      root: editorState.ui.assetList,
+      rootMargin: '90px 0px'
+    }
+  );
 }
 
 /* =========================================================
@@ -315,13 +668,11 @@ async function startPlacingAsset(asset) {
   renderAssetList();
 
   const template = await loadModelTemplate(asset.path);
-  // Guard if user switched models or closed Build Mode while loading
   if (!editorState.active || editorState.mode !== 'place' || editorState.activeAsset?.path !== asset.path) {
     return;
   }
 
-  const ghost = cloneForPlacement(template);
-  applyGhostStyle(ghost);
+  const ghost = createGhostFromTemplate(template);
   ghost.visible = false;
   townContext.scene.add(ghost);
   editorState.ghostGroup = ghost;
@@ -344,7 +695,7 @@ function placeAtPoint(point) {
   const asset = editorState.activeAsset;
 
   loadModelTemplate(asset.path).then((template) => {
-    const placedObj = cloneForPlacement(template);
+    const placedObj = instantiateFromTemplate(template);
     const id = `obj_${Date.now().toString(36)}_${editorState.nextIdCounter++}`;
 
     placedObj.position.set(
@@ -535,7 +886,7 @@ function onCanvasPointerUp(e) {
   const dx = e.clientX - editorState.pointerDownPos.x;
   const dy = e.clientY - editorState.pointerDownPos.y;
   if (Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
-    return; // Ignore OrbitControls camera drags
+    return;
   }
 
   if (editorState.mode === 'place' && editorState.activeAsset) {
@@ -556,7 +907,6 @@ function onCanvasPointerUp(e) {
     return;
   }
 
-  // Select mode: pick placed object
   const hitItem = raycastPlacedObject(e.clientX, e.clientY);
   selectPlacedItem(hitItem);
   if (!hitItem) {
@@ -567,17 +917,16 @@ function onCanvasPointerUp(e) {
 function onKeyDown(e) {
   if (!editorState.active) return;
 
-  // Don't hijack typing inside search input
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
   const key = e.key.toLowerCase();
   if (key === 'q') {
     e.preventDefault();
-    mutateSelected({ dRotY: -Math.PI / 12 }); // -15 deg
+    mutateSelected({ dRotY: -Math.PI / 12 });
   } else if (key === 'e') {
     e.preventDefault();
-    mutateSelected({ dRotY: Math.PI / 12 }); // +15 deg
+    mutateSelected({ dRotY: Math.PI / 12 });
   } else if (e.key === '+' || e.key === '=') {
     e.preventDefault();
     mutateSelected({ dScale: 0.1 });
@@ -600,6 +949,165 @@ function onKeyDown(e) {
     } else if (editorState.selectedItem) {
       selectPlacedItem(null);
     }
+  }
+}
+
+/* =========================================================
+   Minimal One-Tap Draggable 2D Sticker Tray
+   ========================================================= */
+
+function createStickerSvgDataUrl(def) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+    <defs>
+      <filter id="s" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1d2f3a" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+    <circle cx="40" cy="40" r="33" fill="${def.ring}" filter="url(#s)"/>
+    <circle cx="40" cy="40" r="27" fill="${def.bg}"/>
+    <path d="M20 28 A26 26 0 0 1 60 28 A34 20 0 0 0 20 28 Z" fill="rgba(255,255,255,0.28)"/>
+    <text x="40" y="51" font-size="30" text-anchor="middle">${def.emoji}</text>
+  </svg>`;
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+}
+
+function loadSavedStickers() {
+  try {
+    const raw = window.localStorage.getItem(STICKERS_SAVE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        editorState.stickers = parsed.filter((s) => s && s.stickerId);
+        return;
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+
+  // Fallback to stickers saved in town_layout.json if present
+  if (Array.isArray(gameData.townLayout?.stickers)) {
+    editorState.stickers = gameData.townLayout.stickers.filter((s) => s && s.stickerId);
+  }
+}
+
+function saveStickers() {
+  try {
+    window.localStorage.setItem(STICKERS_SAVE_KEY, JSON.stringify(editorState.stickers));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function placeStickerOneTap(stickerId) {
+  // Cascade along cozy outer spots so one-tap stickers stay visible and out of the island center
+  const spots = [
+    [88, 22], [88, 36], [88, 50], [79, 22], [79, 36],
+    [14, 82], [24, 82], [76, 76], [86, 76]
+  ];
+  const idx = editorState.stickers.length % spots.length;
+  const jitterX = ((editorState.stickers.length * 7) % 5) - 2;
+  const jitterY = ((editorState.stickers.length * 5) % 5) - 2;
+
+  const entry = {
+    uid: `stk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    stickerId,
+    xPct: clamp(spots[idx][0] + jitterX, 6, 94),
+    yPct: clamp(spots[idx][1] + jitterY, 12, 88)
+  };
+
+  editorState.stickers.push(entry);
+  saveStickers();
+  renderPlacedStickers();
+  updateStatusBanner('Sticker placed — drag it anywhere in Build Mode');
+}
+
+function removePlacedSticker(uid) {
+  editorState.stickers = editorState.stickers.filter((s) => s.uid !== uid);
+  saveStickers();
+  renderPlacedStickers();
+}
+
+function clearAllStickers() {
+  if (editorState.stickers.length === 0) return;
+  editorState.stickers = [];
+  saveStickers();
+  renderPlacedStickers();
+  updateStatusBanner('Cleared all stickers');
+}
+
+function renderPlacedStickers() {
+  const layer = editorState.ui.stickerLayer;
+  if (!layer) return;
+
+  layer.innerHTML = '';
+  const frag = document.createDocumentFragment();
+
+  editorState.stickers.forEach((entry) => {
+    const def = STICKER_PACK.find((s) => s.id === entry.stickerId);
+    if (!def) return;
+
+    const el = document.createElement('div');
+    el.className = 'placed-sticker';
+    el.style.left = `${entry.xPct}%`;
+    el.style.top = `${entry.yPct}%`;
+    el.dataset.uid = entry.uid;
+    el.title = def.label;
+
+    const img = document.createElement('img');
+    img.src = createStickerSvgDataUrl(def);
+    img.alt = def.label;
+    img.draggable = false;
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'sticker-remove-btn';
+    delBtn.setAttribute('aria-label', `Remove ${def.label}`);
+    delBtn.textContent = '×';
+    delBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    delBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      removePlacedSticker(entry.uid);
+    });
+
+    // Smooth pointer dragging inside Build Mode
+    el.addEventListener('pointerdown', (e) => {
+      if (!editorState.active || e.button !== 0) return;
+      e.stopPropagation();
+      el.setPointerCapture(e.pointerId);
+      el.classList.add('is-dragging');
+
+      const onMove = (ev) => {
+        const xPct = clamp((ev.clientX / Math.max(window.innerWidth, 1)) * 100, 4, 96);
+        const yPct = clamp((ev.clientY / Math.max(window.innerHeight, 1)) * 100, 8, 92);
+        entry.xPct = round3(xPct);
+        entry.yPct = round3(yPct);
+        el.style.left = `${entry.xPct}%`;
+        el.style.top = `${entry.yPct}%`;
+      };
+
+      const onUp = (ev) => {
+        el.classList.remove('is-dragging');
+        el.releasePointerCapture?.(ev.pointerId);
+        el.removeEventListener('pointermove', onMove);
+        el.removeEventListener('pointerup', onUp);
+        el.removeEventListener('pointercancel', onUp);
+        saveStickers();
+      };
+
+      el.addEventListener('pointermove', onMove);
+      el.addEventListener('pointerup', onUp);
+      el.addEventListener('pointercancel', onUp);
+    });
+
+    el.appendChild(img);
+    el.appendChild(delBtn);
+    frag.appendChild(el);
+  });
+
+  layer.appendChild(frag);
+  if (editorState.ui.btnClearStickers) {
+    editorState.ui.btnClearStickers.hidden = editorState.stickers.length === 0;
   }
 }
 
@@ -630,7 +1138,8 @@ function exportTownLayout() {
 
   const payload = {
     ...existing,
-    placements
+    placements,
+    stickers: editorState.stickers
   };
 
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -651,10 +1160,25 @@ function exportTownLayout() {
    ========================================================= */
 
 function buildEditorUI() {
+  // Persistent 2D sticker overlay layer (interactive only in Build Mode)
+  const stickerLayer = document.createElement('div');
+  stickerLayer.id = 'sticker-layer';
+  stickerLayer.className = 'sticker-layer';
+  stickerLayer.setAttribute('aria-label', 'Placed 2D Stickers');
+  document.body.appendChild(stickerLayer);
+
   const root = document.createElement('div');
   root.id = 'editor-ui';
   root.className = 'editor-ui';
   root.hidden = true;
+
+  const stickerButtonsHtml = STICKER_PACK.map(
+    (s) => `
+      <button type="button" class="sticker-tray-btn" data-sticker-id="${s.id}" title="Tap to place ${s.label}">
+        <img src="${createStickerSvgDataUrl(s)}" alt="${s.label}" />
+      </button>
+    `
+  ).join('');
 
   root.innerHTML = `
     <aside class="editor-drawer" aria-label="3D Map Builder">
@@ -674,7 +1198,7 @@ function buildEditorUI() {
           type="search"
           id="editor-search"
           class="editor-search"
-          placeholder="Search 798 models..."
+          placeholder="Search models..."
           autocomplete="off"
         />
       </div>
@@ -685,21 +1209,29 @@ function buildEditorUI() {
 
     <div id="editor-status" class="editor-status">Select Mode — tap an asset to place</div>
 
-    <div id="editor-inspector" class="editor-inspector" hidden>
-      <div class="inspector-meta">
-        <strong id="inspector-name">Object</strong>
-        <span id="inspector-coords" class="inspector-coords">Y: 0.0 · 0° · 1.0x</span>
+    <div class="editor-bottom-stack">
+      <div id="editor-inspector" class="editor-inspector" hidden>
+        <div class="inspector-meta">
+          <strong id="inspector-name">Object</strong>
+          <span id="inspector-coords" class="inspector-coords">Y: 0.0 · 0° · 1.0x</span>
+        </div>
+        <div class="inspector-controls">
+          <button type="button" id="insp-move" class="ed-btn ed-btn-soft" title="Tap island to relocate">Move</button>
+          <button type="button" id="insp-y-down" class="ed-btn ed-btn-soft" title="Lower Y (F)">Y−</button>
+          <button type="button" id="insp-y-up" class="ed-btn ed-btn-soft" title="Raise Y (R)">Y+</button>
+          <button type="button" id="insp-rot-l" class="ed-btn ed-btn-soft" title="Rotate Left (Q)">↺ Q</button>
+          <button type="button" id="insp-rot-r" class="ed-btn ed-btn-soft" title="Rotate Right (E)">↻ E</button>
+          <button type="button" id="insp-scale-down" class="ed-btn ed-btn-soft" title="Scale Down (-)">−</button>
+          <button type="button" id="insp-scale-up" class="ed-btn ed-btn-soft" title="Scale Up (+)">+</button>
+          <button type="button" id="insp-delete" class="ed-btn ed-btn-danger" title="Delete (Del)">Delete</button>
+        </div>
       </div>
-      <div class="inspector-controls">
-        <button type="button" id="insp-move" class="ed-btn ed-btn-soft" title="Tap island to relocate">Move</button>
-        <button type="button" id="insp-y-down" class="ed-btn ed-btn-soft" title="Lower Y (F)">Y−</button>
-        <button type="button" id="insp-y-up" class="ed-btn ed-btn-soft" title="Raise Y (R)">Y+</button>
-        <button type="button" id="insp-rot-l" class="ed-btn ed-btn-soft" title="Rotate Left (Q)">↺ Q</button>
-        <button type="button" id="insp-rot-r" class="ed-btn ed-btn-soft" title="Rotate Right (E)">↻ E</button>
-        <button type="button" id="insp-scale-down" class="ed-btn ed-btn-soft" title="Scale Down (-)">−</button>
-        <button type="button" id="insp-scale-up" class="ed-btn ed-btn-soft" title="Scale Up (+)">+</button>
-        <button type="button" id="insp-delete" class="ed-btn ed-btn-danger" title="Delete (Del)">Delete</button>
-      </div>
+
+      <section class="sticker-tray" aria-label="Quick Sticker Tray">
+        <span class="sticker-tray-label">Stickers</span>
+        <div class="sticker-tray-strip">${stickerButtonsHtml}</div>
+        <button type="button" id="btn-clear-stickers" class="ed-btn ed-btn-soft sticker-clear-btn" hidden title="Remove all stickers">Clear</button>
+      </section>
     </div>
   `;
 
@@ -707,6 +1239,7 @@ function buildEditorUI() {
 
   editorState.ui = {
     root,
+    stickerLayer,
     placedCount: root.querySelector('#editor-placed-count'),
     btnSelect: root.querySelector('#editor-btn-select'),
     btnExport: root.querySelector('#editor-btn-export'),
@@ -724,10 +1257,12 @@ function buildEditorUI() {
     inspRotR: root.querySelector('#insp-rot-r'),
     inspScaleDown: root.querySelector('#insp-scale-down'),
     inspScaleUp: root.querySelector('#insp-scale-up'),
-    inspDelete: root.querySelector('#insp-delete')
+    inspDelete: root.querySelector('#insp-delete'),
+    btnClearStickers: root.querySelector('#btn-clear-stickers')
   };
 
-  // Wire UI events
+  setupThumbObserver();
+
   editorState.ui.btnSelect.addEventListener('click', () => enterSelectMode());
   editorState.ui.btnExport.addEventListener('click', () => exportTownLayout());
 
@@ -755,6 +1290,11 @@ function buildEditorUI() {
   editorState.ui.inspScaleDown.addEventListener('click', () => mutateSelected({ dScale: -0.1 }));
   editorState.ui.inspScaleUp.addEventListener('click', () => mutateSelected({ dScale: 0.1 }));
   editorState.ui.inspDelete.addEventListener('click', () => deleteSelected());
+
+  root.querySelectorAll('.sticker-tray-btn').forEach((btn) => {
+    btn.addEventListener('click', () => placeStickerOneTap(btn.dataset.stickerId));
+  });
+  editorState.ui.btnClearStickers.addEventListener('click', () => clearAllStickers());
 }
 
 function renderCategoryPills() {
@@ -796,6 +1336,10 @@ function renderAssetList() {
   const list = editorState.ui.assetList;
   if (!list) return;
 
+  if (thumbObserver) thumbObserver.disconnect();
+  thumbQueue.length = 0;
+  thumbQueuedKeys.clear();
+
   const filtered = getFilteredAssets();
   const slice = filtered.slice(0, editorState.visibleLimit);
   const frag = document.createDocumentFragment();
@@ -812,9 +1356,19 @@ function renderAssetList() {
       const isSelected = editorState.mode === 'place' && editorState.activeAsset?.path === asset.path;
       btn.className = `editor-asset-item${isSelected ? ' is-active' : ''}`;
       btn.title = asset.path;
+      btn.dataset.assetPath = asset.path;
+
+      const normalizedKey = normalizeModelPath(asset.path);
+      const cachedThumb = thumbCache.get(normalizedKey);
+
       btn.innerHTML = `
-        <span class="asset-name"></span>
-        <span class="asset-cat"></span>
+        <span class="asset-thumb${cachedThumb ? ' is-loaded' : ''}">
+          ${cachedThumb ? `<img src="${cachedThumb}" alt="" decoding="async" />` : '<span class="thumb-dot" aria-hidden="true"></span>'}
+        </span>
+        <span class="asset-meta">
+          <span class="asset-name"></span>
+          <span class="asset-cat"></span>
+        </span>
       `;
       btn.querySelector('.asset-name').textContent = asset.name;
       btn.querySelector('.asset-cat').textContent = asset.category;
@@ -837,6 +1391,16 @@ function renderAssetList() {
 
   list.innerHTML = '';
   list.appendChild(frag);
+
+  // Observe visible items for lazy cached thumbnail rendering only when Build Mode is open
+  if (editorState.active && thumbObserver) {
+    list.querySelectorAll('.editor-asset-item').forEach((btn) => {
+      const key = normalizeModelPath(btn.dataset.assetPath);
+      if (!thumbCache.has(key)) {
+        thumbObserver.observe(btn);
+      }
+    });
+  }
 }
 
 function updatePlacedCount() {
@@ -892,6 +1456,8 @@ export function setBuildMode(enabled) {
   if (editorState.active === next) return;
 
   editorState.active = next;
+  document.body.classList.toggle('build-active', next);
+
   if (editorState.ui.root) {
     editorState.ui.root.hidden = !next;
   }
@@ -907,6 +1473,8 @@ export function setBuildMode(enabled) {
     selectPlacedItem(null);
     editorState.mode = 'select';
     editorState.activeAsset = null;
+    thumbQueue.length = 0;
+    thumbQueuedKeys.clear();
   } else {
     enterSelectMode();
   }
@@ -927,30 +1495,32 @@ export async function initEditor() {
   townContext.scene.add(editorState.placedGroup);
 
   buildEditorUI();
+  loadSavedStickers();
+  renderPlacedStickers();
 
-  // Wire HUD toggle button
   const toggleBtn = document.getElementById('btn-build-mode');
   toggleBtn?.addEventListener('click', () => toggleBuildMode());
 
   // Enforce Zero-Distraction Focus Mode: auto-close Build Mode when timer starts
   on('timer:start', () => setBuildMode(false));
 
-  // Canvas & keyboard listeners
   const domEl = townContext.renderer.domElement;
   domEl.addEventListener('pointermove', onCanvasPointerMove);
   domEl.addEventListener('pointerdown', onCanvasPointerDown);
   domEl.addEventListener('pointerup', onCanvasPointerUp);
   window.addEventListener('keydown', onKeyDown);
 
-  // Expose debug handle
   window.SunrailEditor = {
     editorState,
     setBuildMode,
     toggleBuildMode,
-    exportTownLayout
+    exportTownLayout,
+    placeStickerOneTap,
+    clearAllStickers
   };
 
-  await loadAssetCatalog();
+  // Auto-load 24 starter placements & load filtered asset catalog in parallel
+  await Promise.all([autoloadTownLayout(), loadAssetCatalog()]);
   return editorState;
 }
 

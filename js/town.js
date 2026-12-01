@@ -1,6 +1,6 @@
 /**
  * Sunrail Town — 3D Starter Island Base, Sky, Lighting, Ocean & OrbitControls
- * Chapter 1, Micro-Step 2
+ * Chapter 1, Micro-Step 2 + Micro-Step 4 Lighting/Environment Color Polish
  *
  * Grid: 24x24 centered at (0, 0) | North = -Z, South = +Z
  * 3 Height Levels:
@@ -11,6 +11,7 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export const townContext = {
   scene: null,
@@ -27,8 +28,8 @@ const PALETTE = Object.freeze({
   skyZenith: 0x4ba3db,
   skyHorizon: 0xbce6f7,
   fog: 0xaadcf2,
-  sunLight: 0xfff1d0,
-  hemiSky: 0x9ad8ff,
+  sunLight: 0xfff1d4,
+  hemiSky: 0xa6dfff,
   hemiGround: 0x7c9c59,
   grassMain: 0x8bc35a,
   grassHigh: 0x99cf64,
@@ -211,35 +212,29 @@ function createIslandBase(groundMeshes) {
     return mesh;
   }
 
-  // -------------------------------------------------------
   // LEVEL 2 (Main Island): Y = 0.0 (24x24 footprint, carved SE bay for harbor)
-  // -------------------------------------------------------
-
-  // Main upper/west/center land slab: X [-12..+12], Z [-12..+3] -> width 24, depth 15
   addBlock(24, 0.32, 15, 0, 0.0, -4.5, matGrassMain, { name: 'ground-main-north', isGround: true });
-  // South-west land slab (Farm Terrace + South Plaza): X [-12..+5], Z [+3..+12] -> width 17, depth 9
   addBlock(17, 0.32, 9, -3.5, 0.0, 7.5, matGrassMain, { name: 'ground-main-sw', isGround: true });
 
   // Rocky cliff under-skirt descending cleanly below ocean surface
   addBlock(23.6, 2.2, 14.6, 0, -0.32, -4.5, matCliff, { castShadow: false });
   addBlock(16.6, 2.2, 8.6, -3.5, -0.32, 7.5, matCliff, { castShadow: false });
-  // Tapered submerged base
   addBlock(24.6, 1.4, 15.6, 0, -1.5, -4.5, matCliffDark, { castShadow: false });
   addBlock(17.6, 1.4, 9.6, -3.5, -1.5, 7.5, matCliffDark, { castShadow: false });
 
-  // Cozy sandy beach shelf along the SE harbor cove (X: +5 to +9.5, Z: +2.6 to +4.5)
+  // Cozy sandy beach shelf along the SE harbor cove
   addBlock(6.6, 0.45, 2.2, 8.2, -0.22, 3.6, matSand, { name: 'harbor-sand-edge', isGround: true });
 
   // Central Town Plaza Stone Pad (X: -4 to +4, Z: -4 to +4, top at Y = 0.02)
   addBlock(8.4, 0.04, 8.4, 0, 0.015, 0, matPlazaTrim, { name: 'plaza-trim', castShadow: false });
   addBlock(7.8, 0.04, 7.8, 0, 0.025, 0, matPlaza, { name: 'town-plaza', isGround: true, castShadow: false });
 
-  // Subtle paved walkways radiating from Town Plaza toward Station, Farm & Harbor
-  addBlock(2.2, 0.03, 2.8, 0, 0.018, -5.4, matPlazaTrim, { castShadow: false });      // North toward station stairs
-  addBlock(2.0, 0.03, 1.8, -5.0, 0.018, 2.5, matPlazaTrim, { castShadow: false });   // West toward farm terrace
-  addBlock(2.2, 0.03, 1.8, 5.1, 0.018, 1.8, matPlazaTrim, { castShadow: false });    // East toward harbor stairs
+  // Subtle paved walkways radiating from Town Plaza
+  addBlock(2.2, 0.03, 2.8, 0, 0.018, -5.4, matPlazaTrim, { castShadow: false });
+  addBlock(2.0, 0.03, 1.8, -5.0, 0.018, 2.5, matPlazaTrim, { castShadow: false });
+  addBlock(2.2, 0.03, 1.8, 5.1, 0.018, 1.8, matPlazaTrim, { castShadow: false });
 
-  // Soft clearing pad marking Harvest Farm Terrace (X: -11 to -5, Z: +2 to +8) — empty & ready for Chapter 2
+  // Soft clearing pad marking Harvest Farm Terrace (X: -11 to -5, Z: +2 to +8)
   const matTerrace = new THREE.MeshStandardMaterial({
     color: PALETTE.grassAccent,
     roughness: 0.92,
@@ -247,16 +242,11 @@ function createIslandBase(groundMeshes) {
   });
   addBlock(6.2, 0.02, 6.2, -8, 0.01, 5, matTerrace, { name: 'farm-terrace-pad', isGround: true, castShadow: false });
 
-  // -------------------------------------------------------
   // LEVEL 3 (North Rail Ridge): Y = +1.2 (X: -11 to +6, Z: -11.5 to -6.5)
-  // -------------------------------------------------------
-
-  // Grass top cap at exact Y = +1.2
   addBlock(17.2, 0.26, 5.2, -2.5, 1.2, -9.0, matGrassHigh, { name: 'north-rail-ridge', isGround: true });
-  // Stone cliff foundation supporting the ridge down to Y = 0
   addBlock(17.0, 0.94, 5.0, -2.5, 0.94, -9.0, matCliff, { name: 'north-ridge-cliff' });
 
-  // Gentle NE Lookout / Carpenter Yard terrace (X: +6 to +11.5, Z: -10.5 to -2.5, Y = +0.55)
+  // Gentle NE Lookout / Carpenter Yard terrace (Y = +0.55)
   addBlock(5.4, 0.22, 8.0, 8.8, 0.55, -6.5, matGrassHigh, { name: 'carpenter-terrace', isGround: true });
   addBlock(5.2, 0.35, 7.8, 8.8, 0.33, -6.5, matCliff);
 
@@ -268,22 +258,17 @@ function createIslandBase(groundMeshes) {
     addBlock(2.4, stepTop, 0.3, 0, stepTop, stepZ, matPlazaTrim, { castShadow: false });
   }
 
-  // Stone steps up to NE Carpenter Terrace (Y = 0 -> Y = +0.55)
+  // Stone steps up to NE Carpenter Terrace
   for (let i = 0; i < 3; i++) {
     const stepTop = ((i + 1) / 3) * 0.55;
     addBlock(0.32, stepTop, 1.8, 5.5 + i * 0.28, stepTop, -3.5, matPlazaTrim, { castShadow: false });
   }
 
-  // -------------------------------------------------------
-  // LEVEL 1 (Azure Harbor Wooden Pier): Y = -0.4 (SE Cove: X: +5 to +11, Z: +3 to +11)
-  // -------------------------------------------------------
-
-  // Main timber harbor quay deck at exact Y = -0.4
+  // LEVEL 1 (Azure Harbor Wooden Pier): Y = -0.4 (SE Cove)
   addBlock(5.8, 0.16, 4.4, 8.0, -0.4, 6.2, matWoodDeck, { name: 'azure-harbor-pier', isGround: true });
-  // Extending south dock finger for future ship/seaplane mooring
   addBlock(2.4, 0.14, 3.2, 7.6, -0.4, 9.8, matWoodDeck, { name: 'harbor-dock-extension', isGround: true });
 
-  // Wooden ramp/steps from main island (Y = 0) down to Harbor Pier (Y = -0.4)
+  // Wooden ramp/steps down to Harbor Pier
   addBlock(2.2, 0.16, 1.0, 6.2, -0.14, 3.3, matWoodDeck);
   addBlock(2.2, 0.16, 1.0, 6.2, -0.28, 4.0, matWoodDeck);
 
@@ -305,11 +290,6 @@ function createIslandBase(groundMeshes) {
   pilingInst.castShadow = true;
   pilingInst.receiveShadow = true;
   island.add(pilingInst);
-
-  // -------------------------------------------------------
-  // Subtle Shoreline Foam & Instanced Perimeter Props
-  // (Kept strictly on island edges so all buildable pads remain open)
-  // -------------------------------------------------------
 
   addShorelineFoam(island);
   addInstancedPerimeterRocks(island, matCliff);
@@ -336,7 +316,6 @@ function addShorelineFoam(island) {
 
 function addInstancedPerimeterRocks(island, cliffMat) {
   const rocks = [
-    // [x, y, z, scaleX, scaleY, scaleZ, rotY]
     [-12.2, -0.35, -10.5, 1.3, 0.9, 1.2, 0.4],
     [-12.4, -0.35, 0.5, 1.1, 0.8, 1.3, 1.1],
     [-11.8, -0.35, 11.4, 1.4, 0.85, 1.2, 2.2],
@@ -364,7 +343,6 @@ function addInstancedPerimeterRocks(island, cliffMat) {
 }
 
 function addInstancedPerimeterTrees(island) {
-  // Pine trees tucked neatly along ridge edges and outer rim
   const pines = [
     [-9.8, 1.2, -10.4, 1.05],
     [-8.4, 1.2, -10.8, 0.92],
@@ -410,7 +388,6 @@ function addInstancedPerimeterTrees(island) {
     island.add(m);
   });
 
-  // Two cozy pink blossom accent trees on the NE Lookout (matching art reference)
   const blossoms = [
     [7.4, 0.55, -9.2, 1.0],
     [10.2, 0.55, -6.5, 0.88]
@@ -492,17 +469,32 @@ function updateClouds(delta, targetMesh = cloudInstanced) {
 }
 
 /* =========================================================
-   Scene Setup, Lighting, Camera & 60 FPS Loop
+   Scene Setup, Vibrant PBR Lighting, Subtle Environment & 60 FPS Loop
    ========================================================= */
 
-function createLighting(scene) {
-  // Soft sky-to-grass bounce fill
-  const hemiLight = new THREE.HemisphereLight(PALETTE.hemiSky, PALETTE.hemiGround, 0.88);
+function createLighting(scene, renderer) {
+  // Subtle one-time PMREM environment so PBR .glb/.gltf materials never look flat or black
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envRT = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envRT.texture;
+    if ('environmentIntensity' in scene) {
+      scene.environmentIntensity = 0.38;
+    }
+    roomEnv.dispose();
+    pmrem.dispose();
+  } catch (err) {
+    console.warn('[Sunrail] Subtle environment map skipped:', err?.message || err);
+  }
+
+  // Soft sky-to-grass bounce fill (balanced so bright textures stay saturated)
+  const hemiLight = new THREE.HemisphereLight(PALETTE.hemiSky, PALETTE.hemiGround, 0.82);
   hemiLight.position.set(0, 30, 0);
   scene.add(hemiLight);
 
   // Warm golden directional sunlight with lightweight tight-frustum shadows
-  const sunLight = new THREE.DirectionalLight(PALETTE.sunLight, 1.55);
+  const sunLight = new THREE.DirectionalLight(PALETTE.sunLight, 1.35);
   sunLight.position.set(18, 26, 14);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.width = 1024;
@@ -520,7 +512,6 @@ function createLighting(scene) {
 function frameCameraForViewport(camera) {
   const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
   camera.aspect = aspect;
-  // Pull back gently on narrow portrait phones so the full 24x24 island fits cleanly
   const isPortrait = aspect < 0.85;
   camera.fov = isPortrait ? 48 : 40;
   camera.updateProjectionMatrix();
@@ -535,17 +526,15 @@ export function initTown(containerId = 'canvas-container') {
     return null;
   }
 
-  // Scene & soft coastal horizon fog
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PALETTE.skyHorizon);
   scene.fog = new THREE.Fog(PALETTE.fog, 52, 138);
 
-  // Camera positioned at an inviting isometric-style three-quarter angle
   const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.2, 260);
   camera.position.set(20, 17.5, 22);
   frameCameraForViewport(camera);
 
-  // Renderer with mobile 60 FPS pixel-ratio cap
+  // Renderer with mobile 60 FPS pixel-ratio cap & Neutral tone mapping for true vibrant colors
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
     powerPreference: 'high-performance'
@@ -553,15 +542,14 @@ export function initTown(containerId = 'canvas-container') {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.04;
+  renderer.toneMapping = THREE.NeutralToneMapping ?? THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   container.innerHTML = '';
   container.appendChild(renderer.domElement);
 
-  // Smooth touch & mouse OrbitControls
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(0, 0.3, 0);
   controls.enableDamping = true;
@@ -572,15 +560,14 @@ export function initTown(containerId = 'canvas-container') {
   controls.minDistance = 11;
   controls.maxDistance = 48;
   controls.minPolarAngle = 0.24;
-  controls.maxPolarAngle = Math.PI * 0.455; // Keep camera cleanly above ocean horizon
+  controls.maxPolarAngle = Math.PI * 0.455;
   controls.touches = {
     ONE: THREE.TOUCH.ROTATE,
     TWO: THREE.TOUCH.DOLLY_PAN
   };
   controls.update();
 
-  // Build world layers
-  createLighting(scene);
+  createLighting(scene, renderer);
   scene.add(createSkyDome());
 
   waterMesh = createOcean();
@@ -593,7 +580,6 @@ export function initTown(containerId = 'canvas-container') {
   cloudInstanced = createInstancedClouds();
   scene.add(cloudInstanced);
 
-  // Store public references for Step 3 (editor.js) & future modules
   townContext.scene = scene;
   townContext.camera = camera;
   townContext.renderer = renderer;
@@ -604,14 +590,12 @@ export function initTown(containerId = 'canvas-container') {
 
   window.SunrailTown = townContext;
 
-  // Responsive resize
   window.addEventListener('resize', () => {
     frameCameraForViewport(camera);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
-  // Render loop (skips frames cleanly when tab is hidden to save battery)
   function animate() {
     animationFrameId = window.requestAnimationFrame(animate);
     if (document.hidden) return;
@@ -626,6 +610,6 @@ export function initTown(containerId = 'canvas-container') {
   }
 
   animate();
-  console.info('[Sunrail] 3D Starter Island initialized (24x24, 3 height levels, DPR cap <= 2).');
+  console.info('[Sunrail] 3D Starter Island initialized (24x24, 3 height levels, Neutral tone mapping, DPR cap <= 2).');
   return townContext;
 }
