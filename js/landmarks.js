@@ -475,20 +475,21 @@ function buildHarvestFarmEnsemble(farmParent) {
 
   farm.add(gh);
 
-  // --- D. Instanced Wheat Field, Pumpkin Patch & Veggie Beds ---
+  // --- D. Expanded Lush Instanced Wheat Field, Pumpkin Patch & Veggie Furrows (z: 19.6..37.8) ---
+  // North edge stays clear of the delivery van at (-33.5, 0.055, 17.6) & upper farm buildings
   const soilMat = new THREE.MeshStandardMaterial({ color: PALETTE.soilTilled, roughness: 0.95, flatShading: true });
 
-  // 1) Golden Wheat Field
-  const wheatBed = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.12, 8.4), soilMat);
-  wheatBed.position.set(-32.8, 0.08, 23.5);
+  // 1) Lush Golden Wheat Field (x: -36.2..-29.4, z: 19.7..37.7)
+  const wheatBed = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.12, 18.0), soilMat);
+  wheatBed.position.set(-32.8, 0.08, 28.7);
   wheatBed.receiveShadow = true;
   farm.add(wheatBed);
 
   const wheatCols = 8;
-  const wheatRows = 10;
+  const wheatRows = 20;
   const wheatCount = wheatCols * wheatRows;
-  const wheatGeo = new THREE.ConeGeometry(0.24, 1.25, 5);
-  wheatGeo.translate(0, 0.62, 0);
+  const wheatGeo = new THREE.ConeGeometry(0.24, 1.32, 5);
+  wheatGeo.translate(0, 0.66, 0);
   const wheatMat = new THREE.MeshStandardMaterial({ color: PALETTE.wheatGold, roughness: 0.82, flatShading: true });
   const wheatInst = new THREE.InstancedMesh(wheatGeo, wheatMat, wheatCount);
   animState.wheatBase = [];
@@ -497,8 +498,8 @@ function buildHarvestFarmEnsemble(farmParent) {
   for (let r = 0; r < wheatRows; r++) {
     for (let c = 0; c < wheatCols; c++) {
       const wx = -35.6 + c * 0.8 + ((r % 2) * 0.18 - 0.09);
-      const wz = 19.9 + r * 0.8;
-      const ws = 0.88 + ((wi * 17) % 10) * 0.03;
+      const wz = 20.2 + r * 0.88;
+      const ws = 0.88 + ((wi * 17) % 10) * 0.032;
       animState.wheatBase.push({ x: wx, z: wz, s: ws, phase: wi * 0.37 });
       dummy.position.set(wx, 0.14, wz);
       dummy.rotation.set(0, (wi % 5) * 0.6, 0);
@@ -513,64 +514,77 @@ function buildHarvestFarmEnsemble(farmParent) {
   farm.add(wheatInst);
   animState.wheatInst = wheatInst;
 
-  // 2) Pumpkin Patch
-  const pumpBed = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.12, 6.8), soilMat);
-  pumpBed.position.set(-25.8, 0.08, 25.3);
+  // 2) Expanded Pumpkin Patch (x: -28.6..-23.0, z: 22.0..37.6)
+  const pumpBed = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.12, 15.6), soilMat);
+  pumpBed.position.set(-25.8, 0.08, 29.8);
   pumpBed.receiveShadow = true;
   farm.add(pumpBed);
 
   const pumpPositions = [
-    [-27.6, 23.1], [-25.8, 23.0], [-24.1, 23.3],
-    [-27.4, 25.1], [-25.6, 25.3], [-24.0, 25.2],
-    [-27.5, 27.2], [-25.7, 27.4], [-24.2, 27.1]
+    [-27.6, 23.2], [-25.8, 23.0], [-24.1, 23.3],
+    [-27.5, 25.6], [-25.6, 25.8], [-24.0, 25.5],
+    [-27.6, 28.2], [-25.8, 28.4], [-24.1, 28.1],
+    [-27.4, 30.8], [-25.6, 31.0], [-24.0, 30.7],
+    [-27.6, 33.4], [-25.8, 33.6], [-24.1, 33.3],
+    [-27.4, 36.0], [-25.7, 36.2], [-24.1, 35.9]
   ];
-  const pumpGeo = new THREE.DodecahedronGeometry(0.56, 1);
-  pumpGeo.scale(1.15, 0.82, 1.15);
+  const pumpGeo = new THREE.DodecahedronGeometry(0.58, 1);
+  pumpGeo.scale(1.16, 0.82, 1.16);
   const pumpMat = new THREE.MeshStandardMaterial({ color: PALETTE.pumpkinOrange, roughness: 0.72, flatShading: true });
-  const stemGeo = new THREE.CylinderGeometry(0.06, 0.1, 0.32, 5);
+  const stemGeo = new THREE.CylinderGeometry(0.06, 0.1, 0.34, 5);
   const leafMat = new THREE.MeshStandardMaterial({ color: PALETTE.leafGreen, roughness: 0.84, flatShading: true });
+  const vineLeafGeo = new THREE.DodecahedronGeometry(0.36, 0);
+  vineLeafGeo.scale(1.3, 0.28, 1.1);
 
   const pumpInst = new THREE.InstancedMesh(pumpGeo, pumpMat, pumpPositions.length);
   const stemInst = new THREE.InstancedMesh(stemGeo, leafMat, pumpPositions.length);
+  const vineInst = new THREE.InstancedMesh(vineLeafGeo, leafMat, pumpPositions.length);
   pumpPositions.forEach(([px, pz], idx) => {
-    const s = 0.85 + (idx % 3) * 0.14;
-    dummy.position.set(px, 0.45 * s + 0.1, pz);
+    const s = 0.86 + (idx % 3) * 0.14;
+    dummy.position.set(px, 0.46 * s + 0.1, pz);
     dummy.rotation.set(0, idx * 0.9, 0);
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
     pumpInst.setMatrixAt(idx, dummy.matrix);
 
-    dummy.position.set(px, 0.92 * s + 0.08, pz);
+    dummy.position.set(px, 0.94 * s + 0.08, pz);
     dummy.rotation.set(0.15, idx * 0.9, 0.1);
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
     stemInst.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(px + (idx % 2 === 0 ? 0.52 : -0.52), 0.18, pz + 0.35);
+    dummy.rotation.set(0, idx * 1.1, 0);
+    dummy.scale.setScalar(0.85 + (idx % 3) * 0.15);
+    dummy.updateMatrix();
+    vineInst.setMatrixAt(idx, dummy.matrix);
   });
   pumpInst.castShadow = true;
   pumpInst.receiveShadow = true;
-  farm.add(pumpInst, stemInst);
+  farm.add(pumpInst, stemInst, vineInst);
 
-  // 3) Veggie Furrow Rows
-  const veggieRows = [-21.6, -20.4, -19.2];
+  // 3) Expanded Veggie Furrow Rows (x: -22.2..-18.8, z: 20.4..37.2)
+  const veggieRows = [-22.0, -20.6, -19.2];
   veggieRows.forEach((vx) => {
-    const furrow = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.18, 8.2), soilMat);
-    furrow.position.set(vx, 0.12, 23.7);
+    const furrow = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.18, 16.8), soilMat);
+    furrow.position.set(vx, 0.12, 28.8);
     furrow.receiveShadow = true;
     farm.add(furrow);
   });
 
-  const vegCount = veggieRows.length * 7;
-  const vegGeo = new THREE.IcosahedronGeometry(0.32, 0);
+  const vegPerRow = 13;
+  const vegCount = veggieRows.length * vegPerRow;
+  const vegGeo = new THREE.IcosahedronGeometry(0.34, 0);
   const vegMat = new THREE.MeshStandardMaterial({ color: PALETTE.veggieLight, roughness: 0.82, flatShading: true });
   const vegInst = new THREE.InstancedMesh(vegGeo, vegMat, vegCount);
   let vi = 0;
   veggieRows.forEach((vx) => {
-    for (let k = 0; k < 7; k++) {
-      const vz = 20.1 + k * 1.18;
+    for (let k = 0; k < vegPerRow; k++) {
+      const vz = 21.0 + k * 1.28;
       const s = 0.85 + (vi % 4) * 0.1;
-      dummy.position.set(vx, 0.34, vz);
+      dummy.position.set(vx, 0.35, vz);
       dummy.rotation.set(0, vi * 0.7, 0);
-      dummy.scale.set(s * 1.15, s * 0.85, s * 1.15);
+      dummy.scale.set(s * 1.16, s * 0.86, s * 1.16);
       dummy.updateMatrix();
       vegInst.setMatrixAt(vi, dummy.matrix);
       vi++;
@@ -579,12 +593,12 @@ function buildHarvestFarmEnsemble(farmParent) {
   vegInst.castShadow = true;
   farm.add(vegInst);
 
-  // --- E. Rustic Wooden Farm Perimeter Fence (Instanced Posts & Rails, open at Plaza Gate) ---
+  // --- E. Expanded Rustic Wooden Farm Perimeter Fence (South fence at z = 39.2, North fixed at z = 9.2) ---
   const fenceLines = [
-    { x0: -37.2, z0: 30.2, x1: -18.2, z1: 30.2 },
-    { x0: -37.2, z0: 9.2, x1: -37.2, z1: 30.2 },
+    { x0: -37.2, z0: 39.2, x1: -18.2, z1: 39.2 },
+    { x0: -37.2, z0: 9.2, x1: -37.2, z1: 39.2 },
     { x0: -37.2, z0: 9.2, x1: -18.2, z1: 9.2 },
-    { x0: -18.2, z0: 15.2, x1: -18.2, z1: 30.2 }
+    { x0: -18.2, z0: 15.2, x1: -18.2, z1: 39.2 }
   ];
 
   const postCoords = [];
@@ -661,8 +675,9 @@ function buildCoastalLighthouse(seHeadlandParent) {
     opacity: 0.86
   });
 
+  // Prominent coastal lighthouse standing on the rocky SE cliff headland immediately behind/beside the dock boathouse
   const lh = new THREE.Group();
-  lh.position.set(34.2, 1.2, 16.4);
+  lh.position.set(34.4, 1.2, 17.8);
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(2.25, 2.65, 1.2, 10), stoneMat);
   base.position.y = 0.6;
@@ -733,25 +748,115 @@ function buildCoastalLighthouse(seHeadlandParent) {
 
   group.add(lh);
 
-  // Cozy Harbor Ticket Shack beside the pier steps
-  const woodMat = new THREE.MeshStandardMaterial({ color: PALETTE.woodWarm, roughness: 0.86, flatShading: true });
-  const roofMat = new THREE.MeshStandardMaterial({ color: PALETTE.woodDark, roughness: 0.88, flatShading: true });
-  const shack = new THREE.Group();
-  shack.position.set(25.8, 1.2, 17.0);
-  shack.rotation.y = 0.18;
-
-  const sBody = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 2.6), woodMat);
-  sBody.position.y = 1.1;
-  sBody.castShadow = true;
-  sBody.receiveShadow = true;
-  const sRoof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.45, 4), roofMat);
-  sRoof.position.y = 2.9;
-  sRoof.rotation.y = Math.PI / 4;
-  sRoof.castShadow = true;
-  shack.add(sBody, sRoof);
-  group.add(shack);
-
   seHeadlandParent.add(group);
+  return group;
+}
+
+/* =========================================================
+   4B. Cozy Wooden Harbor Boathouse/Shed + Barrels & Crates
+   Placed directly ON the wooden dock boardwalk (Y = -0.35) at the base of the SE headland
+   ========================================================= */
+
+function buildHarborBoathouse(parent, pos = { x: 27.8, y: -0.35, z: 23.6 }) {
+  const group = new THREE.Group();
+  group.name = 'hero-harbor-boathouse';
+  group.position.set(pos.x, pos.y, pos.z);
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: PALETTE.woodWarm, roughness: 0.85, flatShading: true });
+  const trimMat = new THREE.MeshStandardMaterial({ color: PALETTE.woodDark, roughness: 0.9, flatShading: true });
+  const roofMat = new THREE.MeshStandardMaterial({ color: PALETTE.brickDeep, roughness: 0.82, flatShading: true });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x5c3c24, roughness: 0.88, flatShading: true });
+  const windowGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff0c4,
+    emissive: 0xffc864,
+    emissiveIntensity: 0.55,
+    roughness: 0.35
+  });
+  const barrelMat = new THREE.MeshStandardMaterial({ color: 0x8f5d36, roughness: 0.86, flatShading: true });
+  const hoopMat = new THREE.MeshStandardMaterial({ color: PALETTE.ironDark, roughness: 0.6, metalness: 0.35 });
+  const crateMat = new THREE.MeshStandardMaterial({ color: 0xc2915c, roughness: 0.86, flatShading: true });
+
+  // Main timber boathouse body
+  const body = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.35, 2.8), wallMat);
+  body.position.y = 1.175;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  group.add(body);
+
+  // Corner timber beams
+  [-1.78, 1.78].forEach((bx) => {
+    [-1.38, 1.38].forEach((bz) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.4, 0.18), trimMat);
+      post.position.set(bx, 1.2, bz);
+      group.add(post);
+    });
+  });
+
+  // Pitched gabled roof with cozy overhang
+  const roofShape = new THREE.Shape();
+  roofShape.moveTo(-2.15, 0);
+  roofShape.lineTo(0, 1.38);
+  roofShape.lineTo(2.15, 0);
+  roofShape.closePath();
+  const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 3.35, bevelEnabled: false });
+  roofGeo.translate(0, 0, -1.675);
+  const roof = new THREE.Mesh(roofGeo, roofMat);
+  roof.position.y = 2.32;
+  roof.castShadow = true;
+  roof.receiveShadow = true;
+  group.add(roof);
+
+  // Double wooden boathouse doors facing south toward the jetty (+Z)
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.75, 0.12), trimMat);
+  doorFrame.position.set(0, 0.92, 1.41);
+  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(1.32, 1.58, 0.15), doorMat);
+  doorPanel.position.set(0, 0.88, 1.43);
+  const doorSplit = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.58, 0.18), trimMat);
+  doorSplit.position.set(0, 0.88, 1.44);
+  group.add(doorFrame, doorPanel, doorSplit);
+
+  // Warm glowing side window facing the boardwalk & jetty (+X)
+  const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.78, 0.84), trimMat);
+  winFrame.position.set(1.81, 1.38, 0.1);
+  const winPane = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.62, 0.66), windowGlowMat);
+  winPane.position.set(1.82, 1.38, 0.1);
+  group.add(winFrame, winPane);
+
+  // Small decorative wooden barrels & cargo crates stacked right beside the boathouse on the dock deck
+  const barrelSpots = [
+    [2.32, 0.42, 0.55],
+    [2.85, 0.42, 0.12],
+    [-2.25, 0.42, 0.85]
+  ];
+  barrelSpots.forEach(([bx, by, bz]) => {
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.84, 8), barrelMat);
+    barrel.position.set(bx, by, bz);
+    barrel.castShadow = true;
+    barrel.receiveShadow = true;
+    group.add(barrel);
+
+    [-0.22, 0.22].forEach((hy) => {
+      const hoop = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.07, 8), hoopMat);
+      hoop.position.set(bx, by + hy, bz);
+      group.add(hoop);
+    });
+  });
+
+  const crates = [
+    { pos: [2.45, 0.36, -0.62], size: [0.76, 0.72, 0.76], ry: 0.18 },
+    { pos: [3.22, 0.30, -0.45], size: [0.62, 0.60, 0.62], ry: -0.25 },
+    { pos: [2.52, 0.98, -0.58], size: [0.54, 0.52, 0.54], ry: 0.42 }
+  ];
+  crates.forEach((c) => {
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(...c.size), crateMat);
+    crate.position.set(...c.pos);
+    crate.rotation.y = c.ry;
+    crate.castShadow = true;
+    crate.receiveShadow = true;
+    group.add(crate);
+  });
+
+  parent.add(group);
   return group;
 }
 
@@ -759,11 +864,11 @@ function buildCoastalLighthouse(seHeadlandParent) {
    5. Bobbing Yellow Vintage Seaplane (Moored Beside SE Pier)
    ========================================================= */
 
-function buildYellowSeaplane(parent, pos = { x: 43.2, y: -0.52, z: 30.2 }) {
+function buildYellowSeaplane(parent, pos = { x: 40.8, y: -0.52, z: 41.2 }) {
   const plane = new THREE.Group();
   plane.name = 'hero-yellow-seaplane';
   plane.position.set(pos.x, pos.y, pos.z);
-  plane.rotation.y = -0.68;
+  plane.rotation.y = -0.52;
 
   const yellowMat = new THREE.MeshStandardMaterial({ color: PALETTE.planeYellow, roughness: 0.45, metalness: 0.12, flatShading: true });
   const stripeMat = new THREE.MeshStandardMaterial({ color: PALETTE.planeStripe, roughness: 0.55, flatShading: true });
@@ -969,13 +1074,14 @@ export function initLandmarks({
   const clocktower = buildBrickClocktower(islandGroup, { x: 6.8, y: 0.06, z: -7.8 });
   const farm = buildHarvestFarmEnsemble(farmParent);
   const lighthouse = buildCoastalLighthouse(seHeadlandParent);
-  const seaplane = buildYellowSeaplane(islandGroup, { x: 43.2, y: -0.52, z: 30.2 });
+  const boathouse = buildHarborBoathouse(islandGroup, { x: 27.8, y: -0.35, z: 23.6 });
+  const seaplane = buildYellowSeaplane(islandGroup, { x: 40.8, y: -0.52, z: 41.2 });
   const sakura = typeof evaluateEastSlopeY === 'function'
     ? buildEastHillSakuraGrove(eastSlopeParent, evaluateEastSlopeY)
     : null;
 
-  console.info('[Sunrail Landmarks] Procedural hero landmarks initialized (fountain, clocktower, farm, lighthouse, seaplane, sakura grove).');
-  return { fountain, clocktower, farm, lighthouse, seaplane, sakura };
+  console.info('[Sunrail Landmarks] Procedural hero landmarks initialized (fountain, clocktower, farm, lighthouse, dock boathouse, seaplane, sakura grove).');
+  return { fountain, clocktower, farm, lighthouse, boathouse, seaplane, sakura };
 }
 
 export function updateLandmarks(delta, elapsed) {

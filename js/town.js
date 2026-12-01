@@ -64,21 +64,22 @@ export const TOWN_ZONES = Object.freeze({
   swFarmValley: {
     id: 'sw_farm_valley',
     label: 'South-West Farm Valley',
-    bounds: { minX: -38, maxX: -18, minZ: 8, maxZ: 32 },
+    bounds: { minX: -38, maxX: -18, minZ: 8, maxZ: 40 },
     y: 0.0,
-    anchor: { x: -28, y: 0.0, z: 20 }
+    anchor: { x: -28, y: 0.0, z: 24 }
   },
   riverAndHarbor: {
     id: 'river_waterfall_harbor',
     label: 'Smooth Turquoise River, Waterfall & SE Harbor Pier',
     springBasin: { x: 16, y: 3.2, z: -30 },
-    footbridge: { x: 18.2, y: 0.72, z: 9.2 },
-    waterfallLip: { x: 16, y: 0.25, z: 28.5 },
-    waterfallSplash: { x: 16, y: -0.6, z: 30 },
-    pierBounds: { minX: 24, maxX: 40, minZ: 20, maxZ: 34 },
-    pierY: -0.5,
-    pierTip: { x: 38, y: -0.5, z: 31 },
-    seaplaneBay: { x: 45, y: -0.6, z: 30 }
+    footbridgeUpper: { x: 18.6, y: 0.55, z: 2.8 },
+    footbridgeLower: { x: 17.3, y: 0.0, z: 23.5 },
+    waterfallLip: { x: 16, y: 0.02, z: 25.4 },
+    waterfallSplash: { x: 16, y: -0.6, z: 27.6 },
+    pierBounds: { minX: 24.2, maxX: 39.2, minZ: 21.6, maxZ: 36.4 },
+    pierY: -0.35,
+    pierTip: { x: 38.0, y: -0.35, z: 34.6 },
+    seaplaneBay: { x: 40.8, y: -0.52, z: 41.2 }
   }
 });
 
@@ -798,7 +799,8 @@ function createIslandGeography(groundMeshes) {
     [-40, -37], [-24, -40], [-6, -39], [7, -36],
     [10, -24], [11, -15], [14.5, -8], [15.5, 4],
     [14.5, 16], [12.5, 29], [6, 33], [-6, 35],
-    [-21, 35], [-36, 34], [-42, 26], [-44, 12],
+    [-14, 39.5], [-20.5, 42.6], [-29.5, 43.4], [-37.5, 42.6],
+    [-41.8, 39.2], [-43.5, 31.0], [-44.0, 22.0], [-44, 12],
     [-45, -4], [-44, -22]
   ];
   addPlateau(island, mainWestPoly, 0.0, -5.2, mats.emeraldGrass, mats.cliffMid, {
@@ -1123,12 +1125,14 @@ function createIslandGeography(groundMeshes) {
   island.add(farmZone.holder);
   const farmParent = farmZone.content;
 
-  addBox(farmParent, 21.4, 0.45, 25.0, -28, 0.03, 20, mats.meadowGrass, {
+  // Keep north edge fixed (grass z=7.5, soil z=9.8) so Barn/Windmill/Greenhouse/van stay untouched;
+  // extend southern boundary smoothly down to z=40.5 (grass) and z=38.8 (soil)
+  addBox(farmParent, 21.4, 0.45, 33.0, -28, 0.03, 24.0, mats.meadowGrass, {
     name: 'sw-farm-valley-grass',
     isGround: true,
     castShadow: false
   });
-  addBox(farmParent, 18.0, 0.06, 21.2, -28.4, 0.055, 20.4, mats.farmSoil, {
+  addBox(farmParent, 18.0, 0.06, 29.0, -28.4, 0.055, 24.3, mats.farmSoil, {
     name: 'sw-farm-valley-soil',
     isGround: true,
     castShadow: false
@@ -1366,11 +1370,11 @@ function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
     { x: 17.2, y: 1.55, z: -14.0, w: 6.6 },
     { x: 18.2, y: 0.95, z: -6.0, w: 7.0 },
     { x: 18.6, y: 0.55, z: 2.0, w: 7.0 },
-    { x: 18.2, y: 0.35, z: 9.5, w: 6.8 },
-    { x: 17.2, y: 0.28, z: 17.5, w: 6.6 },
-    { x: 16.3, y: 0.24, z: 24.5, w: 6.2 },
-    { x: 16.0, y: 0.20, z: 28.4, w: 5.8 },
-    { x: 16.0, y: -0.62, z: 29.9, w: 5.6 } // Smooth plunge into ocean (Y = -0.6)
+    { x: 18.2, y: 0.25, z: 9.5, w: 6.8 },
+    { x: 17.3, y: 0.12, z: 16.5, w: 6.5 },
+    { x: 16.4, y: 0.05, z: 22.0, w: 6.2 },
+    { x: 16.0, y: 0.02, z: 25.4, w: 5.9 }, // Waterfall lip right beneath lower arched wooden bridge
+    { x: 16.0, y: -0.66, z: 27.3, w: 5.7 } // Smooth plunge into turquoise harbor cove (Y = -0.6)
   ];
 
   const stepsPerSeg = 5;
@@ -1519,33 +1523,43 @@ function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
     rotY: -0.05
   });
 
-  // Bridge 2 (Lower Grand Arched Wooden Footbridge): connects South Plaza to SE Harbor Headland & Pier
+  // Cobblestone walkway linking SE Plaza corner (z=14) cleanly to the lower harbor bridge west abutment (z=23.5)
+  const sePlazaWalkway = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 10.6), mats.plazaMid);
+  sePlazaWalkway.position.set(11.6, 0.02, 19.0);
+  sePlazaWalkway.rotation.y = 0.08;
+  sePlazaWalkway.receiveShadow = true;
+  sePlazaWalkway.name = 'se-plaza-bridge-walkway';
+  river.add(sePlazaWalkway);
+  groundMeshes.push(sePlazaWalkway);
+
+  // Bridge 2 (Lower Grand Arched Wooden Bridge): spans from SE Plaza bank across the river waterfall mouth
+  // straight into the wooden harbor boardwalk ramp (zero gap, no cliff climb)
   addArchedFootbridge({
     name: 'river-footbridge-lower',
-    x: 17.5,
-    y: 0.36,
-    z: 16.4,
-    span: 9.6,
-    width: 3.6,
-    archHeight: 1.05,
-    rotY: 0.14
+    x: 17.3,
+    y: 0.02,
+    z: 23.5,
+    span: 10.4,
+    width: 3.8,
+    archHeight: 1.38,
+    rotY: -0.05
   });
 
-  // 3. Foamy Animated Waterfall streaks & ocean splash at (16, -0.6, 30)
-  [-1.75, -0.58, 0.58, 1.75].forEach((ox, idx) => {
-    const streak = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.05, 0.26), mats.foam);
-    streak.position.set(16 + ox, -0.18, 29.25);
-    streak.rotation.x = -0.52;
+  // 3. Foamy Animated Waterfall plunging right below the lower wooden bridge into the turquoise harbor cove
+  [-1.8, -0.6, 0.6, 1.8].forEach((ox, idx) => {
+    const streak = new THREE.Mesh(new THREE.BoxGeometry(0.88, 1.08, 0.28), mats.foam);
+    streak.position.set(16 + ox, -0.22, 26.35);
+    streak.rotation.x = -0.58;
     streak.userData.phase = idx * 1.65;
     river.add(streak);
     animatedWaterEffects.push({ mesh: streak, kind: 'fall' });
   });
 
   waterfallSplashGroup = new THREE.Group();
-  waterfallSplashGroup.position.set(16, -0.58, 30.1);
+  waterfallSplashGroup.position.set(16, -0.6, 27.6);
 
-  const outerSplash = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.3, 0.12, 14), mats.foam);
-  const innerSplash = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.8, 0.16, 12), mats.foam);
+  const outerSplash = new THREE.Mesh(new THREE.CylinderGeometry(4.0, 4.6, 0.12, 14), mats.foam);
+  const innerSplash = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.9, 0.16, 12), mats.foam);
   innerSplash.position.y = 0.05;
   waterfallSplashGroup.add(outerSplash, innerSplash);
   river.add(waterfallSplashGroup);
@@ -1560,8 +1574,8 @@ function updateWaterfall(elapsed) {
       entry.mesh.material.opacity = 0.34 + 0.2 * Math.sin(elapsed * 2.3 + entry.mesh.userData.phase);
     } else if (entry.kind === 'fall') {
       const t = (elapsed * 2.1 + entry.mesh.userData.phase) % 1;
-      entry.mesh.position.y = 0.05 - t * 0.58;
-      entry.mesh.position.z = 28.85 + t * 0.85;
+      entry.mesh.position.y = -0.02 - t * 0.58;
+      entry.mesh.position.z = 25.8 + t * 1.15;
       entry.mesh.scale.y = 0.55 + Math.sin(t * Math.PI) * 0.55;
     }
   }
@@ -1576,55 +1590,83 @@ function buildHarborPier(parent, groundMeshes, mats) {
   const harbor = new THREE.Group();
   harbor.name = 'se-wooden-harbor-pier';
 
-  // Steps descending from SE Headland (Y = 1.2) down to Harbor Pier (Y = -0.5)
-  const stepHeights = [0.75, 0.32, -0.1];
-  stepHeights.forEach((topY, idx) => {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.42, 1.3), mats.woodDeck);
-    step.position.set(29.2, topY - 0.21, 18.2 + idx * 1.15);
+  const dockTopY = -0.35;
+  const deckH = 0.28;
+
+  function addDeckSegment(name, w, d, x, topY, z, mat = mats.woodDeck) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, deckH, d), mat);
+    mesh.position.set(x, topY - deckH * 0.5, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.name = name;
+    harbor.add(mesh);
+    groundMeshes.push(mesh);
+    return mesh;
+  }
+
+  // 1. Smooth gentle step-down boardwalk ramp directly receiving the lower wooden river bridge (x: 22.1..24.5)
+  addDeckSegment('harbor-bridge-ramp-1', 1.35, 3.9, 22.7, -0.10, 23.75);
+  addDeckSegment('harbor-bridge-ramp-2', 1.35, 4.1, 23.85, -0.23, 23.85);
+
+  // Subtle bridge-to-boardwalk side curb beams
+  [-1.95, 1.95].forEach((oz) => {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.16, 0.18), mats.woodBeam);
+    beam.position.set(23.25, -0.06, 23.8 + oz);
+    beam.rotation.z = -0.12;
+    harbor.add(beam);
+  });
+
+  // 2. Continuous Wooden Boardwalk & Main Dock Platform at Y = -0.35 (x: 24.2..37.2, z: 21.6..27.6)
+  // Hugs the southern rocky base of the SE Lighthouse Headland; hosts the harbor boathouse & crates
+  addDeckSegment('harbor-boardwalk-main', 13.0, 6.0, 30.7, dockTopY, 24.6);
+
+  // Gentle 4-step wooden stairway ascending from boardwalk (Y = -0.35) up to SE Lighthouse Headland (Y = 1.2)
+  const headlandSteps = [0.85, 0.45, 0.05];
+  headlandSteps.forEach((topY, idx) => {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.36, 1.05), mats.woodWarm);
+    step.position.set(33.4, topY - 0.18, 19.3 + idx * 0.92);
     step.castShadow = true;
     step.receiveShadow = true;
+    step.name = `harbor-headland-step-${idx + 1}`;
     harbor.add(step);
     groundMeshes.push(step);
   });
 
-  // Main wooden harbor quay deck at Y = -0.5 (x: 24..37, z: 21.2..28.8)
-  const mainQuay = new THREE.Mesh(new THREE.BoxGeometry(13.0, 0.28, 7.6), mats.woodDeck);
-  mainQuay.position.set(30.5, -0.64, 25.0);
-  mainQuay.castShadow = true;
-  mainQuay.receiveShadow = true;
-  mainQuay.name = 'harbor-main-quay';
-  harbor.add(mainQuay);
-  groundMeshes.push(mainQuay);
+  // 3. Clean T-Shaped Wooden Jetty extending south into open harbor water at Y = -0.35
+  // Pier Stem: x: 28.4..33.4 (width 5.0), z: 27.6..36.4 (length 8.8)
+  addDeckSegment('harbor-pier-stem', 5.0, 8.8, 30.9, dockTopY, 32.0);
+  // T-Crossbar / Seaplane Boarding Arm: x: 26.2..39.2 (width 13.0), z: 32.8..36.4 (depth 3.6)
+  addDeckSegment('harbor-pier-crossbar', 13.0, 3.6, 32.7, dockTopY, 34.6);
 
-  // South pier finger extending toward (32.5, -0.5, 34)
-  const southJetty = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.26, 5.8), mats.woodDeck);
-  southJetty.position.set(32.5, -0.63, 31.4);
-  southJetty.castShadow = true;
-  southJetty.receiveShadow = true;
-  southJetty.name = 'harbor-south-jetty';
-  harbor.add(southJetty);
-  groundMeshes.push(southJetty);
-
-  // East seaplane dock finger at Y = -0.5 with generous open water beside it
-  const eastFinger = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.26, 3.6), mats.woodDeck);
-  eastFinger.position.set(37.2, -0.63, 30.0);
-  eastFinger.castShadow = true;
-  eastFinger.receiveShadow = true;
-  eastFinger.name = 'harbor-seaplane-finger';
-  harbor.add(eastFinger);
-  groundMeshes.push(eastFinger);
-
-  const pilings = [
-    [24.4, 21.6], [28.5, 21.6], [32.5, 21.6], [36.6, 21.6],
-    [24.4, 25.0], [36.6, 25.0],
-    [24.4, 28.5], [29.8, 28.5], [35.2, 28.5],
-    [29.9, 34.0], [35.0, 34.0],
-    [39.9, 28.5], [39.9, 31.5]
+  // Subtle decorative transverse plank accent strips across the boardwalk & T-jetty
+  const plankMat = mats.woodWarm;
+  const plankStrips = [
+    [25.6, 24.6, 0.18, 5.8], [28.2, 24.6, 0.18, 5.8], [30.8, 24.6, 0.18, 5.8],
+    [33.4, 24.6, 0.18, 5.8], [36.0, 24.6, 0.18, 5.8],
+    [30.9, 28.8, 4.8, 0.18], [30.9, 30.4, 4.8, 0.18], [30.9, 32.0, 4.8, 0.18],
+    [27.6, 34.6, 0.18, 3.4], [30.2, 34.6, 0.18, 3.4], [33.0, 34.6, 0.18, 3.4],
+    [35.8, 34.6, 0.18, 3.4], [38.2, 34.6, 0.18, 3.4]
   ];
-  const pilingGeo = new THREE.CylinderGeometry(0.26, 0.3, 3.2, 8);
+  plankStrips.forEach(([px, pz, pw, pd]) => {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.03, pd), plankMat);
+    strip.position.set(px, dockTopY + 0.015, pz);
+    strip.receiveShadow = true;
+    harbor.add(strip);
+  });
+
+  // 4. Sturdy Instanced Underwater Wooden Pilings supporting ramp, boardwalk & T-jetty
+  const pilings = [
+    [22.4, 22.0], [22.4, 25.5],
+    [24.5, 22.0], [27.8, 22.0], [31.2, 22.0], [34.5, 22.0], [36.9, 22.0],
+    [24.5, 27.3], [28.6, 27.3], [33.2, 27.3], [36.9, 27.3],
+    [28.6, 30.2], [33.2, 30.2],
+    [26.5, 33.1], [28.6, 33.1], [33.2, 33.1], [36.2, 33.1], [38.9, 33.1],
+    [26.5, 36.1], [29.8, 36.1], [33.0, 36.1], [36.2, 36.1], [38.9, 36.1]
+  ];
+  const pilingGeo = new THREE.CylinderGeometry(0.24, 0.28, 3.4, 8);
   const pilingInst = new THREE.InstancedMesh(pilingGeo, mats.woodBeam, pilings.length);
   pilings.forEach(([px, pz], idx) => {
-    dummy.position.set(px, -1.8, pz);
+    dummy.position.set(px, -1.85, pz);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
@@ -1634,6 +1676,34 @@ function buildHarborPier(parent, groundMeshes, mats) {
   pilingInst.receiveShadow = true;
   harbor.add(pilingInst);
 
+  // 5. Instanced Wooden Mooring Bollards & Subtle Dock Corner Posts along the Jetty
+  const dockPosts = [
+    [24.5, 27.3, 0.72], [36.9, 27.3, 0.72],
+    [26.5, 33.1, 0.65], [26.5, 36.1, 0.78],
+    [38.9, 33.1, 0.72], [38.9, 36.1, 0.82],
+    [32.8, 36.1, 0.56], [36.0, 36.1, 0.56]
+  ];
+  const postGeo = new THREE.CylinderGeometry(0.2, 0.23, 1.0, 8);
+  const capGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.14, 8);
+  const ropeRingMat = new THREE.MeshStandardMaterial({ color: 0xcbb692, roughness: 0.9, flatShading: true });
+
+  const dockPostInst = new THREE.InstancedMesh(postGeo, mats.woodBeam, dockPosts.length);
+  const dockCapInst = new THREE.InstancedMesh(capGeo, ropeRingMat, dockPosts.length);
+  dockPosts.forEach(([px, pz, h], idx) => {
+    dummy.position.set(px, dockTopY + h * 0.5, pz);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, h, 1);
+    dummy.updateMatrix();
+    dockPostInst.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(px, dockTopY + h * 0.72, pz);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    dockCapInst.setMatrixAt(idx, dummy.matrix);
+  });
+  dockPostInst.castShadow = true;
+  harbor.add(dockPostInst, dockCapInst);
+
   parent.add(harbor);
 }
 
@@ -1642,10 +1712,12 @@ function buildHarborPier(parent, groundMeshes, mats) {
    ========================================================= */
 
 function addExposedCliffRoots(parent, rootMat) {
+  // Roots hugging the expanded organic southern SW farm cliff rim (z ≈ 40.5..43.9)
   const roots = [
-    [-37, -1.5, 34.4, 0.2], [-34, -1.7, 34.8, -0.15],
-    [-30.5, -1.6, 35.0, 0.18], [-27, -1.8, 35.1, -0.22],
-    [-23.5, -1.5, 35.0, 0.16], [-19.5, -1.7, 34.8, -0.14]
+    [-40.2, -1.5, 41.2, 0.24], [-36.8, -1.7, 43.2, -0.16],
+    [-33.0, -1.6, 43.7, 0.18], [-29.2, -1.8, 44.0, -0.22],
+    [-25.2, -1.5, 43.6, 0.16], [-21.2, -1.7, 43.1, -0.14],
+    [-16.8, -1.6, 41.2, 0.2]
   ];
   const geo = new THREE.ConeGeometry(0.28, 2.7, 5);
   geo.rotateX(Math.PI);
@@ -1675,11 +1747,13 @@ function addInstancedShoreBoulders(parent, cliffMat) {
   const boulders = [
     [-46.5, -0.45, -30, 3.2, 2.0, 2.8, 0.4],
     [-47.5, -0.45, -8, 2.8, 1.9, 3.4, 1.3],
-    [-46.0, -0.45, 22, 3.5, 2.1, 3.0, 2.1],
-    [-33.0, -0.45, 37.5, 3.0, 1.7, 2.5, 0.8],
-    [-12.0, -0.45, 37.5, 2.9, 1.8, 2.6, 1.9],
+    [-46.2, -0.45, 22, 3.5, 2.1, 3.0, 2.1],
+    [-44.5, -0.45, 35.5, 3.1, 1.8, 2.6, 1.1],
+    [-36.5, -0.45, 45.2, 3.2, 1.8, 2.6, 0.8],
+    [-25.5, -0.45, 45.8, 3.0, 1.7, 2.5, 2.2],
+    [-13.5, -0.45, 42.2, 2.9, 1.8, 2.6, 1.9],
     [8.5, -0.45, 34.5, 2.6, 1.6, 2.4, 0.5],
-    [22.0, -0.45, 28.0, 2.3, 1.5, 2.2, 1.2],
+    [22.0, -0.45, 29.8, 2.2, 1.4, 2.0, 1.2],
     [46.8, -0.45, -24, 3.4, 2.2, 2.9, 0.7],
     [47.0, -0.45, -2, 3.0, 1.9, 2.8, 2.5],
     [42.0, -0.45, 16, 2.5, 1.6, 2.4, 1.4],
