@@ -38,6 +38,25 @@ const STICKERS_SAVE_KEY = 'sunrail_town_stickers_v1';
 const TERRAIN_SAVE_KEY = 'sunrail_town_terrain_v1';
 const LANDMARKS_SAVE_KEY = 'sunrail_town_landmarks_v1';
 const SURFACES_SAVE_KEY = 'sunrail_town_surfaces_v1';
+const EXTRA_FOLDERS_CACHE_KEY = 'sunrail_town_extra_folders_v1';
+const DEFAULT_GITHUB_REPO = 'daisywu80-design/sunrail-town';
+const EXTRA_GITHUB_FOLDERS = Object.freeze([
+  { folder: 'assets/landmarks', category: 'Landmarks' },
+  { folder: 'assets/crops', category: 'Crops' }
+]);
+// Known landmark .glb paths guaranteed in the left Map Builder bar even before asset_catalog.json is regenerated
+const BUILTIN_LANDMARK_ASSETS = Object.freeze([
+  {
+    name: 'Windmill',
+    category: 'Landmarks',
+    path: './assets/landmarks/Windmill by Poly by Google - aimCZwA8rd6.glb'
+  },
+  {
+    name: 'Lighthouse',
+    category: 'Landmarks',
+    path: './assets/landmarks/Lighthouse by Poly by Google - bk72ChfpGo-.glb'
+  }
+]);
 const PAGE_SIZE = 60;
 const DRAG_THRESHOLD_PX = 7;
 const MAX_CACHED_TEMPLATES = 140;
@@ -188,6 +207,8 @@ let thumbObserver = null;
 
 const editorState = {
   active: false,
+  extraFoldersSynced: false,
+  extraFoldersSyncPromise: null,
   drawerTab: 'assets', // 'assets' | 'terrain'
   selectedTerrainId: EDITABLE_TERRAIN_DEFS[0].id,
   mode: 'select', // 'select' | 'place' | 'move'
@@ -342,9 +363,10 @@ function normalizeModelWorldScale(model, modelPath) {
 
 function cleanDisplayName(pathStr, explicitName) {
   if (explicitName && typeof explicitName === 'string') return explicitName.trim();
-  const file = String(pathStr).split('/').pop() || 'Model';
+  const file = safeDecodeURI(String(pathStr).split('/').pop() || 'Model');
   return file
     .replace(/\.(glb|gltf)$/i, '')
+    .replace(/\s+by\s+poly\s+by\s+google\s*-\s*[\w-]+$/i, '')
     .replace(/[_-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -459,6 +481,163 @@ function parseCatalogJson(raw) {
   return results;
 }
 
+function rebuildCategoryIndex() {
+  const counts = new Map();
+  counts.set('All', editorState.catalog.length);
+  editorState.catalog.forEach((a) => {
+    counts.set(a.category, (counts.get(a.category) || 0) + 1);
+  });
+
+  editorState.categoryCounts = counts;
+  const priorityOrder = ['Landmarks', 'Crops'];
+  const catNames = Array.from(counts.keys())
+    .filter((c) => c !== 'All')
+    .sort((a, b) => {
+      const ia = priorityOrder.indexOf(a);
+      const ib = priorityOrder.indexOf(b);
+      if (ia !== -1 || ib !== -1) {
+        if (ia === -1) return 1;
+        if (ib === -1) return -1;
+        return ia - ib;
+      }
+      return a.localeCompare(b);
+    });
+  editorState.categories = ['All', ...catNames];
+}
+
+function mergeCatalogEntries(entries) {
+  if (!Array.isArray(entries) || entries.length === 0) return 0;
+
+  const existingByNorm = new Set(
+    editorState.catalog.map((item) => safeDecodeURI(normalizeModelPath(item.path)).toLowerCase())
+  );
+
+  let added = 0;
+  for (const raw of entries) {
+    if (!raw?.path) continue;
+    const normPath = normalizeModelPath(raw.path);
+    if (!/\.(glb|gltf)(\?.*)?$/i.test(normPath)) continue;
+
+    const category = formatCategoryLabel(raw.category || inferCategoryFromPath(normPath));
+    if (isExcludedCharacterAsset(category, normPath)) continue;
+
+    const dedupeKey = safeDecodeURI(normPath).toLowerCase();
+    if (existingByNorm.has(dedupeKey)) continue;
+
+    existingByNorm.add(dedupeKey);
+    editorState.catalog.push({
+      name: cleanDisplayName(normPath, raw.name),
+      category,
+      path: normPath
+    });
+    added++;
+  }
+
+  return added;
+}
+
+function resolveGitHubRepoSlug() {
+  try {
+    const host = window.location.hostname || '';
+    if (host.endsWith('.github.io')) {
+      const owner = host.replace(/\.github\.io$/i, '');
+      const repo = (window.location.pathname || '').split('/').filter(Boolean)[0];
+      if (owner && repo) return `${owner}/${repo}`;
+    }
+  } catch {
+    // Fallback to default repo slug
+  }
+  return DEFAULT_GITHUB_REPO;
+}
+
+async function fetchGitHubFolderModels(repoSlug, folder, category) {
+  const apiUrl = `https://api.github.com/repos/${repoSlug}/contents/${encodeURI(folder)}`;
+  const res = await fetch(apiUrl, {
+    headers: { Accept: 'application/vnd.github+json' }
+  });
+  if (!res.ok) throw new Error(`GitHub API HTTP ${res.status}`);
+  const items = await res.json();
+  if (!Array.isArray(items)) return [];
+
+  const found = [];
+  for (const entry of items) {
+    if (entry?.type === 'file' && typeof entry.path === 'string' && /\.(glb|gltf)$/i.test(entry.path)) {
+      found.push({
+        name: cleanDisplayName(entry.path),
+        category,
+        path: normalizeModelPath(entry.path)
+      });
+    }
+  }
+  return found;
+}
+
+/**
+ * Lazily discovers newly pushed models in assets/landmarks/ (e.g. Village Market, Windmill,
+ * Tower, Lighthouse) and assets/crops/ when Build Mode is opened, so they appear in the left
+ * editable bar even if asset_catalog.json hasn't been regenerated yet.
+ * Never downloads .glb binaries until a row is visible or clicked.
+ */
+async function syncExtraGitHubAssetFolders() {
+  if (editorState.extraFoldersSynced) return 0;
+  if (editorState.extraFoldersSyncPromise) return editorState.extraFoldersSyncPromise;
+
+  editorState.extraFoldersSyncPromise = (async () => {
+    let discovered = [];
+
+    // 1. Check session cache first to avoid unnecessary GitHub API calls on reload
+    try {
+      const cachedRaw = window.sessionStorage.getItem(EXTRA_FOLDERS_CACHE_KEY);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (Array.isArray(cached) && cached.length > 0) {
+          discovered = cached;
+        }
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
+
+    // 2. If not cached yet, query lightweight GitHub folder metadata (JSON only, no .glb binaries)
+    if (discovered.length === 0) {
+      const repoSlug = resolveGitHubRepoSlug();
+      const results = await Promise.allSettled(
+        EXTRA_GITHUB_FOLDERS.map(({ folder, category }) =>
+          fetchGitHubFolderModels(repoSlug, folder, category)
+        )
+      );
+
+      for (const r of results) {
+        if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+          discovered.push(...r.value);
+        }
+      }
+
+      if (discovered.length > 0) {
+        try {
+          window.sessionStorage.setItem(EXTRA_FOLDERS_CACHE_KEY, JSON.stringify(discovered));
+        } catch {
+          // Ignore sessionStorage write errors
+        }
+      }
+    }
+
+    editorState.extraFoldersSynced = true;
+    const added = mergeCatalogEntries(discovered);
+    if (added > 0) {
+      rebuildCategoryIndex();
+      renderCategoryControls();
+      if (editorState.active && editorState.drawerTab === 'assets') {
+        renderAssetList();
+      }
+      console.info(`[Sunrail Editor] Auto-discovered ${added} newly added model(s) from GitHub (Landmarks & Crops).`);
+    }
+    return added;
+  })();
+
+  return editorState.extraFoldersSyncPromise;
+}
+
 async function loadAssetCatalog() {
   try {
     const res = await fetch(CATALOG_URL, { cache: 'no-cache' });
@@ -477,19 +656,11 @@ async function loadAssetCatalog() {
     editorState.catalog = [...FALLBACK_CATALOG];
   }
 
-  const counts = new Map();
-  counts.set('All', editorState.catalog.length);
-  editorState.catalog.forEach((a) => {
-    counts.set(a.category, (counts.get(a.category) || 0) + 1);
-  });
-
-  editorState.categoryCounts = counts;
-  const catNames = Array.from(counts.keys())
-    .filter((c) => c !== 'All')
-    .sort((a, b) => a.localeCompare(b));
-  editorState.categories = ['All', ...catNames];
-
+  // Always guarantee known built-in landmarks (Windmill, Lighthouse) are selectable in the Landmarks category
+  mergeCatalogEntries(BUILTIN_LANDMARK_ASSETS);
+  rebuildCategoryIndex();
   renderCategoryControls();
+
   // Strictly lazy: only populate asset DOM / observe thumbnails if Build Mode is already open
   if (editorState.active && editorState.drawerTab === 'assets') {
     renderAssetList();
@@ -2200,6 +2371,8 @@ export function setBuildMode(enabled) {
     thumbQueue.length = 0;
     thumbQueuedKeys.clear();
   } else {
+    // Lazily discover newly pushed assets/landmarks/ (Village Market, Windmill, Tower, etc.) & assets/crops/
+    syncExtraGitHubAssetFolders();
     if (editorState.drawerTab === 'terrain') {
       syncTerrainControlsUI();
       syncSurfaceControlsUI();
@@ -2246,7 +2419,8 @@ export async function initEditor() {
     switchDrawerTab,
     exportTownLayout,
     placeStickerOneTap,
-    clearAllStickers
+    clearAllStickers,
+    syncExtraGitHubAssetFolders
   };
 
   await Promise.all([autoloadTownLayout(), loadAssetCatalog()]);
