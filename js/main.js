@@ -18,6 +18,10 @@ function installExteriorRenderGuard() {
   const renderer = townContext.renderer;
   if (!renderer || renderer.__sunrailGuarded) return;
 
+  // Enforce golden-hour ACESFilmic tone mapping across both exterior town & interior rooms
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+
   const rawRender = renderer.render.bind(renderer);
   townContext.renderRaw = rawRender;
 

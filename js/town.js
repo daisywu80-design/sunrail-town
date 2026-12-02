@@ -153,12 +153,12 @@ export const townContext = {
 };
 
 const PALETTE = Object.freeze({
-  skyZenith: 0x3596e0,
-  skyHorizon: 0xbde9fc,
-  fog: 0xa9def5,
-  sunLight: 0xfff2d4,
-  hemiSky: 0xa6e1ff,
-  hemiGround: 0x749a52,
+  skyZenith: 0x4ca2e3,
+  skyHorizon: 0xffe9ca,
+  fog: 0xfff1db,
+  sunLight: 0xffe6bd,
+  hemiSky: 0xfff7e8,
+  hemiGround: 0x8b6b5c,
 
   emeraldGrass: 0x83c251,
   lushGrass: 0x94d15d,
@@ -1373,9 +1373,8 @@ function createOcean() {
       uHorizonColor: { value: new THREE.Color(0x88d7f7) },  // Airy sunlit sky-sea horizon
       uCausticColor: { value: new THREE.Color(0x9ff5fa) },  // Soft bright anime caustic tint
       uFoamColor: { value: new THREE.Color(0xf6feff) },
-      uFogColor: { value: new THREE.Color(PALETTE.fog) },
-      uFogNear: { value: 155.0 },
-      uFogFar: { value: 380.0 }
+      uFogColor: { value: new THREE.Color(0xfff1db) },
+      uFogDensity: { value: 0.0045 }
     },
     vertexShader: `
       uniform float uTime;
@@ -1408,8 +1407,7 @@ function createOcean() {
       uniform vec3 uCausticColor;
       uniform vec3 uFoamColor;
       uniform vec3 uFogColor;
-      uniform float uFogNear;
-      uniform float uFogFar;
+      uniform float uFogDensity;
 
       varying vec3 vWorldPos;
       varying float vWaveH;
@@ -1466,8 +1464,8 @@ function createOcean() {
         float horizonGlow = smoothstep(115.0, 290.0, vCamDist);
         col = mix(col, uHorizonColor, horizonGlow * 0.42);
 
-        float fogFactor = smoothstep(uFogNear, uFogFar, vCamDist);
-        col = mix(col, uFogColor, fogFactor);
+        float fogExp = 1.0 - exp(-pow(vCamDist * uFogDensity, 2.0));
+        col = mix(col, uFogColor, clamp(fogExp, 0.0, 1.0));
 
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -3543,17 +3541,17 @@ function createLighting(scene, renderer) {
     console.warn('[Sunrail] Subtle environment map skipped:', err?.message || err);
   }
 
-  const hemiLight = new THREE.HemisphereLight(PALETTE.hemiSky, PALETTE.hemiGround, 0.85);
+  const hemiLight = new THREE.HemisphereLight(0xfff7e8, 0x8b6b5c, 1.15);
   hemiLight.position.set(0, 68, 0);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(PALETTE.sunLight, 1.44);
-  sunLight.position.set(52, 78, 42);
+  const sunLight = new THREE.DirectionalLight(0xffe6bd, 1.55);
+  sunLight.position.set(-32, 42, 24);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.width = 2048;
   sunLight.shadow.mapSize.height = 2048;
-  sunLight.shadow.camera.near = 5;
-  sunLight.shadow.camera.far = 195;
+  sunLight.shadow.camera.near = 4;
+  sunLight.shadow.camera.far = 160;
   sunLight.shadow.camera.left = -55;
   sunLight.shadow.camera.right = 55;
   sunLight.shadow.camera.top = 55;
@@ -3581,7 +3579,7 @@ export function initTown(containerId = 'canvas-container') {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PALETTE.skyHorizon);
-  scene.fog = new THREE.Fog(PALETTE.fog, 145, 360);
+  scene.fog = new THREE.FogExp2(0xfff1db, 0.0045);
 
   const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.4, 650);
   camera.position.set(0, 58, 72);
@@ -3594,8 +3592,8 @@ export function initTown(containerId = 'canvas-container') {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.NeutralToneMapping ?? THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.02;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
