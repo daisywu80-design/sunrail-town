@@ -169,9 +169,9 @@
       "id": "north_station_kiosk",
       "modelPath": "./assets/coaster/stall-information.glb",
       "position": [
-        -10.43,
+        -11.104,
         8.5,
-        -28.775
+        -20.457
       ],
       "rotation": [
         0,
@@ -638,44 +638,6 @@
         0.12,
         0.12,
         0.12
-      ]
-    },
-    {
-      "id": "market_stall_drinks_1",
-      "modelPath": "./assets/coaster/stall-drinks.glb",
-      "position": [
-        -35.812,
-        4.57,
-        -9.991
-      ],
-      "rotation": [
-        0,
-        -2.358,
-        0
-      ],
-      "scale": [
-        1.2,
-        1.2,
-        1.2
-      ]
-    },
-    {
-      "id": "market_stall_food_2",
-      "modelPath": "./assets/coaster/stall-food.glb",
-      "position": [
-        -38.237,
-        4.5,
-        -5.705
-      ],
-      "rotation": [
-        0,
-        -1.755,
-        0
-      ],
-      "scale": [
-        1.28,
-        1.28,
-        1.28
       ]
     },
     {
@@ -2260,8 +2222,8 @@
       "modelPath": "./assets/forest nature/Tree_3_A_Color1.gltf",
       "position": [
         -34.2,
-        14.0,
-        -32.0
+        14,
+        -32
       ],
       "rotation": [
         0,
@@ -2279,7 +2241,7 @@
       "modelPath": "./assets/forest nature/Tree_2_C_Color1.gltf",
       "position": [
         -18.2,
-        14.0,
+        14,
         -31.8
       ],
       "rotation": [
@@ -2298,7 +2260,7 @@
       "modelPath": "./assets/forest nature/Bush_2_B_Color1.gltf",
       "position": [
         -11.5,
-        14.0,
+        14,
         -34.2
       ],
       "rotation": [
@@ -2317,7 +2279,7 @@
       "modelPath": "./assets/forest nature/Bush_3_A_Color1.gltf",
       "position": [
         -28.5,
-        14.0,
+        14,
         -35.8
       ],
       "rotation": [
@@ -2336,7 +2298,7 @@
       "modelPath": "./assets/forest nature/Grass_1_B_Color1.gltf",
       "position": [
         -16.5,
-        14.0,
+        14,
         -31.2
       ],
       "rotation": [
@@ -2355,7 +2317,7 @@
       "modelPath": "./assets/coaster/flowers.glb",
       "position": [
         -20.5,
-        14.0,
+        14,
         -31.5
       ],
       "rotation": [
@@ -2413,7 +2375,7 @@
       "position": [
         -22.2,
         8.5,
-        -20.0
+        -20
       ],
       "rotation": [
         0,
@@ -2449,7 +2411,7 @@
       "id": "deco_nw_ridge_grass_1",
       "modelPath": "./assets/forest nature/Grass_2_A_Color1.gltf",
       "position": [
-        4.0,
+        4,
         8.5,
         -19.6
       ],
@@ -2527,11 +2489,11 @@
       "position": [
         -35.5,
         4.5,
-        2.0
+        2
       ],
       "rotation": [
         0,
-        2.0,
+        2,
         0
       ],
       "scale": [
@@ -2544,7 +2506,7 @@
       "id": "deco_market_grass_1",
       "modelPath": "./assets/forest nature/Grass_1_A_Color1.gltf",
       "position": [
-        -31.0,
+        -31,
         4.5,
         2.3
       ],
@@ -2583,7 +2545,7 @@
       "modelPath": "./assets/forest nature/Tree_3_B_Color1.gltf",
       "position": [
         12.8,
-        0.0,
+        0,
         -9.2
       ],
       "rotation": [
@@ -2602,7 +2564,7 @@
       "modelPath": "./assets/town/tree_round.glb",
       "position": [
         5.2,
-        0.0,
+        0,
         16.5
       ],
       "rotation": [
@@ -2621,7 +2583,7 @@
       "modelPath": "./assets/forest nature/Tree_2_D_Color1.gltf",
       "position": [
         -7.5,
-        0.0,
+        0,
         17.8
       ],
       "rotation": [
@@ -2640,7 +2602,7 @@
       "modelPath": "./assets/forest nature/Tree_3_C_Color1.gltf",
       "position": [
         -1.2,
-        0.0,
+        0,
         24.5
       ],
       "rotation": [
@@ -2649,9 +2611,9 @@
         0
       ],
       "scale": [
-        1.0,
-        1.0,
-        1.0
+        1,
+        1,
+        1
       ]
     },
     {
@@ -2659,7 +2621,7 @@
       "modelPath": "./assets/house/tree.gltf",
       "position": [
         7.8,
-        0.0,
+        0,
         24.2
       ],
       "rotation": [
@@ -2678,8 +2640,8 @@
       "modelPath": "./assets/forest nature/Bush_2_D_Color1.gltf",
       "position": [
         -4.5,
-        0.0,
-        16.0
+        0,
+        16
       ],
       "rotation": [
         0,
@@ -2697,7 +2659,7 @@
       "modelPath": "./assets/forest nature/Bush_3_C_Color1.gltf",
       "position": [
         9.2,
-        0.0,
+        0,
         15.2
       ],
       "rotation": [
@@ -2716,7 +2678,7 @@
       "modelPath": "./assets/forest nature/Bush_1_C_Color1.gltf",
       "position": [
         2.2,
-        0.0,
+        0,
         27.2
       ],
       "rotation": [
@@ -2735,7 +2697,7 @@
       "modelPath": "./assets/town/bush.glb",
       "position": [
         -10.8,
-        0.0,
+        0,
         23.2
       ],
       "rotation": [
@@ -2754,7 +2716,7 @@
       "modelPath": "./assets/coaster/flowers.glb",
       "position": [
         -1.8,
-        0.0,
+        0,
         16.2
       ],
       "rotation": [
@@ -2773,7 +2735,7 @@
       "modelPath": "./assets/coaster/flowers.glb",
       "position": [
         7.5,
-        0.0,
+        0,
         16.8
       ],
       "rotation": [
@@ -2792,7 +2754,7 @@
       "modelPath": "./assets/forest nature/Grass_2_B_Color1.gltf",
       "position": [
         1.5,
-        0.0,
+        0,
         20.5
       ],
       "rotation": [
@@ -2811,7 +2773,7 @@
       "modelPath": "./assets/forest nature/Grass_1_B_Color1.gltf",
       "position": [
         -5.8,
-        0.0,
+        0,
         26.8
       ],
       "rotation": [
@@ -2830,7 +2792,7 @@
       "modelPath": "./assets/forest nature/Rock_2_A_Color1.gltf",
       "position": [
         5.2,
-        0.0,
+        0,
         28.5
       ],
       "rotation": [
@@ -2849,8 +2811,8 @@
       "modelPath": "./assets/forest nature/Tree_2_C_Color1.gltf",
       "position": [
         -40.5,
-        0.0,
-        21.0
+        0,
+        21
       ],
       "rotation": [
         0,
@@ -2868,7 +2830,7 @@
       "modelPath": "./assets/forest nature/Bush_2_A_Color1.gltf",
       "position": [
         -40.2,
-        0.0,
+        0,
         10.5
       ],
       "rotation": [
@@ -2887,7 +2849,7 @@
       "modelPath": "./assets/forest nature/Bush_3_B_Color1.gltf",
       "position": [
         -40.4,
-        0.0,
+        0,
         24.2
       ],
       "rotation": [
@@ -2906,8 +2868,8 @@
       "modelPath": "./assets/forest nature/Grass_1_A_Color1.gltf",
       "position": [
         -40.8,
-        0.0,
-        18.0
+        0,
+        18
       ],
       "rotation": [
         0,
@@ -2925,12 +2887,12 @@
       "modelPath": "./assets/mini-forest/tree.glb",
       "position": [
         -14.2,
-        0.0,
+        0,
         18.8
       ],
       "rotation": [
         0,
-        2.0,
+        2,
         0
       ],
       "scale": [
@@ -2944,7 +2906,7 @@
       "modelPath": "./assets/forest nature/Bush_2_E_Color1.gltf",
       "position": [
         -15.2,
-        0.0,
+        0,
         25.5
       ],
       "rotation": [
@@ -2963,7 +2925,7 @@
       "modelPath": "./assets/coaster/flowers.glb",
       "position": [
         -15.5,
-        0.0,
+        0,
         12.6
       ],
       "rotation": [
@@ -3000,9 +2962,9 @@
       "id": "deco_east_crest_bush_1",
       "modelPath": "./assets/forest nature/Bush_2_B_Color1.gltf",
       "position": [
-        29.0,
+        29,
         11.5,
-        -24.0
+        -24
       ],
       "rotation": [
         0,
@@ -3154,7 +3116,7 @@
       "position": [
         34.5,
         8.65,
-        -5.0
+        -5
       ],
       "rotation": [
         0,
@@ -3299,7 +3261,107 @@
         0.35,
         0.35
       ]
+    },
+    {
+      "id": "obj_mx510gce_173",
+      "modelPath": "./assets/landmarks/Windmill by Poly by Google - aimCZwA8rd6.glb",
+      "position": [
+        -34.633,
+        0.055,
+        13.363
+      ],
+      "rotation": [
+        0,
+        2.358,
+        0
+      ],
+      "scale": [
+        0.15,
+        0.15,
+        0.15
+      ]
+    },
+    {
+      "id": "obj_mx51568g_175",
+      "modelPath": "./assets/landmarks/Village Market by Quaternius - 0TsHLxX6CB.glb",
+      "position": [
+        -30.357,
+        4.57,
+        -5.993
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.6,
+        0.6,
+        0.6
+      ]
+    },
+    {
+      "id": "obj_mx5169si_176",
+      "modelPath": "./assets/landmarks/Tower by Anonymous - 9jli-2CSYS-.glb",
+      "position": [
+        30.507,
+        11.5,
+        -31.99
+      ],
+      "rotation": [
+        0,
+        -0.786,
+        0
+      ],
+      "scale": [
+        1.8,
+        1.8,
+        1.8
+      ]
     }
   ],
-  "stickers": []
+  "stickers": [],
+  "landmarkOverrides": {
+    "landmark_clocktower": {
+      "position": {
+        "x": 6.2,
+        "y": 0.06,
+        "z": -8.313
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    },
+    "landmark_seaplane": {
+      "position": {
+        "x": 40.8,
+        "y": -0.27,
+        "z": 41.2
+      },
+      "rotation": {
+        "x": 0,
+        "y": -0.52,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    }
+  },
+  "surfaceTextures": {
+    "road": "GroundTiles",
+    "roadRepeatScale": 1,
+    "plaza": "default",
+    "grass": "default",
+    "sand": "default"
+  }
 }
