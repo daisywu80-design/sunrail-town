@@ -1,7 +1,8 @@
 /**
  * Sunrail Town — Modular Application Bootstrap
- * Orchestrates 3D Town, Game State, Map Builder Editor, Player Travel & Pocket-World Interiors.
- * Guards exterior renderer.render() while inside an interior so GPU VRAM & frame rate stay safe.
+ * Orchestrates 3D Town, Game State, Map Builder Editor, Player Travel & Panoramic Interiors.
+ * Guards town.js's exterior camera render while indoors so interiors.js can render the
+ * live Sunrail Town vista + interior scene cleanly in two passes with zero extra VRAM.
  */
 
 import * as THREE from 'three';
@@ -18,9 +19,12 @@ function installExteriorRenderGuard() {
   if (!renderer || renderer.__sunrailGuarded) return;
 
   const rawRender = renderer.render.bind(renderer);
+  townContext.renderRaw = rawRender;
+
   renderer.render = (sceneArg, cameraArg) => {
-    // Completely pause exterior island draw calls & shadow passes while indoors or transitioning!
-    if (isInteriorActive() && sceneArg === townContext.scene) {
+    // Pause town.js's exterior-camera draw pass while indoors, while letting
+    // interiors.js render townContext.scene via its synced vistaCamera!
+    if (isInteriorActive() && sceneArg === townContext.scene && cameraArg === townContext.camera) {
       return;
     }
     return rawRender(sceneArg, cameraArg);
@@ -30,7 +34,7 @@ function installExteriorRenderGuard() {
   const canvas = renderer.domElement;
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
-    console.error('[WebGL] Context LOST! (ANGLE/GPU memory pressure or shader error)');
+    console.error('[WebGL] Context LOST!');
   }, false);
   canvas.addEventListener('webglcontextrestored', () => {
     console.info('[WebGL] Context RESTORED.');
@@ -67,7 +71,7 @@ async function bootstrap() {
   // 4. Spawn Player Character on Central Plaza + Waypoint Travel & Avatar Customizer
   await initPlayer();
 
-  // 5. Initialize Enterable Pocket-World Interiors (Diagnostic VRAM-Safe Build)
+  // 5. Initialize Enterable Pocket-World Interiors (Panoramic Glass + Live Sunrail Town Vista)
   initInteriors();
 
   // 6. Run lightweight 60 FPS Exterior/Interior Loop
