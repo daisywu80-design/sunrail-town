@@ -1957,6 +1957,24 @@ function createIslandGeography(groundMeshes) {
     flare: 0.085
   });
 
+  // Curved SE Harbor Peninsula (Y = -0.02) bridging the Lighthouse Headland, Lower Bridge east bank,
+  // Harbor Boathouse, coastal lamps, and Wooden Pier edge into a lush green crescent spit
+  const seHarborPeninsulaPoly = [
+    [22.6, 13.8], [36.8, 13.8], [38.6, 17.6], [38.0, 21.8],
+    [35.2, 25.8], [30.8, 29.6], [25.6, 32.8], [19.6, 35.4],
+    [13.8, 36.2], [11.6, 34.4], [13.2, 31.8], [17.8, 29.2],
+    [20.6, 25.4], [21.4, 20.5], [22.0, 16.5]
+  ];
+  addPlateau(seHeadlandParent, seHarborPeninsulaPoly, -0.02, -5.0, mats.emeraldGrass, mats.cliffMid, {
+    name: 'se-harbor-peninsula',
+    seed: 11,
+    gridStep: 1.5,
+    segLen: 1.5,
+    overhang: 0.48,
+    capThickness: 0.62,
+    flare: 0.085
+  });
+
   // Gentle stone steps descending from SE Headland (Y = 1.2) down to River Footbridge bank [Editable Structure]
   const headlandStepsGroup = new THREE.Group();
   headlandStepsGroup.name = 'headland-bridge-stairs';
@@ -2151,7 +2169,7 @@ function createIslandGeography(groundMeshes) {
      Organic Shoreline Foam, Boulders & Framing Perimeter Trees
      ------------------------------------------------------- */
 
-  addShorelineFoam(island, mats.foam, mainWestPoly, seHeadlandPoly);
+  addShorelineFoam(island, mats.foam, mainWestPoly, seHeadlandPoly, seHarborPeninsulaPoly);
   addInstancedShoreBoulders(island, mats.cliffMid);
   addInstancedPerimeterTrees(island, northParent, eastSlopeParent);
 
@@ -3338,11 +3356,15 @@ function addExposedCliffRoots(parent, rootMat) {
   parent.add(inst);
 }
 
-function addShorelineFoam(parent, foamMat, westPoly, eastPoly) {
-  [
+function addShorelineFoam(parent, foamMat, westPoly, eastPoly, peninsulaPoly = null) {
+  const rings = [
     { id: 'foam_west', poly: westPoly },
     { id: 'foam_east', poly: eastPoly }
-  ].forEach(({ id, poly }) => {
+  ];
+  if (peninsulaPoly) {
+    rings.push({ id: 'foam_peninsula', poly: peninsulaPoly });
+  }
+  rings.forEach(({ id, poly }) => {
     const smoothPoly = chaikinSmoothPolygonXZ(ensureClockwiseXZ(poly), 1);
     const ring = new THREE.Mesh(
       createOverhangingGrassCap(smoothPoly, -0.6, 0.1, 2.1),
@@ -3367,7 +3389,7 @@ function addInstancedShoreBoulders(parent, cliffMat) {
     [-13.8, -0.45, 38.8, 2.7, 1.7, 2.4, 1.9],
     [-4.8, -0.45, 33.4, 2.5, 1.6, 2.2, 0.7],
     [8.8, -0.45, 28.2, 2.5, 1.7, 2.2, 0.5],
-    [20.4, -0.45, 28.6, 2.3, 1.6, 2.1, 1.2],
+    [11.4, -0.45, 37.2, 2.3, 1.6, 2.1, 1.2],
     [46.8, -0.45, -24, 3.4, 2.2, 2.9, 0.7],
     [47.0, -0.45, -2, 3.0, 1.9, 2.8, 2.5],
     [41.5, -0.45, 16, 2.5, 1.6, 2.4, 1.4],

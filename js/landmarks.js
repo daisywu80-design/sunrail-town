@@ -864,7 +864,7 @@ function buildCoastalLighthouse(seHeadlandParent) {
    Placed directly ON the wooden dock boardwalk (Y = -0.35) at the base of the SE headland
    ========================================================= */
 
-function buildHarborBoathouse(parent, pos = { x: 28.0, y: -0.35, z: 22.5 }) {
+function buildHarborBoathouse(parent, pos = { x: 28.0, y: -0.02, z: 22.5 }) {
   const group = new THREE.Group();
   group.name = 'hero-harbor-boathouse';
   group.position.set(pos.x, pos.y, pos.z);
@@ -1191,7 +1191,7 @@ export function initLandmarks({
   const clocktower = buildBrickClocktower(islandGroup, { x: 6.8, y: 0.06, z: -7.8 });
   const farm = buildHarvestFarmEnsemble(farmParent);
   const lighthouse = buildCoastalLighthouse(seHeadlandParent);
-  const boathouse = buildHarborBoathouse(islandGroup, { x: 28.0, y: -0.35, z: 22.5 });
+  const boathouse = buildHarborBoathouse(islandGroup, { x: 28.0, y: -0.02, z: 22.5 });
   const seaplane = buildYellowSeaplane(islandGroup, { x: 37.4, y: -0.52, z: 35.8 });
   const sakura = typeof evaluateEastSlopeY === 'function'
     ? buildEastHillSakuraGrove(eastSlopeParent, evaluateEastSlopeY)

@@ -44,24 +44,23 @@ const BUILTINS_SAVE_KEY = 'sunrail_town_builtins_v1';
 const LEGACY_LANDMARKS_SAVE_KEY = 'sunrail_town_landmarks_v1';
 const SURFACES_SAVE_KEY = 'sunrail_town_surfaces_v1';
 const SCULPT_SAVE_KEY = 'sunrail_town_sculpt_v4';
-const EXTRA_FOLDERS_CACHE_KEY = 'sunrail_town_extra_folders_v1';
+const EXTRA_FOLDERS_CACHE_KEY = 'sunrail_town_extra_folders_v2';
 const DEFAULT_GITHUB_REPO = 'daisywu80-design/sunrail-town';
 const EXTRA_GITHUB_FOLDERS = Object.freeze([
   { folder: 'assets/landmarks', category: 'Landmarks' },
   { folder: 'assets/crops', category: 'Crops' }
 ]);
-// Known landmark .glb paths guaranteed in the left Map Builder bar even before asset_catalog.json is regenerated
+// All 9 verified assets/landmarks/ models guaranteed in the left Map Builder bar (strictly lazy-loaded)
 const BUILTIN_LANDMARK_ASSETS = Object.freeze([
-  {
-    name: 'Windmill',
-    category: 'Landmarks',
-    path: './assets/landmarks/Windmill by Poly by Google - aimCZwA8rd6.glb'
-  },
-  {
-    name: 'Lighthouse',
-    category: 'Landmarks',
-    path: './assets/landmarks/Lighthouse by Poly by Google - bk72ChfpGo-.glb'
-  }
+  { name: 'Barn', category: 'Landmarks', path: './assets/landmarks/Barn.gltf' },
+  { name: 'Big Barn', category: 'Landmarks', path: './assets/landmarks/BigBarn.gltf' },
+  { name: 'Lighthouse', category: 'Landmarks', path: './assets/landmarks/Lighthouse by Poly by Google - bk72ChfpGo-.glb' },
+  { name: 'Tower', category: 'Landmarks', path: './assets/landmarks/Tower by Anonymous - 9jli-2CSYS-.glb' },
+  { name: 'Tower Windmill', category: 'Landmarks', path: './assets/landmarks/TowerWindmill.gltf' },
+  { name: 'Village Market', category: 'Landmarks', path: './assets/landmarks/Village Market by Quaternius - 0TsHLxX6CB.glb' },
+  { name: 'Well', category: 'Landmarks', path: './assets/landmarks/Well.gltf' },
+  { name: 'Windmill (Poly)', category: 'Landmarks', path: './assets/landmarks/Windmill by Poly by Google - aimCZwA8rd6.glb' },
+  { name: 'Windmill', category: 'Landmarks', path: './assets/landmarks/Windmill.gltf' }
 ]);
 const PAGE_SIZE = 60;
 const DRAG_THRESHOLD_PX = 7;
@@ -393,7 +392,8 @@ function cleanDisplayName(pathStr, explicitName) {
   const file = safeDecodeURI(String(pathStr).split('/').pop() || 'Model');
   return file
     .replace(/\.(glb|gltf)$/i, '')
-    .replace(/\s+by\s+poly\s+by\s+google\s*-\s*[\w-]+$/i, '')
+    .replace(/\s+by\s+(poly\s+by\s+google|anonymous|quaternius)\s*-\s*[\w-]+$/i, '')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/[_-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
