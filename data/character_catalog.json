@@ -1,0 +1,212 @@
+﻿{
+    "characters":  [
+                       {
+                           "name":  "Base Character",
+                           "path":  "assets/characters/glTF/BaseCharacter.gltf"
+                       },
+                       {
+                           "name":  "Blue Soldier Female",
+                           "path":  "assets/characters/glTF/BlueSoldier_Female.gltf"
+                       },
+                       {
+                           "name":  "Blue Soldier Male",
+                           "path":  "assets/characters/glTF/BlueSoldier_Male.gltf"
+                       },
+                       {
+                           "name":  "Casual Bald",
+                           "path":  "assets/characters/glTF/Casual_Bald.gltf"
+                       },
+                       {
+                           "name":  "Casual Female",
+                           "path":  "assets/characters/glTF/Casual_Female.gltf"
+                       },
+                       {
+                           "name":  "Casual Male",
+                           "path":  "assets/characters/glTF/Casual_Male.gltf"
+                       },
+                       {
+                           "name":  "Casual 2 Female",
+                           "path":  "assets/characters/glTF/Casual2_Female.gltf"
+                       },
+                       {
+                           "name":  "Casual 2 Male",
+                           "path":  "assets/characters/glTF/Casual2_Male.gltf"
+                       },
+                       {
+                           "name":  "Casual 3 Female",
+                           "path":  "assets/characters/glTF/Casual3_Female.gltf"
+                       },
+                       {
+                           "name":  "Casual 3 Male",
+                           "path":  "assets/characters/glTF/Casual3_Male.gltf"
+                       },
+                       {
+                           "name":  "Chef Female",
+                           "path":  "assets/characters/glTF/Chef_Female.gltf"
+                       },
+                       {
+                           "name":  "Chef Hat",
+                           "path":  "assets/characters/glTF/Chef_Hat.gltf"
+                       },
+                       {
+                           "name":  "Chef Male",
+                           "path":  "assets/characters/glTF/Chef_Male.gltf"
+                       },
+                       {
+                           "name":  "Cow",
+                           "path":  "assets/characters/glTF/Cow.gltf"
+                       },
+                       {
+                           "name":  "Cowboy Female",
+                           "path":  "assets/characters/glTF/Cowboy_Female.gltf"
+                       },
+                       {
+                           "name":  "Cowboy Hair",
+                           "path":  "assets/characters/glTF/Cowboy_Hair.gltf"
+                       },
+                       {
+                           "name":  "Cowboy Male",
+                           "path":  "assets/characters/glTF/Cowboy_Male.gltf"
+                       },
+                       {
+                           "name":  "Doctor Female Old",
+                           "path":  "assets/characters/glTF/Doctor_Female_Old.gltf"
+                       },
+                       {
+                           "name":  "Doctor Female Young",
+                           "path":  "assets/characters/glTF/Doctor_Female_Young.gltf"
+                       },
+                       {
+                           "name":  "Doctor Male Old",
+                           "path":  "assets/characters/glTF/Doctor_Male_Old.gltf"
+                       },
+                       {
+                           "name":  "Doctor Male Young",
+                           "path":  "assets/characters/glTF/Doctor_Male_Young.gltf"
+                       },
+                       {
+                           "name":  "Elf",
+                           "path":  "assets/characters/glTF/Elf.gltf"
+                       },
+                       {
+                           "name":  "Goblin Female",
+                           "path":  "assets/characters/glTF/Goblin_Female.gltf"
+                       },
+                       {
+                           "name":  "Goblin Male",
+                           "path":  "assets/characters/glTF/Goblin_Male.gltf"
+                       },
+                       {
+                           "name":  "Kimono Female",
+                           "path":  "assets/characters/glTF/Kimono_Female.gltf"
+                       },
+                       {
+                           "name":  "Kimono Male",
+                           "path":  "assets/characters/glTF/Kimono_Male.gltf"
+                       },
+                       {
+                           "name":  "Knight Golden Female",
+                           "path":  "assets/characters/glTF/Knight_Golden_Female.gltf"
+                       },
+                       {
+                           "name":  "Knight Golden Male",
+                           "path":  "assets/characters/glTF/Knight_Golden_Male.gltf"
+                       },
+                       {
+                           "name":  "Knight Male",
+                           "path":  "assets/characters/glTF/Knight_Male.gltf"
+                       },
+                       {
+                           "name":  "Ninja Female",
+                           "path":  "assets/characters/glTF/Ninja_Female.gltf"
+                       },
+                       {
+                           "name":  "Ninja Male",
+                           "path":  "assets/characters/glTF/Ninja_Male.gltf"
+                       },
+                       {
+                           "name":  "Ninja Male Hair",
+                           "path":  "assets/characters/glTF/Ninja_Male_Hair.gltf"
+                       },
+                       {
+                           "name":  "Ninja Sand",
+                           "path":  "assets/characters/glTF/Ninja_Sand.gltf"
+                       },
+                       {
+                           "name":  "Ninja Sand Female",
+                           "path":  "assets/characters/glTF/Ninja_Sand_Female.gltf"
+                       },
+                       {
+                           "name":  "Old Classy Female",
+                           "path":  "assets/characters/glTF/OldClassy_Female.gltf"
+                       },
+                       {
+                           "name":  "Old Classy Male",
+                           "path":  "assets/characters/glTF/OldClassy_Male.gltf"
+                       },
+                       {
+                           "name":  "Pirate Female",
+                           "path":  "assets/characters/glTF/Pirate_Female.gltf"
+                       },
+                       {
+                           "name":  "Pirate Male",
+                           "path":  "assets/characters/glTF/Pirate_Male.gltf"
+                       },
+                       {
+                           "name":  "Pug",
+                           "path":  "assets/characters/glTF/Pug.gltf"
+                       },
+                       {
+                           "name":  "Soldier Female",
+                           "path":  "assets/characters/glTF/Soldier_Female.gltf"
+                       },
+                       {
+                           "name":  "Soldier Male",
+                           "path":  "assets/characters/glTF/Soldier_Male.gltf"
+                       },
+                       {
+                           "name":  "Suit Female",
+                           "path":  "assets/characters/glTF/Suit_Female.gltf"
+                       },
+                       {
+                           "name":  "Suit Male",
+                           "path":  "assets/characters/glTF/Suit_Male.gltf"
+                       },
+                       {
+                           "name":  "Viking Female",
+                           "path":  "assets/characters/glTF/Viking_Female.gltf"
+                       },
+                       {
+                           "name":  "Viking Male",
+                           "path":  "assets/characters/glTF/Viking_Male.gltf"
+                       },
+                       {
+                           "name":  "Viking Helmet",
+                           "path":  "assets/characters/glTF/VikingHelmet.gltf"
+                       },
+                       {
+                           "name":  "Witch",
+                           "path":  "assets/characters/glTF/Witch.gltf"
+                       },
+                       {
+                           "name":  "Wizard",
+                           "path":  "assets/characters/glTF/Wizard.gltf"
+                       },
+                       {
+                           "name":  "Worker Female",
+                           "path":  "assets/characters/glTF/Worker_Female.gltf"
+                       },
+                       {
+                           "name":  "Worker Male",
+                           "path":  "assets/characters/glTF/Worker_Male.gltf"
+                       },
+                       {
+                           "name":  "Zombie Female",
+                           "path":  "assets/characters/glTF/Zombie_Female.gltf"
+                       },
+                       {
+                           "name":  "Zombie Male",
+                           "path":  "assets/characters/glTF/Zombie_Male.gltf"
+                       }
+                   ]
+}
