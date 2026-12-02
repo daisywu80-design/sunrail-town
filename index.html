@@ -12,6 +12,274 @@
   />
   <link rel="stylesheet" href="./style.css" />
 
+  <!-- Step 5A Scoped Styles (Avatar Customizer, Follow Toggle & Enter Building Pill) -->
+  <style>
+    .hud-center-tools {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      pointer-events: none;
+    }
+
+    .hud-tool-btn {
+      pointer-events: auto;
+      border: 1px solid var(--glass-border);
+      color: var(--ink-primary);
+      font-size: 0.84rem;
+      font-weight: 700;
+      gap: 5px;
+      padding: 7px 12px;
+      cursor: pointer;
+    }
+
+    .hud-tool-btn:hover {
+      background: rgba(255, 252, 245, 0.94);
+    }
+
+    .hud-tool-btn.is-active {
+      background: var(--accent-sage);
+      border-color: rgba(255, 255, 255, 0.45);
+      color: #fffdf8;
+    }
+
+    /* Strict Zero-Distraction Focus Mode + Build Mode Isolation */
+    body.focus-active .hud-tool-btn,
+    body.focus-active .avatar-drawer,
+    body.focus-active .enter-building-pill,
+    body.build-active .avatar-drawer,
+    body.build-active .enter-building-pill {
+      opacity: 0;
+      pointer-events: none;
+      display: none !important;
+    }
+
+    /* Sleek Non-Intrusive Avatar Customizer Drawer */
+    .avatar-drawer {
+      position: fixed;
+      top: calc(68px + env(safe-area-inset-top, 0px));
+      right: calc(14px + env(safe-area-inset-right, 0px));
+      width: min(296px, calc(100vw - 28px));
+      max-height: calc(100vh - 90px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+      z-index: 16;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      padding: 12px;
+      border-radius: 18px;
+      background: rgba(255, 250, 240, 0.9);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+    }
+
+    .avatar-drawer[hidden] {
+      display: none;
+    }
+
+    .avatar-drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .avatar-drawer-title {
+      font-size: 0.94rem;
+      font-weight: 800;
+    }
+
+    .avatar-close-btn {
+      appearance: none;
+      border: none;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: rgba(52, 41, 35, 0.1);
+      color: var(--ink-primary);
+      font-size: 1rem;
+      font-weight: 800;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .avatar-section {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 8px 9px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid rgba(52, 41, 35, 0.08);
+    }
+
+    .avatar-label {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+
+    .avatar-select {
+      width: 100%;
+      min-height: 32px;
+      padding: 5px 8px;
+      border-radius: 9px;
+      border: 1px solid rgba(52, 41, 35, 0.18);
+      background: rgba(255, 255, 255, 0.94);
+      color: var(--ink-primary);
+      font-size: 0.8rem;
+      font-weight: 700;
+      outline: none;
+    }
+
+    .avatar-model-pills {
+      display: flex;
+      gap: 5px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: thin;
+    }
+
+    .avatar-model-pill,
+    .avatar-acc-pill {
+      flex: 0 0 auto;
+      appearance: none;
+      border: none;
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      white-space: nowrap;
+      background: rgba(52, 41, 35, 0.09);
+      color: var(--ink-muted);
+      cursor: pointer;
+    }
+
+    .avatar-model-pill.is-active,
+    .avatar-acc-pill.is-on {
+      background: var(--accent-sage);
+      color: #fffdf8;
+    }
+
+    .avatar-swatches {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .avatar-swatch {
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 1px 4px rgba(34, 48, 56, 0.22);
+      cursor: pointer;
+      padding: 0;
+      font-size: 0.76rem;
+      font-weight: 800;
+      color: var(--ink-primary);
+      background: rgba(52, 41, 35, 0.1);
+      transition: transform 130ms ease, box-shadow 130ms ease;
+    }
+
+    .avatar-swatch:hover {
+      transform: scale(1.12);
+    }
+
+    .avatar-swatch.is-selected {
+      box-shadow: 0 0 0 2.5px var(--accent-warm);
+      transform: scale(1.08);
+    }
+
+    .avatar-acc-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .avatar-empty-note {
+      font-size: 0.72rem;
+      color: var(--ink-muted);
+    }
+
+    .avatar-drawer-footer {
+      display: flex;
+      gap: 6px;
+    }
+
+    .avatar-drawer-footer .ed-btn {
+      flex: 1;
+    }
+
+    /* Cozy Floating "Enter Building" Action Pill (Step 5B Interior Hook) */
+    .enter-building-pill {
+      position: fixed;
+      left: 50%;
+      bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%) translateY(10px);
+      z-index: 18;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 250, 240, 0.92);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 10px 28px rgba(24, 42, 36, 0.22);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      opacity: 0;
+      transition: opacity 220ms ease, transform 220ms ease;
+    }
+
+    .enter-building-pill[hidden] {
+      display: none;
+    }
+
+    .enter-building-pill.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .enter-building-cta {
+      appearance: none;
+      border: none;
+      border-radius: 999px;
+      padding: 7px 14px;
+      background: var(--accent-warm);
+      color: #fffdf8;
+      font-size: 0.84rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .enter-building-cta:hover {
+      background: var(--accent-warm-hover);
+    }
+
+    @media (max-height: 500px) and (orientation: landscape) {
+      .hud-tool-btn {
+        font-size: 0.74rem;
+        padding: 5px 9px;
+      }
+
+      .avatar-drawer {
+        top: calc(52px + env(safe-area-inset-top, 0px));
+        width: 260px;
+        padding: 9px;
+        gap: 6px;
+      }
+    }
+  </style>
+
   <!-- Three.js ES Module Import Map -->
   <script type="importmap">
     {
@@ -41,10 +309,21 @@
       </div>
     </section>
 
-    <button type="button" id="btn-build-mode" class="hud-pill hud-build-btn" aria-pressed="false" title="Toggle 3D Map Builder">
-      <span aria-hidden="true">🛠️</span>
-      <span>Build</span>
-    </button>
+    <!-- Center: Build, Follow & Avatar Tools -->
+    <div class="hud-center-tools" role="group" aria-label="World Tools">
+      <button type="button" id="btn-build-mode" class="hud-pill hud-build-btn" aria-pressed="false" title="Toggle 3D Map Builder">
+        <span aria-hidden="true">🛠️</span>
+        <span>Build</span>
+      </button>
+      <button type="button" id="btn-follow-player" class="hud-pill hud-tool-btn" aria-pressed="false" title="Follow your character with the camera">
+        <span aria-hidden="true">🎯</span>
+        <span>Follow</span>
+      </button>
+      <button type="button" id="btn-avatar-customizer" class="hud-pill hud-tool-btn" aria-pressed="false" title="Customize your avatar">
+        <span aria-hidden="true">👕</span>
+        <span>Avatar</span>
+      </button>
+    </div>
 
     <!-- Right: Focus Timer Pill -->
     <section class="hud-pill hud-timer" aria-label="Focus Timer">
@@ -65,18 +344,52 @@
     </section>
   </header>
 
+  <!-- Live Avatar Customizer Drawer -->
+  <aside id="avatar-drawer" class="avatar-drawer" aria-label="Avatar Customizer" hidden>
+    <div class="avatar-drawer-head">
+      <span class="avatar-drawer-title">👕 Avatar Customizer</span>
+      <button type="button" id="btn-avatar-close" class="avatar-close-btn" aria-label="Close Avatar Customizer">×</button>
+    </div>
+
+    <div class="avatar-section">
+      <label class="avatar-label" for="avatar-model-select">Character Model</label>
+      <select id="avatar-model-select" class="avatar-select" aria-label="Select Character Model"></select>
+      <div id="avatar-model-pills" class="avatar-model-pills"></div>
+    </div>
+
+    <div class="avatar-section">
+      <span class="avatar-label">Top / Outfit</span>
+      <div id="avatar-swatches-top" class="avatar-swatches"></div>
+      <span class="avatar-label" style="margin-top:3px;">Hair / Hat</span>
+      <div id="avatar-swatches-hair" class="avatar-swatches"></div>
+      <span class="avatar-label" style="margin-top:3px;">Accent / Pants</span>
+      <div id="avatar-swatches-accent" class="avatar-swatches"></div>
+    </div>
+
+    <div class="avatar-section">
+      <span class="avatar-label">Accessories</span>
+      <div id="avatar-accessories-list" class="avatar-acc-wrap"></div>
+    </div>
+
+    <div class="avatar-drawer-footer">
+      <button type="button" id="btn-avatar-center" class="ed-btn ed-btn-soft">🎯 Center</button>
+      <button type="button" id="btn-avatar-reset" class="ed-btn ed-btn-soft">Reset Colors</button>
+    </div>
+  </aside>
+
+  <!-- Floating Interactive Building Entrance Pill (Ready for Step 5B Interiors) -->
+  <div id="enter-building-pill" class="enter-building-pill" role="region" aria-label="Building Entrance Action" hidden>
+    <button type="button" id="btn-enter-building" class="enter-building-cta">
+      <span aria-hidden="true">🚪</span>
+      <span id="enter-building-label">Enter Building</span>
+    </button>
+    <button type="button" id="btn-enter-close" class="avatar-close-btn" aria-label="Dismiss">×</button>
+  </div>
+
   <!-- Post-Session Reward Toast (shown only after a session finishes) -->
   <div id="session-toast" class="session-toast" role="status" aria-live="polite" hidden></div>
 
-  <!-- App Bootstrap -->
-  <script type="module">
-    import { initState } from './js/state.js';
-    import { initTown } from './js/town.js';
-    import { initEditor } from './js/editor.js';
-
-    initTown('canvas-container');
-    await initState();
-    initEditor();
-  </script>
+  <!-- Modular App Bootstrap -->
+  <script type="module" src="./js/main.js"></script>
 </body>
 </html>
