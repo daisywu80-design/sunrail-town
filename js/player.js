@@ -14,9 +14,14 @@ const AVATAR_SAVE_KEY = 'sunrail_player_avatar';
 const TARGET_CHAR_HEIGHT = 1.75;
 const WALK_SPEED = 7.0;
 const PLAYER_RADIUS = 0.48;
-const MAX_STEP_HEIGHT = 0.85;
-const SHEER_CLIFF_DELTA = 1.1;
+const MAX_CLIMB_PER_STEP = 1.25;
+const MAX_GRID_DELTA_Y = 2.2;
+const CONNECTOR_MAX_DELTA_Y = 3.6;
+const GROUND_RAY_ORIGIN_OFFSET = 3.5;
+const WAYPOINT_ARRIVAL_RADIUS = 0.65;
+const FINAL_ARRIVAL_RADIUS = 0.35;
 const MIN_WATER_Y = -0.15;
+const DEFAULT_SKIN_HEX = '#f2c29b';
 const DRAG_THRESHOLD_PX = 7;
 const DOUBLE_TAP_MS = 320;
 const SPAWN_POS = Object.freeze({ x: 0, y: 0.1, z: 4 });
@@ -40,6 +45,14 @@ const ENTERABLE_BUILDINGS = Object.freeze([
 
 // Curated cozy Miyazaki swatch palettes (null = keep original model colors/textures)
 const COLOR_SWATCHES = Object.freeze({
+  skin: [
+    { label: 'Porcelain', hex: '#fde0c8' },
+    { label: 'Warm Peach', hex: '#f2c29b' },
+    { label: 'Golden Tan', hex: '#d99b66' },
+    { label: 'Olive', hex: '#b87d4b' },
+    { label: 'Deep Brown', hex: '#6e4228' },
+    { label: 'Original', hex: null }
+  ],
   top: [
     { label: 'Original', hex: null },
     { label: 'Terracotta', hex: '#d46b48' },
@@ -76,9 +89,12 @@ const HEADGEAR_FILE_REGEX = /(hat|hair|helmet|cap|crown|beret|beanie)/i;
 const ANIMAL_FILE_REGEX = /(^|[\s/_-])(pug|cow|dog|cat|sheep|pig|chicken|horse|wolf|fox|bear|deer|duck|bird|bunny|rabbit|frog|bull|alpaca|donkey|goat|llama|stag|husky|shiba|fox|panda|lion|tiger|elephant|monkey|penguin|owl|turtle)([\s/_.-]|$)/i;
 const WALKABLE_BUILDING_REGEX = /(village[\s_-]*market|train[\s_-]*station)/i;
 const WALKABLE_DECK_REGEX = /(bridge|harbor|pier|boardwalk|dock|ramp|step|stair|jetty|plank|quay|apron|market|station|platform)/i;
+const CONNECTOR_SURFACE_REGEX = /(stair|stairs|step|steps|stepping|landing|bridge|ramp|pier|boardwalk|dock|jetty|plank|train[\s_-]*station|platform)/i;
 
 const ACCESSORY_REGEX = /(hat|cap|helmet|beanie|beret|crown|glasses|shades|goggle|backpack|bag|pack|satchel|cape|cloak|scarf|prop|tool|umbrella|wing|bow)/i;
+const SKIN_EXCLUDE_REGEX = /(eye|pupil|iris|sclera|mouth|teeth|tongue|lash|brow|glasses|hair|hat|cap|helmet|hood|shirt|jacket|coat|pant|shoe|boot|glove|armor|armour|metal|belt|bag|pack)/i;
 const SLOT_REGEX = Object.freeze({
+  skin: /(skin|flesh|face|hand|hands|neck|ear|ears|head|peach|beige|tan)/i,
   hair: /(hair|hat|cap|helmet|beanie|beret|headgear|hood|ponytail|bangs|eyebrow|head_acc)/i,
   top: /(shirt|top|torso|jacket|coat|dress|vest|sweater|apron|outfit|cloth|tunic|hoodie|suit|robe|chest|upper)/i,
   accent: /(pant|leg|trouser|short|skirt|shoe|boot|foot|feet|belt|scarf|tie|glove|sleeve|trim|accent|bag|pack|cape|lower)/i
@@ -127,7 +143,7 @@ const playerState = {
   waveTimer: 0,
   walkPhase: 0,
   hasSkeletalWalk: false,
-  slotMaterials: { top: [], hair: [], accent: [] },
+  slotMaterials: { skin: [], top: [], hair: [], accent: [] },
   accessories: [],
 
   // A* Pathfinding Grid & Active Route
@@ -135,9 +151,11 @@ const playerState = {
     built: false,
     cellY: new Float32Array(GRID_COLS * GRID_ROWS),
     cellWalkable: new Uint8Array(GRID_COLS * GRID_ROWS),
+    cellIsConnector: new Uint8Array(GRID_COLS * GRID_ROWS),
     rebuildTimeout: null
   },
   pathQueue: [], // Array<THREE.Vector3>
+  stuckTimer: 0,
   pathLine: null,
   pathDots: null,
   pendingBuilding: null,
@@ -168,7 +186,7 @@ function createDefaultAvatarConfig() {
   return {
     modelPath: null,
     headgearPath: null,
-    colors: { top: null, hair: null, accent: null },
+    colors: { skin: DEFAULT_SKIN_HEX, top: null, hair: null, accent: null },
     hiddenAccessories: []
   };
 }
@@ -180,10 +198,14 @@ function loadSavedAvatarConfig() {
     if (!raw) return defaults;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return defaults;
+    const hasSkinKey = parsed.colors && Object.prototype.hasOwnProperty.call(parsed.colors, 'skin');
     return {
       modelPath: typeof parsed.modelPath === 'string' ? parsed.modelPath : null,
       headgearPath: typeof parsed.headgearPath === 'string' ? parsed.headgearPath : null,
       colors: {
+        skin: hasSkinKey
+          ? (typeof parsed.colors.skin === 'string' ? parsed.colors.skin : null)
+          : DEFAULT_SKIN_HEX,
         top: typeof parsed.colors?.top === 'string' ? parsed.colors.top : null,
         hair: typeof parsed.colors?.hair === 'string' ? parsed.colors.hair : null,
         accent: typeof parsed.colors?.accent === 'string' ? parsed.colors.accent : null
@@ -457,6 +479,21 @@ function loadCharacterAsset(modelPath) {
   return promise;
 }
 
+function isVertexColorAttrBlack(colorAttr) {
+  if (!colorAttr || !colorAttr.array || colorAttr.count === 0) return false;
+  const itemSize = colorAttr.itemSize || 3;
+  const stride = Math.max(1, Math.floor(colorAttr.count / 128));
+  for (let i = 0; i < colorAttr.count; i += stride) {
+    const r = colorAttr.getX(i);
+    const g = itemSize > 1 ? colorAttr.getY(i) : r;
+    const b = itemSize > 2 ? colorAttr.getZ(i) : r;
+    if (r > 0.02 || g > 0.02 || b > 0.02) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function cloneAndFixMaterials(root) {
   const clonedList = [];
   root.traverse((child) => {
@@ -465,11 +502,28 @@ function cloneAndFixMaterials(root) {
     child.receiveShadow = true;
     child.frustumCulled = false;
 
-    const hasVertColors = Boolean(child.geometry?.attributes?.color);
+    const colorAttr = child.geometry?.attributes?.color;
+    const hasVertColors = Boolean(colorAttr);
+    const vertColorsAllBlack = hasVertColors && isVertexColorAttrBlack(colorAttr);
+
     const cloneMat = (srcMat) => {
       if (!srcMat) return srcMat;
       const m = srcMat.clone();
-      if (hasVertColors && 'vertexColors' in m) m.vertexColors = true;
+
+      // Disable pitch-black / all-zero vertex colors that darken glTF characters
+      if ('vertexColors' in m) {
+        if (vertColorsAllBlack) {
+          m.vertexColors = false;
+        } else if (hasVertColors) {
+          m.vertexColors = true;
+        }
+      }
+
+      // Fix high-metalness glTF exports that render pitch-black without an HDR env map
+      if ('metalness' in m) m.metalness = 0.05;
+      if ('roughness' in m) m.roughness = 0.85;
+      if ('metalnessMap' in m && m.metalnessMap) m.metalnessMap = null;
+
       if (m.map) {
         m.map.colorSpace = THREE.SRGBColorSpace;
         m.map.needsUpdate = true;
@@ -478,9 +532,7 @@ function cloneAndFixMaterials(root) {
         m.emissiveMap.colorSpace = THREE.SRGBColorSpace;
         m.emissiveMap.needsUpdate = true;
       }
-      if (m.isMeshStandardMaterial && !m.metalnessMap && m.metalness > 0.85 && m.roughness > 0.65) {
-        m.metalness = 0.12;
-      }
+
       m.userData.baseColorHex = typeof srcMat.userData?.baseColorHex === 'number'
         ? srcMat.userData.baseColorHex
         : (m.color ? m.color.getHex() : 0xffffff);
@@ -650,10 +702,33 @@ function isDescendantOf(obj, ancestor) {
   return false;
 }
 
+function isLikelyPeachOrSkinColor(mat) {
+  if (!mat?.color || mat.map) return false;
+  const r = mat.color.r;
+  const g = mat.color.g;
+  const b = mat.color.b;
+  // Detect warm light/peach/tan human skin tones exported in glTF materials
+  return r > 0.45 && g > 0.25 && b > 0.12 && r >= g && g >= b && (r - b) > 0.08 && (r - g) < 0.42;
+}
+
+function isNearBlackColor(hex) {
+  const r = (hex >> 16) & 255;
+  const g = (hex >> 8) & 255;
+  const b = hex & 255;
+  return r < 22 && g < 22 && b < 22;
+}
+
+function isCurrentCharacterAnimal() {
+  const p = playerState.avatarConfig.modelPath || '';
+  const entry = playerState.catalog.find((c) => c.path === p);
+  return entry?.category === 'Animals';
+}
+
 function indexCharacterSlotsAndAccessories(wrapper) {
-  const slots = { top: new Set(), hair: new Set(), accent: new Set() };
+  const slots = { skin: new Set(), top: new Set(), hair: new Set(), accent: new Set() };
   const unassignedMeshes = [];
   const accMap = new Map();
+  const isAnimal = isCurrentCharacterAnimal();
 
   wrapper.updateMatrixWorld(true);
   const fullBox = new THREE.Box3().setFromObject(wrapper);
@@ -679,31 +754,71 @@ function indexCharacterSlotsAndAccessories(wrapper) {
 
     if (!node.isMesh || !node.material) return;
     const mats = Array.isArray(node.material) ? node.material : [node.material];
-    const combinedName = `${node.name || ''} ${node.parent?.name || ''} ${mats.map((m) => m?.name || '').join(' ')}`;
+    const meshContextName = `${node.name || ''} ${node.parent?.name || ''}`;
+    const mb = new THREE.Box3().setFromObject(node);
+    const midY = mb.isEmpty() ? fullMinY + fullH * 0.5 : (mb.min.y + mb.max.y) * 0.5;
+    const relY = (midY - fullMinY) / fullH;
 
-    let matchedSlot = null;
-    if (SLOT_REGEX.hair.test(combinedName)) matchedSlot = 'hair';
-    else if (SLOT_REGEX.top.test(combinedName)) matchedSlot = 'top';
-    else if (SLOT_REGEX.accent.test(combinedName)) matchedSlot = 'accent';
+    // Classify EACH material independently (critical for multi-material glTF characters like Quaternius!)
+    mats.forEach((m) => {
+      if (!m?.color) return;
+      const matName = String(m.name || '');
+      const fullName = `${matName} ${meshContextName}`;
 
-    if (matchedSlot) {
-      mats.forEach((m) => { if (m?.color) slots[matchedSlot].add(m); });
-    } else if (!/(skin|face|eye|mouth|head_skin|pupil|teeth)/i.test(combinedName)) {
-      const mb = new THREE.Box3().setFromObject(node);
-      const midY = mb.isEmpty() ? fullMinY + fullH * 0.5 : (mb.min.y + mb.max.y) * 0.5;
-      const relY = (midY - fullMinY) / fullH;
-      unassignedMeshes.push({ relY, mats });
-    }
+      // Keep eyes, pupils, teeth & mouth crisp and untinted
+      if (/(eye|pupil|iris|sclera|mouth|teeth|tongue|eyelash|black_eye)/i.test(matName)) {
+        return;
+      }
+
+      // 1. Hair / Hat slot
+      if (SLOT_REGEX.hair.test(matName) || (!matName && SLOT_REGEX.hair.test(meshContextName))) {
+        slots.hair.add(m);
+        return;
+      }
+
+      // 2. Skin slot (Skin, Face, Head, Hands, Neck, or peach/skin tones on Body/Head meshes)
+      const matMatchesSkin = SLOT_REGEX.skin.test(matName) && !SKIN_EXCLUDE_REGEX.test(matName);
+      const meshMatchesSkin = SLOT_REGEX.skin.test(meshContextName) && !SKIN_EXCLUDE_REGEX.test(fullName);
+      const bodyPeachSkin = !isAnimal && /(body|skin|head|face|hand|neck|char)/i.test(fullName) && isLikelyPeachOrSkinColor(m);
+      const darkUntexturedSkin = !isAnimal && !m.map && isNearBlackColor(m.userData.baseColorHex) &&
+        /(skin|face|head|hand|neck)/i.test(fullName) && !SKIN_EXCLUDE_REGEX.test(matName);
+
+      if (matMatchesSkin || meshMatchesSkin || bodyPeachSkin || darkUntexturedSkin) {
+        m.userData.isSkinMat = true;
+        slots.skin.add(m);
+        return;
+      }
+
+      // 3. Top / Outfit slot
+      if (SLOT_REGEX.top.test(matName) || SLOT_REGEX.top.test(meshContextName)) {
+        slots.top.add(m);
+        return;
+      }
+
+      // 4. Accent / Pants slot
+      if (SLOT_REGEX.accent.test(matName) || SLOT_REGEX.accent.test(meshContextName)) {
+        slots.accent.add(m);
+        return;
+      }
+
+      // Fallback bucket for generic material names
+      unassignedMeshes.push({ relY, mat: m });
+    });
   });
 
   for (const item of unassignedMeshes) {
     let targetSlot = 'top';
-    if (item.relY >= 0.72 && slots.hair.size === 0) targetSlot = 'hair';
-    else if (item.relY <= 0.38 && slots.accent.size === 0) targetSlot = 'accent';
-    item.mats.forEach((m) => { if (m?.color) slots[targetSlot].add(m); });
+    if (!isAnimal && slots.skin.size === 0 && isLikelyPeachOrSkinColor(item.mat)) {
+      targetSlot = 'skin';
+    } else if (item.relY >= 0.72 && slots.hair.size === 0) {
+      targetSlot = 'hair';
+    } else if (item.relY <= 0.38 && slots.accent.size === 0) {
+      targetSlot = 'accent';
+    }
+    slots[targetSlot].add(item.mat);
   }
 
-  if (slots.top.size === 0 && slots.hair.size === 0 && slots.accent.size === 0) {
+  if (slots.skin.size === 0 && slots.top.size === 0 && slots.hair.size === 0 && slots.accent.size === 0) {
     wrapper.traverse((child) => {
       if (!child.isMesh || !child.material) return;
       const mats = Array.isArray(child.material) ? child.material : [child.material];
@@ -712,6 +827,7 @@ function indexCharacterSlotsAndAccessories(wrapper) {
   }
 
   playerState.slotMaterials = {
+    skin: Array.from(slots.skin),
     top: Array.from(slots.top),
     hair: Array.from(slots.hair),
     accent: Array.from(slots.accent)
@@ -720,16 +836,33 @@ function indexCharacterSlotsAndAccessories(wrapper) {
 }
 
 function applyAvatarColorsToModel() {
-  for (const slotKey of ['top', 'hair', 'accent']) {
-    const hex = playerState.avatarConfig.colors?.[slotKey] || null;
+  const isAnimal = isCurrentCharacterAnimal();
+
+  for (const slotKey of ['skin', 'top', 'hair', 'accent']) {
+    const chosenHex = playerState.avatarConfig.colors?.[slotKey] ?? null;
     const mats = slotKey === 'hair'
       ? [...(playerState.slotMaterials.hair || []), ...(playerState.headgearMaterials || [])]
       : (playerState.slotMaterials[slotKey] || []);
 
     for (const mat of mats) {
       if (!mat?.color) continue;
-      if (hex) {
-        mat.color.set(hex);
+
+      if (slotKey === 'skin') {
+        if (isAnimal) {
+          // Keep natural fur colors on animals unless they somehow had a pitch-black skin mat
+          if (typeof mat.userData.baseColorHex === 'number') {
+            mat.color.setHex(mat.userData.baseColorHex);
+          }
+        } else if (chosenHex) {
+          mat.color.set(chosenHex);
+        } else if (typeof mat.userData.baseColorHex === 'number' && !isNearBlackColor(mat.userData.baseColorHex)) {
+          mat.color.setHex(mat.userData.baseColorHex);
+        } else {
+          // Guarantee warm natural peach skin instead of pitch black
+          mat.color.set(DEFAULT_SKIN_HEX);
+        }
+      } else if (chosenHex) {
+        mat.color.set(chosenHex);
       } else if (typeof mat.userData.baseColorHex === 'number') {
         mat.color.setHex(mat.userData.baseColorHex);
       }
@@ -925,10 +1058,17 @@ function sampleTerrainAt(x, z, fromY = 26, { maxStructureHeightAboveBase = 2.0 }
   }
 
   if (!bestHit) return null;
-  const meshName = `${bestHit.object.name || ''} ${bestHit.object.parent?.name || ''}`;
+  const ancestryNames = [
+    bestHit.object.name || '',
+    bestHit.object.parent?.name || '',
+    bestHit.object.parent?.parent?.name || '',
+    bestHit.object.userData?.walkableParentPath || ''
+  ].join(' ');
+  const isConnector = CONNECTOR_SURFACE_REGEX.test(ancestryNames) || isWalkableStructureHit(bestHit);
   return {
     y: bestHit.point.y,
-    isWalkableDeck: WALKABLE_DECK_REGEX.test(meshName) || isWalkableStructureHit(bestHit),
+    isWalkableDeck: WALKABLE_DECK_REGEX.test(ancestryNames) || isWalkableStructureHit(bestHit),
+    isConnector,
     mesh: bestHit.object
   };
 }
@@ -1129,19 +1269,35 @@ function inGridBounds(gx, gz) {
 export function rebuildNavGrid() {
   rebuildObstacleColliders();
 
-  const { cellY, cellWalkable } = playerState.navGrid;
+  const { cellY, cellWalkable, cellIsConnector } = playerState.navGrid;
   cellY.fill(NaN);
   cellWalkable.fill(0);
+  cellIsConnector.fill(0);
 
   let walkableCount = 0;
+  let connectorCount = 0;
   for (let gz = 0; gz < GRID_ROWS; gz++) {
     for (let gx = 0; gx < GRID_COLS; gx++) {
       const { x, z } = gridToWorld(gx, gz);
-      const hit = sampleTerrainAt(x, z, 26);
+      const hit = sampleTerrainAt(x, z, 28);
       const idx = gridIdx(gx, gz);
       if (!hit) continue;
 
       cellY[idx] = hit.y;
+
+      // Explicitly keep staircases, steps, bridges, ramps & train station platform walkable
+      if (hit.isConnector) {
+        cellIsConnector[idx] = 1;
+        // On Train Station / Village Market, still respect inner ticket-cabin / counter colliders
+        const isStruct = Boolean(hit.mesh?.userData?.isWalkableStructure);
+        if (!isStruct || !isPointBlockedByCollider(x, z, hit.y, -0.15)) {
+          cellWalkable[idx] = 1;
+          walkableCount++;
+          connectorCount++;
+        }
+        continue;
+      }
+
       if (!isPointBlockedByCollider(x, z, hit.y, -0.05)) {
         cellWalkable[idx] = 1;
         walkableCount++;
@@ -1150,7 +1306,9 @@ export function rebuildNavGrid() {
   }
 
   playerState.navGrid.built = true;
-  console.info(`[Sunrail Nav] A* grid ready (${GRID_COLS}x${GRID_ROWS}, ${walkableCount} walkable cells, ${playerState.colliders.length} colliders).`);
+  console.info(
+    `[Sunrail Nav] A* grid ready (${GRID_COLS}x${GRID_ROWS}, ${walkableCount} walkable cells, ${connectorCount} stair/bridge/station cells, ${playerState.colliders.length} colliders).`
+  );
 }
 
 function scheduleNavGridRebuild(delayMs = 180) {
@@ -1234,10 +1392,11 @@ const NEIGHBORS_8 = [
 ];
 
 function hasClearWalkableLine(a, b) {
-  const { cellY, cellWalkable } = playerState.navGrid;
+  const { cellY, cellWalkable, cellIsConnector } = playerState.navGrid;
   const dist = Math.hypot(b.x - a.x, b.z - a.z);
   const steps = Math.max(2, Math.ceil(dist / 0.55));
   let prevY = a.y;
+  let prevConnector = false;
 
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
@@ -1250,9 +1409,14 @@ function hasClearWalkableLine(a, b) {
 
     const y = cellY[idx];
     if (!Number.isFinite(y)) return false;
-    if (Math.abs(y - prevY) > MAX_STEP_HEIGHT) return false;
-    if (isPointBlockedByCollider(x, z, y, 0.02)) return false;
+    const isConn = Boolean(cellIsConnector[idx]);
+    // Avoid string-pulling long shortcuts across stairways so character climbs straight up stairs
+    if (isConn && dist > 3.5) return false;
+    const allowedDy = (isConn || prevConnector) ? CONNECTOR_MAX_DELTA_Y : MAX_CLIMB_PER_STEP;
+    if (Math.abs(y - prevY) > allowedDy) return false;
+    if (!isConn && isPointBlockedByCollider(x, z, y, 0.02)) return false;
     prevY = y;
+    prevConnector = isConn;
   }
   return true;
 }
@@ -1279,7 +1443,7 @@ function smoothPathStringPull(rawPoints) {
 
 function computeAStarPath(startWorld, goalWorld) {
   if (!playerState.navGrid.built) rebuildNavGrid();
-  const { cellY, cellWalkable } = playerState.navGrid;
+  const { cellY, cellWalkable, cellIsConnector } = playerState.navGrid;
 
   const sRaw = worldToGrid(startWorld.x, startWorld.z);
   const gRaw = worldToGrid(goalWorld.x, goalWorld.z);
@@ -1345,20 +1509,27 @@ function computeAStarPath(startWorld, goalWorld) {
       if (closed[nIdx] || !cellWalkable[nIdx]) continue;
 
       const nY = cellY[nIdx];
-      // Allow hills, slopes & stairs while blocking sheer cliff faces (Δy > 1.1)
+      const isConnectorEdge = Boolean(cellIsConnector[cur.idx] || cellIsConnector[nIdx]);
       const dy = Math.abs(nY - curY);
-      if (dy > SHEER_CLIFF_DELTA) continue;
 
-      // Prevent diagonal corner cutting across blocked cells or cliff corners
+      // Never block staircases, bridges, ramps, or Train Station platform for steep Δy;
+      // allow hills/slopes up to maxDeltaY = 2.2 units between adjacent 1.0u grid cells
+      const maxAllowedDy = isConnectorEdge ? CONNECTOR_MAX_DELTA_Y : MAX_GRID_DELTA_Y;
+      if (dy > maxAllowedDy) continue;
+
+      // Prevent diagonal corner cutting across blocked cells or sheer cliff walls
       if (dx !== 0 && dz !== 0) {
         const c1 = gridIdx(cur.gx + dx, cur.gz);
         const c2 = gridIdx(cur.gx, cur.gz + dz);
         if (!cellWalkable[c1] || !cellWalkable[c2]) continue;
-        if (Math.abs(cellY[c1] - curY) > SHEER_CLIFF_DELTA || Math.abs(cellY[c2] - curY) > SHEER_CLIFF_DELTA) continue;
+        const c1Max = (cellIsConnector[c1] || cellIsConnector[cur.idx]) ? CONNECTOR_MAX_DELTA_Y : MAX_GRID_DELTA_Y;
+        const c2Max = (cellIsConnector[c2] || cellIsConnector[cur.idx]) ? CONNECTOR_MAX_DELTA_Y : MAX_GRID_DELTA_Y;
+        if (Math.abs(cellY[c1] - curY) > c1Max || Math.abs(cellY[c2] - curY) > c2Max) continue;
       }
 
-      // Slight gentle slope cost so characters prefer smooth stairs & level paths
-      const tentativeG = curG + stepCost + dy * 0.25;
+      // Prefer staircases, bridges & smooth level paths naturally
+      const slopePenalty = isConnectorEdge ? dy * 0.08 : dy * 0.22;
+      const tentativeG = curG + stepCost + slopePenalty;
       if (tentativeG < gScore[nIdx]) {
         gScore[nIdx] = tentativeG;
         cameFrom[nIdx] = cur.idx;
@@ -1695,6 +1866,7 @@ function commandWalkTo(goalWorld, pendingBuilding = null) {
   }
 
   playerState.pathQueue = path;
+  playerState.stuckTimer = 0;
   const finalPt = path[path.length - 1];
   spawnTargetRing(finalPt, Boolean(pendingBuilding));
   updatePathPreviewVisual();
@@ -1879,7 +2051,7 @@ function renderAccessoryTogglesUI() {
 function syncCustomizerUI() {
   const {
     catPills, modelSelect, modelList, headgearSelect,
-    swatchesTop, swatchesHair, swatchesAccent
+    swatchesSkin, swatchesTop, swatchesHair, swatchesAccent
   } = playerState.ui;
 
   const activeBodyPath = playerState.avatarConfig.modelPath || '';
@@ -1971,6 +2143,7 @@ function syncCustomizerUI() {
       : 'none';
   }
 
+  renderColorSwatchRow(swatchesSkin, 'skin');
   renderColorSwatchRow(swatchesTop, 'top');
   renderColorSwatchRow(swatchesHair, 'hair');
   renderColorSwatchRow(swatchesAccent, 'accent');
@@ -2000,6 +2173,7 @@ function bindPlayerUI() {
     modelSelect: document.getElementById('avatar-model-select'),
     modelList: document.getElementById('avatar-model-list'),
     headgearSelect: document.getElementById('avatar-headgear-select'),
+    swatchesSkin: document.getElementById('avatar-swatches-skin'),
     swatchesTop: document.getElementById('avatar-swatches-top'),
     swatchesHair: document.getElementById('avatar-swatches-hair'),
     swatchesAccent: document.getElementById('avatar-swatches-accent'),
@@ -2027,7 +2201,7 @@ function bindPlayerUI() {
   });
 
   playerState.ui.btnResetAvatar?.addEventListener('click', () => {
-    playerState.avatarConfig.colors = { top: null, hair: null, accent: null };
+    playerState.avatarConfig.colors = { skin: DEFAULT_SKIN_HEX, top: null, hair: null, accent: null };
     playerState.avatarConfig.hiddenAccessories = [];
     equipHeadgear(null);
     saveAvatarConfig();
@@ -2096,7 +2270,7 @@ export function updatePlayer(delta, elapsed) {
 
   updateTargetRings(dt);
 
-  // 1. Follow Smoothed A* Waypoint Queue
+  // 1. Follow Smoothed A* Waypoint Queue with High-Origin Ground Snap (+3.5) & Anti-Stuck Steering
   let isMoving = false;
   if (playerState.pathQueue.length > 0 && !isBuildModeOn()) {
     const wp = playerState.pathQueue[0];
@@ -2104,9 +2278,12 @@ export function updatePlayer(delta, elapsed) {
     const dz = wp.z - root.position.z;
     const distXZ = Math.hypot(dx, dz);
 
-    const arriveDist = playerState.pathQueue.length > 1 ? 0.38 : 0.24;
+    const isIntermediate = playerState.pathQueue.length > 1;
+    const arriveDist = isIntermediate ? WAYPOINT_ARRIVAL_RADIUS : FINAL_ARRIVAL_RADIUS;
+
     if (distXZ <= arriveDist) {
       playerState.pathQueue.shift();
+      playerState.stuckTimer = 0;
       if (playerState.pathQueue.length === 0) {
         clearPathPreview();
         if (playerState.pendingBuilding) {
@@ -2124,33 +2301,53 @@ export function updatePlayer(delta, elapsed) {
       const desiredX = root.position.x + (dx / distXZ) * step;
       const desiredZ = root.position.z + (dz / distXZ) * step;
 
-      const slid = resolveSlidingCollision(desiredX, desiredZ, root.position.y);
+      // Cast from high origin (root.y + 3.5) so steep stair risers & sloped hills never clip above the ray!
+      const rawTerrain = sampleTerrainAt(desiredX, desiredZ, root.position.y + GROUND_RAY_ORIGIN_OFFSET);
+      const onConnector = Boolean(rawTerrain?.isConnector);
+      // Avoid collider snagging on narrow stair rails/landings when explicitly on a staircase/bridge connector
+      const slid = onConnector
+        ? { x: desiredX, z: desiredZ }
+        : resolveSlidingCollision(desiredX, desiredZ, root.position.y);
 
-      // Raycast from just above head height (root.y + 1.35) so we climb stairs/slopes smoothly
-      // AND stay cleanly under Village Market awnings / Train Station roofs!
-      const terrain = sampleTerrainAt(slid.x, slid.z, root.position.y + 1.35);
+      const terrain = onConnector
+        ? rawTerrain
+        : sampleTerrainAt(slid.x, slid.z, root.position.y + GROUND_RAY_ORIGIN_OFFSET);
+
       const deltaY = terrain ? (terrain.y - root.position.y) : 99;
-      const blockedByCliff = !terrain || deltaY > SHEER_CLIFF_DELTA || deltaY < -SHEER_CLIFF_DELTA;
+      const maxAllowedStepDy = (terrain?.isConnector || onConnector) ? CONNECTOR_MAX_DELTA_Y : MAX_GRID_DELTA_Y;
+      const blockedByCliff = !terrain || Math.abs(deltaY) > maxAllowedStepDy;
 
       if (!blockedByCliff) {
         const actualMove = Math.hypot(slid.x - root.position.x, slid.z - root.position.z);
         if (actualMove > 0.004) {
           root.position.x = slid.x;
           root.position.z = slid.z;
-          // Smooth vertical interpolation up hills, slopes, staircases & bridges (clamped by maxStepHeight per step)
-          const clampedTargetY = root.position.y + THREE.MathUtils.clamp(deltaY, -MAX_STEP_HEIGHT, MAX_STEP_HEIGHT);
+
+          // Smooth upward/downward climbing clamped cleanly to maxClimbPerStep = 1.25
+          const clampedTargetY = root.position.y + THREE.MathUtils.clamp(deltaY, -MAX_CLIMB_PER_STEP, MAX_CLIMB_PER_STEP);
           root.position.y = THREE.MathUtils.lerp(root.position.y, clampedTargetY, Math.min(1, dt * 18));
 
           const targetAngle = Math.atan2(slid.x - prevX, slid.z - prevZ);
           root.rotation.y += shortestAngleDelta(root.rotation.y, targetAngle) * Math.min(1, dt * 13);
           isMoving = true;
+          playerState.stuckTimer = 0;
+        } else {
+          playerState.stuckTimer += dt;
+        }
+      } else {
+        playerState.stuckTimer += dt;
+      }
+
+      // Gentle anti-stuck recovery: advance past intermediate stair-edge waypoints instead of hanging
+      if (playerState.stuckTimer > 0.22) {
+        playerState.stuckTimer = 0;
+        if (playerState.pathQueue.length > 1) {
+          playerState.pathQueue.shift();
+          updatePathPreviewVisual();
         } else {
           playerState.pathQueue = [];
           clearPathPreview();
         }
-      } else {
-        playerState.pathQueue = [];
-        clearPathPreview();
       }
     }
   }
