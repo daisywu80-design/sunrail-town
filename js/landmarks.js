@@ -17,6 +17,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const ACTIVE_LANDMARK_GLBS = Object.freeze({
   lighthouse: './assets/landmarks/Lighthouse by Poly by Google - bk72ChfpGo-.glb'
@@ -182,9 +183,15 @@ export function resetAllLandmarks() {
 }
 
 const landmarkLoader = new GLTFLoader();
+landmarkLoader.setMeshoptDecoder(MeshoptDecoder);
 
-function loadGroundedLandmarkGLB(modelPath, targetHeight) {
+async function loadGroundedLandmarkGLB(modelPath, targetHeight) {
   const url = encodeURI(modelPath);
+  try {
+    await MeshoptDecoder?.ready;
+  } catch {
+    // Continue even if ready promise is absent
+  }
   return new Promise((resolve, reject) => {
     landmarkLoader.load(
       url,

@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { townContext, getBuiltinEditables } from './town.js';
 import { isInteriorActive, isEnterableInteriorId, enterInterior } from './interiors.js';
 import { on, startTimer, selectPreset, state as gameState, getTimerSnapshot } from './state.js';
@@ -246,6 +247,7 @@ charLoadingManager.onError = (url) => {
 };
 
 const charLoader = new GLTFLoader(charLoadingManager);
+charLoader.setMeshoptDecoder(MeshoptDecoder);
 const charTemplateCache = new Map();
 
 const raycaster = new THREE.Raycaster();
@@ -599,7 +601,7 @@ function loadCharacterAsset(modelPath) {
     return charTemplateCache.get(url);
   }
 
-  const promise = new Promise((resolve) => {
+  const promise = Promise.resolve(MeshoptDecoder?.ready).catch(() => {}).then(() => new Promise((resolve) => {
     charLoader.load(
       url,
       (gltf) => {
@@ -616,7 +618,7 @@ function loadCharacterAsset(modelPath) {
         resolve(createFallbackAvatar());
       }
     );
-  });
+  }));
 
   charTemplateCache.set(url, promise);
   return promise;

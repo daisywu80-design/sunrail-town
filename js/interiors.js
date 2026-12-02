@@ -15,6 +15,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { townContext } from './town.js';
 import { on, startTimer, selectPreset, state as gameState, getTimerSnapshot } from './state.js';
@@ -36,6 +37,7 @@ interiorLoadingManager.onError = (url) => {
 };
 
 const interiorLoader = new GLTFLoader(interiorLoadingManager);
+interiorLoader.setMeshoptDecoder(MeshoptDecoder);
 const modelCache = new Map(); // encodedUrl -> THREE.Group (parsed template scene)
 const inflightLoads = new Map(); // encodedUrl -> Promise<THREE.Group>
 
@@ -225,7 +227,12 @@ function markProceduralGroup(group) {
    + In-Memory `modelCache`
    ========================================================= */
 
-function loadSingleGLB(url) {
+async function loadSingleGLB(url) {
+  try {
+    await MeshoptDecoder?.ready;
+  } catch {
+    // Continue even if ready promise is absent
+  }
   return new Promise((resolve, reject) => {
     let settled = false;
     const timer = window.setTimeout(() => {

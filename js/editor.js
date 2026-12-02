@@ -13,6 +13,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import {
   townContext,
   EDITABLE_TERRAIN_DEFS,
@@ -257,6 +258,7 @@ loadingManager.onError = (url) => {
 };
 
 const loader = new GLTFLoader(loadingManager);
+loader.setMeshoptDecoder(MeshoptDecoder);
 const modelCache = new Map();
 
 const raycaster = new THREE.Raycaster();
@@ -965,7 +967,7 @@ function loadModelTemplate(modelPath) {
 
   trimModelCacheIfNeeded();
 
-  const promise = new Promise((resolve) => {
+  const promise = Promise.resolve(MeshoptDecoder?.ready).catch(() => {}).then(() => new Promise((resolve) => {
     loader.load(
       url,
       async (gltf) => {
@@ -989,7 +991,7 @@ function loadModelTemplate(modelPath) {
         resolve(createFallbackMesh(normalized));
       }
     );
-  });
+  }));
 
   modelCache.set(url, promise);
   return promise;
