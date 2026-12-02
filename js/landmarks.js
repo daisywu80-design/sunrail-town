@@ -808,7 +808,7 @@ function buildCoastalLighthouse(seHeadlandParent) {
   // Load user's Lighthouse .glb at (34.2, 1.2, 16.4), ~12.5u tall, with subtle warm lantern beacon glow
   const lh = new THREE.Group();
   lh.name = 'hero-glb-lighthouse';
-  lh.position.set(34.2, 1.2, 16.4);
+  lh.position.set(34.0, 1.2, 19.2);
 
   const beaconRig = new THREE.Group();
   beaconRig.position.y = 10.6;
@@ -864,7 +864,7 @@ function buildCoastalLighthouse(seHeadlandParent) {
    Placed directly ON the wooden dock boardwalk (Y = -0.35) at the base of the SE headland
    ========================================================= */
 
-function buildHarborBoathouse(parent, pos = { x: 27.8, y: -0.35, z: 23.6 }) {
+function buildHarborBoathouse(parent, pos = { x: 28.4, y: -0.35, z: 22.6 }) {
   const group = new THREE.Group();
   group.name = 'hero-harbor-boathouse';
   group.position.set(pos.x, pos.y, pos.z);
@@ -972,11 +972,11 @@ function buildHarborBoathouse(parent, pos = { x: 27.8, y: -0.35, z: 23.6 }) {
    5. Bobbing Yellow Vintage Seaplane (Moored Beside SE Pier)
    ========================================================= */
 
-function buildYellowSeaplane(parent, pos = { x: 40.8, y: -0.52, z: 41.2 }) {
+function buildYellowSeaplane(parent, pos = { x: 36.0, y: -0.52, z: 36.2 }) {
   const outer = new THREE.Group();
   outer.name = 'hero-yellow-seaplane';
   outer.position.set(pos.x, pos.y, pos.z);
-  outer.rotation.y = -0.52;
+  outer.rotation.y = -0.58;
 
   // Inner bobGroup animates gently while outer stays freely editable in Map Builder
   const plane = new THREE.Group();
@@ -1191,8 +1191,8 @@ export function initLandmarks({
   const clocktower = buildBrickClocktower(islandGroup, { x: 6.8, y: 0.06, z: -7.8 });
   const farm = buildHarvestFarmEnsemble(farmParent);
   const lighthouse = buildCoastalLighthouse(seHeadlandParent);
-  const boathouse = buildHarborBoathouse(islandGroup, { x: 27.8, y: -0.35, z: 23.6 });
-  const seaplane = buildYellowSeaplane(islandGroup, { x: 40.8, y: -0.52, z: 41.2 });
+  const boathouse = buildHarborBoathouse(islandGroup, { x: 28.4, y: -0.35, z: 22.6 });
+  const seaplane = buildYellowSeaplane(islandGroup, { x: 36.0, y: -0.52, z: 36.2 });
   const sakura = typeof evaluateEastSlopeY === 'function'
     ? buildEastHillSakuraGrove(eastSlopeParent, evaluateEastSlopeY)
     : null;

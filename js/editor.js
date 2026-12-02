@@ -42,7 +42,7 @@ const TERRAIN_SAVE_KEY = 'sunrail_town_terrain_v1';
 const BUILTINS_SAVE_KEY = 'sunrail_town_builtins_v1';
 const LEGACY_LANDMARKS_SAVE_KEY = 'sunrail_town_landmarks_v1';
 const SURFACES_SAVE_KEY = 'sunrail_town_surfaces_v1';
-const SCULPT_SAVE_KEY = 'sunrail_town_sculpt_v1';
+const SCULPT_SAVE_KEY = 'sunrail_town_sculpt_v2';
 const EXTRA_FOLDERS_CACHE_KEY = 'sunrail_town_extra_folders_v1';
 const DEFAULT_GITHUB_REPO = 'daisywu80-design/sunrail-town';
 const EXTRA_GITHUB_FOLDERS = Object.freeze([
@@ -227,6 +227,8 @@ const editorState = {
   sculptBrushRing: null,
   sculptUndoStack: [],
   mode: 'select', // 'select' | 'place' | 'move'
+  moveLockY: false,
+  movePlaneY: 0,
   catalog: [],
   categories: ['All'],
   categoryCounts: new Map(),
@@ -1329,7 +1331,7 @@ function refreshSelectionBox() {
   }
 }
 
-function mutateSelected({ dRotY = 0, dScale = 0, dY = 0, resetY = false } = {}) {
+function mutateSelected({ dRotY = 0, dScale = 0, dX = 0, dY = 0, dZ = 0, resetY = false } = {}) {
   const target = editorState.mode === 'place' ? editorState.ghostGroup : editorState.selectedItem?.object;
   if (!target) return;
 
@@ -1364,6 +1366,14 @@ function mutateSelected({ dRotY = 0, dScale = 0, dY = 0, resetY = false } = {}) 
     } else {
       target.position.y = round3(target.position.y + dY);
     }
+  }
+
+  if ((dX !== 0 || dZ !== 0) && editorState.mode !== 'place') {
+    const wp = new THREE.Vector3();
+    target.getWorldPosition(wp);
+    wp.x = round3(wp.x + dX);
+    wp.z = round3(wp.z + dZ);
+    setObjectWorldPosition(target, wp);
   }
 
   if (editorState.selectedItem?.isBuiltinEditable) {
@@ -1412,13 +1422,56 @@ function isObjectVisibleInHierarchy(obj) {
   return true;
 }
 
-function raycastGround(clientX, clientY) {
+function isDescendantOf(obj, ancestor) {
+  if (!ancestor) return false;
+  let cur = obj;
+  while (cur) {
+    if (cur === ancestor) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
+
+function raycastGround(clientX, clientY, excludeRoot = null) {
   if (!townContext.camera || !townContext.groundMeshes?.length) return null;
   updatePointerNDC(clientX, clientY);
   raycaster.setFromCamera(pointerNDC, townContext.camera);
   const hits = raycaster.intersectObjects(townContext.groundMeshes, true);
-  const validHit = hits.find((h) => isObjectVisibleInHierarchy(h.object));
+  const validHit = hits.find(
+    (h) => isObjectVisibleInHierarchy(h.object) && !isDescendantOf(h.object, excludeRoot)
+  );
   return validHit ? validHit.point : null;
+}
+
+function getMoveTargetPoint(clientX, clientY, item) {
+  if (!item?.object) return null;
+  const obj = item.object;
+  const worldPos = new THREE.Vector3();
+  obj.getWorldPosition(worldPos);
+  const planeY = Number.isFinite(editorState.movePlaneY) ? editorState.movePlaneY : worldPos.y;
+
+  // Water/bridge/pier structures or Lock-Y mode glide smoothly on a horizontal plane over both land & ocean
+  const isWaterBound =
+    item.id === 'landmark_seaplane' ||
+    item.id === 'struct_harbor_pier' ||
+    item.id === 'struct_bridge_upper' ||
+    item.id === 'struct_bridge_lower' ||
+    item.id === 'struct_stone_viaduct';
+
+  if (editorState.moveLockY || isWaterBound) {
+    const planePt = raycastHorizontalPlane(clientX, clientY, planeY);
+    if (planePt) {
+      planePt.y = planeY;
+      return planePt;
+    }
+  }
+
+  // Otherwise raycast terrain excluding self, falling back seamlessly to horizontal plane over ocean
+  const groundPt = raycastGround(clientX, clientY, obj);
+  if (groundPt) return groundPt;
+  const fallbackPt = raycastHorizontalPlane(clientX, clientY, planeY);
+  if (fallbackPt) fallbackPt.y = planeY;
+  return fallbackPt;
 }
 
 function raycastDownToGround(x, z) {
@@ -1625,7 +1678,7 @@ function onCanvasPointerMove(e) {
       editorState.ghostGroup.visible = false;
     }
   } else if (editorState.mode === 'move' && editorState.selectedItem) {
-    const pt = raycastGround(e.clientX, e.clientY);
+    const pt = getMoveTargetPoint(e.clientX, e.clientY, editorState.selectedItem);
     if (pt) {
       setObjectWorldPosition(editorState.selectedItem.object, pt);
       refreshSelectionBox();
@@ -1703,7 +1756,7 @@ function onCanvasPointerUp(e) {
   }
 
   if (editorState.mode === 'move' && editorState.selectedItem) {
-    const pt = raycastGround(e.clientX, e.clientY);
+    const pt = getMoveTargetPoint(e.clientX, e.clientY, editorState.selectedItem);
     if (pt) {
       setObjectWorldPosition(editorState.selectedItem.object, pt);
       refreshSelectionBox();
@@ -1749,6 +1802,18 @@ function onKeyDown(e) {
   } else if (key === 'f') {
     e.preventDefault();
     mutateSelected({ dY: -0.25 });
+  } else if (e.key === 'ArrowLeft' && editorState.selectedItem) {
+    e.preventDefault();
+    mutateSelected({ dX: e.shiftKey ? -0.1 : -0.5 });
+  } else if (e.key === 'ArrowRight' && editorState.selectedItem) {
+    e.preventDefault();
+    mutateSelected({ dX: e.shiftKey ? 0.1 : 0.5 });
+  } else if (e.key === 'ArrowUp' && editorState.selectedItem) {
+    e.preventDefault();
+    mutateSelected({ dZ: e.shiftKey ? -0.1 : -0.5 });
+  } else if (e.key === 'ArrowDown' && editorState.selectedItem) {
+    e.preventDefault();
+    mutateSelected({ dZ: e.shiftKey ? 0.1 : 0.5 });
   } else if ((key === 'delete' || key === 'backspace') && editorState.selectedItem) {
     e.preventDefault();
     deleteSelected();
@@ -2232,7 +2297,12 @@ function buildEditorUI() {
           <span id="inspector-coords" class="inspector-coords">Y: 0.0 · 0° · 1.0x</span>
         </div>
         <div class="inspector-controls">
-          <button type="button" id="insp-move" class="ed-btn ed-btn-soft" title="Tap island to relocate">Move</button>
+          <button type="button" id="insp-move" class="ed-btn ed-btn-soft" title="Glide over land or water to relocate">Move</button>
+          <button type="button" id="insp-lock-y" class="ed-btn ed-btn-soft" title="Keep height fixed while moving">Lock Y</button>
+          <button type="button" id="insp-nudge-w" class="ed-btn ed-btn-soft" title="Nudge West (←)">←</button>
+          <button type="button" id="insp-nudge-e" class="ed-btn ed-btn-soft" title="Nudge East (→)">→</button>
+          <button type="button" id="insp-nudge-n" class="ed-btn ed-btn-soft" title="Nudge North (↑)">↑</button>
+          <button type="button" id="insp-nudge-s" class="ed-btn ed-btn-soft" title="Nudge South (↓)">↓</button>
           <button type="button" id="insp-y-down" class="ed-btn ed-btn-soft" title="Lower Y (F)">Y−</button>
           <button type="button" id="insp-y-up" class="ed-btn ed-btn-soft" title="Raise Y (R)">Y+</button>
           <button type="button" id="insp-rot-l" class="ed-btn ed-btn-soft" title="Rotate Left (Q)">↺ Q</button>
@@ -2296,6 +2366,11 @@ function buildEditorUI() {
     inspName: root.querySelector('#inspector-name'),
     inspCoords: root.querySelector('#inspector-coords'),
     inspMove: root.querySelector('#insp-move'),
+    inspLockY: root.querySelector('#insp-lock-y'),
+    inspNudgeW: root.querySelector('#insp-nudge-w'),
+    inspNudgeE: root.querySelector('#insp-nudge-e'),
+    inspNudgeN: root.querySelector('#insp-nudge-n'),
+    inspNudgeS: root.querySelector('#insp-nudge-s'),
     inspYDown: root.querySelector('#insp-y-down'),
     inspYUp: root.querySelector('#insp-y-up'),
     inspRotL: root.querySelector('#insp-rot-l'),
@@ -2488,14 +2563,35 @@ function buildEditorUI() {
   // Inspector controls
   editorState.ui.inspMove.addEventListener('click', () => {
     if (!editorState.selectedItem) return;
-    editorState.mode = editorState.mode === 'move' ? 'select' : 'move';
+    const enteringMove = editorState.mode !== 'move';
+    editorState.mode = enteringMove ? 'move' : 'select';
+    if (enteringMove) {
+      const wp = new THREE.Vector3();
+      editorState.selectedItem.object.getWorldPosition(wp);
+      editorState.movePlaneY = wp.y;
+    }
     updateStatusBanner(
       editorState.mode === 'move'
-        ? `Move: tap anywhere on the island to place ${editorState.selectedItem.name}`
+        ? `Move: glide over land or ocean & click to place ${editorState.selectedItem.name}`
         : `Selected: ${editorState.selectedItem.name}`
     );
     updateInspectorUI();
   });
+
+  editorState.ui.inspLockY.addEventListener('click', () => {
+    editorState.moveLockY = !editorState.moveLockY;
+    if (editorState.selectedItem) {
+      const wp = new THREE.Vector3();
+      editorState.selectedItem.object.getWorldPosition(wp);
+      editorState.movePlaneY = wp.y;
+    }
+    updateInspectorUI();
+  });
+
+  editorState.ui.inspNudgeW.addEventListener('click', () => mutateSelected({ dX: -0.5 }));
+  editorState.ui.inspNudgeE.addEventListener('click', () => mutateSelected({ dX: 0.5 }));
+  editorState.ui.inspNudgeN.addEventListener('click', () => mutateSelected({ dZ: -0.5 }));
+  editorState.ui.inspNudgeS.addEventListener('click', () => mutateSelected({ dZ: 0.5 }));
 
   editorState.ui.inspYDown.addEventListener('click', () => mutateSelected({ dY: -0.25 }));
   editorState.ui.inspYUp.addEventListener('click', () => mutateSelected({ dY: 0.25 }));
@@ -2654,7 +2750,10 @@ function updateStatusBanner(text) {
 }
 
 function updateInspectorUI() {
-  const { inspector, inspName, inspCoords, inspMove, inspDelete } = editorState.ui;
+  const {
+    inspector, inspName, inspCoords, inspMove, inspLockY,
+    inspNudgeW, inspNudgeE, inspNudgeN, inspNudgeS, inspDelete
+  } = editorState.ui;
   if (!inspector) return;
 
   const isPlacing = editorState.mode === 'place' && editorState.activeAsset;
@@ -2671,16 +2770,23 @@ function updateInspectorUI() {
     inspName.textContent = `Placing: ${editorState.activeAsset.name}`;
     const deg = Math.round((editorState.ghostRotationY * 180) / Math.PI);
     inspCoords.textContent = `ΔY: ${editorState.ghostYOffset.toFixed(1)} · ${deg}° · ${editorState.ghostScale.toFixed(2)}x`;
-    inspMove.hidden = true;
-    inspDelete.hidden = true;
+    [inspMove, inspLockY, inspNudgeW, inspNudgeE, inspNudgeN, inspNudgeS, inspDelete].forEach((b) => {
+      if (b) b.hidden = true;
+    });
   } else {
     const obj = item.object;
     inspName.textContent = item.isBuiltinEditable ? `${item.name} (${item.category === 'landmark' ? 'Landmark' : 'Structure'})` : item.name;
     const deg = Math.round((obj.rotation.y * 180) / Math.PI);
     inspCoords.textContent = `Y: ${obj.position.y.toFixed(2)} · ${deg}° · ${obj.scale.x.toFixed(2)}x`;
-    inspMove.hidden = false;
+    [inspMove, inspLockY, inspNudgeW, inspNudgeE, inspNudgeN, inspNudgeS, inspDelete].forEach((b) => {
+      if (b) b.hidden = false;
+    });
     inspMove.textContent = editorState.mode === 'move' ? 'Cancel Move' : 'Move';
-    inspDelete.hidden = false;
+    if (inspLockY) {
+      inspLockY.textContent = editorState.moveLockY ? 'Y Locked' : 'Lock Y';
+      inspLockY.style.background = editorState.moveLockY ? 'var(--accent-sage)' : '';
+      inspLockY.style.color = editorState.moveLockY ? '#fffdf8' : '';
+    }
   }
 }
 
