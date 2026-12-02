@@ -135,12 +135,77 @@
       outline: none;
     }
 
+    .avatar-search {
+      width: 100%;
+      min-height: 30px;
+      padding: 5px 9px;
+      border-radius: 9px;
+      border: 1px solid rgba(52, 41, 35, 0.16);
+      background: rgba(255, 255, 255, 0.92);
+      color: var(--ink-primary);
+      font-size: 0.78rem;
+      outline: none;
+    }
+
+    .avatar-search:focus {
+      border-color: var(--accent-sage);
+    }
+
     .avatar-model-pills {
       display: flex;
-      gap: 5px;
+      gap: 4px;
       overflow-x: auto;
       padding-bottom: 2px;
       scrollbar-width: thin;
+    }
+
+    .avatar-model-list {
+      max-height: 152px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-right: 2px;
+      overscroll-behavior: contain;
+    }
+
+    .avatar-list-item {
+      appearance: none;
+      border: 1px solid rgba(52, 41, 35, 0.08);
+      border-radius: 9px;
+      padding: 5px 8px;
+      background: rgba(255, 255, 255, 0.8);
+      color: var(--ink-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .avatar-list-item:hover {
+      background: #ffffff;
+    }
+
+    .avatar-list-item.is-active {
+      background: rgba(60, 110, 92, 0.16);
+      border-color: var(--accent-sage);
+    }
+
+    .avatar-item-name {
+      font-size: 0.76rem;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .avatar-item-tag {
+      flex: 0 0 auto;
+      font-size: 0.66rem;
+      font-weight: 700;
+      color: var(--ink-muted);
     }
 
     .avatar-model-pill,
@@ -352,9 +417,22 @@
     </div>
 
     <div class="avatar-section">
-      <label class="avatar-label" for="avatar-model-select">Character Model</label>
+      <label class="avatar-label" for="avatar-model-select">Character &amp; Outfit Picker</label>
       <select id="avatar-model-select" class="avatar-select" aria-label="Select Character Model"></select>
-      <div id="avatar-model-pills" class="avatar-model-pills"></div>
+      <input
+        type="search"
+        id="avatar-search"
+        class="avatar-search"
+        placeholder="Search characters, animals, hats..."
+        autocomplete="off"
+      />
+      <div id="avatar-cat-pills" class="avatar-model-pills" role="tablist" aria-label="Character Categories"></div>
+      <div id="avatar-model-list" class="avatar-model-list"></div>
+    </div>
+
+    <div class="avatar-section">
+      <label class="avatar-label" for="avatar-headgear-select">🎩 Hat / Hair Attachment</label>
+      <select id="avatar-headgear-select" class="avatar-select" aria-label="Attach Standalone Hat or Hair"></select>
     </div>
 
     <div class="avatar-section">

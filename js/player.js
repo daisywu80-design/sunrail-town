@@ -1,17 +1,7 @@
 /**
- * Sunrail Town — AoE2-Style Point-and-Click Character Movement,
- * Live Avatar Customizer & Interactive Building Door Prep
- * Chapter 2, Step 5A
- *
- * Features:
- * 1. Fetches ./data/character_catalog.json (safe stylized fallback avatar if empty/offline)
- * 2. Loads selected character via GLTFLoader + encodeURI(...) with SRGBColorSpace & ~1.75u height normalization
- * 3. THREE.AnimationMixer with automatic Idle/Walk/Wave clip detection + procedural walk-bob fallback
- * 4. AoE2 click/tap-to-walk on walkable terrain with pulsing emerald/gold target ring,
- *    stair/bridge elevation raycasting, ocean water blocking, and smooth sliding obstacle avoidance
- * 5. Free RTS camera preserved + HUD "🎯 Follow" toggle + double-click/tap character to center camera
- * 6. Live Avatar Customizer drawer (model selector, Top/Hair/Accent swatches, accessory toggles, localStorage save)
- * 7. Clicking major buildings walks player to front entrance & shows floating "🚪 Enter Building" pill (Step 5B hook)
+ * Sunrail Town — AoE2-Style A* Pathfinding, Smooth Hill/Stair Climbing,
+ * Walkable Village Market & Train Station, 52-Model Character Picker & Hat/Hair Attachment
+ * Chapter 2, Step 5A Upgrade
  */
 
 import * as THREE from 'three';
@@ -22,11 +12,21 @@ import { on } from './state.js';
 const CHARACTER_CATALOG_URL = './data/character_catalog.json';
 const AVATAR_SAVE_KEY = 'sunrail_player_avatar';
 const TARGET_CHAR_HEIGHT = 1.75;
-const WALK_SPEED = 6.8;
-const PLAYER_RADIUS = 0.52;
+const WALK_SPEED = 7.0;
+const PLAYER_RADIUS = 0.48;
+const MAX_STEP_HEIGHT = 0.85;
+const SHEER_CLIFF_DELTA = 1.1;
+const MIN_WATER_Y = -0.15;
 const DRAG_THRESHOLD_PX = 7;
 const DOUBLE_TAP_MS = 320;
 const SPAWN_POS = Object.freeze({ x: 0, y: 0.1, z: 4 });
+
+// 1.0-unit resolution A* navigation grid covering the 96 x 84 island
+const GRID_MIN_X = -48;
+const GRID_MIN_Z = -42;
+const GRID_COLS = 96;
+const GRID_ROWS = 84;
+const GRID_CELL_SIZE = 1.0;
 
 // Major enterable buildings (ready for Step 5B pocket room interiors)
 const ENTERABLE_BUILDINGS = Object.freeze([
@@ -72,14 +72,17 @@ const COLOR_SWATCHES = Object.freeze({
   ]
 });
 
+const HEADGEAR_FILE_REGEX = /(hat|hair|helmet|cap|crown|beret|beanie)/i;
+const ANIMAL_FILE_REGEX = /(^|[\s/_-])(pug|cow|dog|cat|sheep|pig|chicken|horse|wolf|fox|bear|deer|duck|bird|bunny|rabbit|frog|bull|alpaca|donkey|goat|llama|stag|husky|shiba|fox|panda|lion|tiger|elephant|monkey|penguin|owl|turtle)([\s/_.-]|$)/i;
+const WALKABLE_BUILDING_REGEX = /(village[\s_-]*market|train[\s_-]*station)/i;
+const WALKABLE_DECK_REGEX = /(bridge|harbor|pier|boardwalk|dock|ramp|step|stair|jetty|plank|quay|apron|market|station|platform)/i;
+
 const ACCESSORY_REGEX = /(hat|cap|helmet|beanie|beret|crown|glasses|shades|goggle|backpack|bag|pack|satchel|cape|cloak|scarf|prop|tool|umbrella|wing|bow)/i;
 const SLOT_REGEX = Object.freeze({
   hair: /(hair|hat|cap|helmet|beanie|beret|headgear|hood|ponytail|bangs|eyebrow|head_acc)/i,
   top: /(shirt|top|torso|jacket|coat|dress|vest|sweater|apron|outfit|cloth|tunic|hoodie|suit|robe|chest|upper)/i,
   accent: /(pant|leg|trouser|short|skirt|shoe|boot|foot|feet|belt|scarf|tie|glove|sleeve|trim|accent|bag|pack|cape|lower)/i
 });
-
-const WALKABLE_WATER_MESH_REGEX = /(bridge|harbor|pier|boardwalk|dock|ramp|step|stair|jetty|plank|quay|apron)/i;
 
 // Dedicated LoadingManager so missing external character textures log cleanly without crashing
 const loggedMissingCharTex = new Set();
@@ -91,24 +94,33 @@ charLoadingManager.onError = (url) => {
 };
 
 const charLoader = new GLTFLoader(charLoadingManager);
-const charTemplateCache = new Map(); // normalizedUrl -> Promise<{ scene, animations }>
+const charTemplateCache = new Map();
 
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
 const downDir = new THREE.Vector3(0, -1, 0);
 const tmpVecA = new THREE.Vector3();
 const tmpVecB = new THREE.Vector3();
+const tmpNorm = new THREE.Vector3();
+const tmpMat3 = new THREE.Matrix3();
 const tmpBox = new THREE.Box3();
 const tmpSize = new THREE.Vector3();
 const tmpCenter = new THREE.Vector3();
 
 const playerState = {
   initialized: false,
-  catalog: [], // [{ name, path, category }]
+  catalog: [], // [{ name, path, category: 'People' | 'Animals' | 'Hats/Hair' }]
+  headgearCatalog: [],
+  filterCategory: 'All', // 'All' | 'People' | 'Animals' | 'Hats/Hair'
+  searchQuery: '',
   avatarConfig: loadSavedAvatarConfig(),
-  root: null, // World-positioned player anchor
-  visualPivot: null, // Holds active avatar model (allows procedural walk-bob without drifting Y)
+
+  root: null,
+  visualPivot: null,
   activeModel: null,
+  headAnchor: null,
+  attachedHeadgear: null,
+  headgearMaterials: [],
   mixer: null,
   actions: { idle: null, walk: null, wave: null },
   currentAnim: 'idle',
@@ -116,28 +128,34 @@ const playerState = {
   walkPhase: 0,
   hasSkeletalWalk: false,
   slotMaterials: { top: [], hair: [], accent: [] },
-  accessories: [], // [{ key, label, meshes: [] }]
+  accessories: [],
 
-  // Movement & AoE2 Waypoint
-  targetPos: null, // THREE.Vector3 | null
-  pendingBuilding: null, // { id, name, interiorId, doorPos, facePos, object }
+  // A* Pathfinding Grid & Active Route
+  navGrid: {
+    built: false,
+    cellY: new Float32Array(GRID_COLS * GRID_ROWS),
+    cellWalkable: new Uint8Array(GRID_COLS * GRID_ROWS),
+    rebuildTimeout: null
+  },
+  pathQueue: [], // Array<THREE.Vector3>
+  pathLine: null,
+  pathDots: null,
+  pendingBuilding: null,
   activeDoorPrompt: null,
-  targetRings: [], // [{ group, age, duration }]
+  targetRings: [],
   colliders: [],
-  colliderRefreshTimer: 0,
 
   // Camera follow & focus
   followCamera: false,
-  cameraCenterAnim: null, // { startTarget, endTarget, startCam, endCam, elapsed, duration }
+  cameraCenterAnim: null,
   lastPlayerTapTime: 0,
 
-  // Pointer tracking (distinguishes single taps from camera drags or pinch-zoom)
+  // Pointer tracking
   activePointers: new Set(),
   pointerDownPos: null,
   pointerDownId: null,
   pointerWasMultiTouch: false,
 
-  // UI handles
   drawerOpen: false,
   ui: {}
 };
@@ -149,6 +167,7 @@ const playerState = {
 function createDefaultAvatarConfig() {
   return {
     modelPath: null,
+    headgearPath: null,
     colors: { top: null, hair: null, accent: null },
     hiddenAccessories: []
   };
@@ -163,6 +182,7 @@ function loadSavedAvatarConfig() {
     if (!parsed || typeof parsed !== 'object') return defaults;
     return {
       modelPath: typeof parsed.modelPath === 'string' ? parsed.modelPath : null,
+      headgearPath: typeof parsed.headgearPath === 'string' ? parsed.headgearPath : null,
       colors: {
         top: typeof parsed.colors?.top === 'string' ? parsed.colors.top : null,
         hair: typeof parsed.colors?.hair === 'string' ? parsed.colors.hair : null,
@@ -186,7 +206,8 @@ function saveAvatarConfig() {
 }
 
 /* =========================================================
-   Path Helpers & Character Catalog Loader
+   Name Sanitizer (Fixes PowerShell Case-Insensitive Spacing)
+   & Character Catalog Classifier (People / Animals / Hats/Hair)
    ========================================================= */
 
 function safeDecodeURI(str) {
@@ -206,53 +227,74 @@ function normalizeModelPath(rawPath) {
   return `./${str}`;
 }
 
-function cleanCharacterName(pathStr, explicitName) {
-  if (explicitName && typeof explicitName === 'string' && explicitName.trim()) {
-    return explicitName.trim();
-  }
-  const file = safeDecodeURI(String(pathStr).split('/').pop() || 'Traveler');
-  return file
+/**
+ * Sanitizes broken PowerShell-spaced names like "B as eC ha ra ct er" -> "Base Character"
+ * by detecting fragmented short tokens and re-deriving cleanly from the filename with
+ * a strict case-sensitive CamelCase splitter.
+ */
+function sanitizeCharacterDisplayName(pathStr, explicitName) {
+  const rawName = typeof explicitName === 'string' ? explicitName.trim() : '';
+  const tokens = rawName ? rawName.split(/\s+/).filter(Boolean) : [];
+  const shortTokens = tokens.filter((t) => t.length <= 2).length;
+  const avgLen = tokens.length > 0 ? tokens.reduce((s, t) => s + t.length, 0) / tokens.length : 0;
+  const looksCorrupted =
+    !rawName ||
+    (tokens.length >= 3 && (shortTokens / tokens.length >= 0.45 || avgLen < 3.0)) ||
+    /[a-z]\s+[a-z]{1,2}\s+[a-z]/i.test(rawName);
+
+  const source = looksCorrupted
+    ? safeDecodeURI(String(pathStr || '').split('/').pop() || 'Traveler')
+    : rawName;
+
+  return source
     .replace(/\.(glb|gltf)$/i, '')
     .replace(/\s+by\s+(poly\s+by\s+google|anonymous|quaternius)\s*-\s*[\w-]+$/i, '')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/[_-]+/g, ' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function classifyCharacterCategory(pathStr, displayName) {
+  const combined = `${safeDecodeURI(pathStr)} ${displayName}`;
+  if (HEADGEAR_FILE_REGEX.test(combined)) return 'Hats/Hair';
+  if (ANIMAL_FILE_REGEX.test(combined)) return 'Animals';
+  return 'People';
 }
 
 function parseCharacterCatalogJson(raw) {
   const results = [];
   const seen = new Set();
 
-  function pushEntry(pathVal, nameVal, categoryVal) {
+  function pushEntry(pathVal, nameVal) {
     const path = normalizeModelPath(pathVal);
     if (!path || !/\.(glb|gltf)(\?.*)?$/i.test(path)) return;
     const dedupe = safeDecodeURI(path).toLowerCase();
     if (seen.has(dedupe)) return;
     seen.add(dedupe);
-    results.push({
-      name: cleanCharacterName(path, nameVal),
-      category: categoryVal || 'Characters',
-      path
-    });
+
+    const name = sanitizeCharacterDisplayName(path, nameVal);
+    const category = classifyCharacterCategory(path, name);
+    results.push({ name, category, path });
   }
 
-  function walk(node, inheritedCat = 'Characters') {
+  function walk(node) {
     if (!node) return;
     if (typeof node === 'string') {
-      pushEntry(node, null, inheritedCat);
+      pushEntry(node, null);
       return;
     }
     if (Array.isArray(node)) {
       for (const item of node) {
         if (typeof item === 'string') {
-          pushEntry(item, null, inheritedCat);
+          pushEntry(item, null);
         } else if (item && typeof item === 'object') {
           const p = item.path || item.modelPath || item.file || item.url || item.src;
           if (p) {
-            pushEntry(p, item.name || item.label || item.id, item.category || item.group || inheritedCat);
+            pushEntry(p, item.name || item.label || item.id);
           } else {
-            walk(item, item.category || item.name || inheritedCat);
+            walk(item);
           }
         }
       }
@@ -261,23 +303,24 @@ function parseCharacterCatalogJson(raw) {
     if (typeof node === 'object') {
       for (const listKey of ['characters', 'assets', 'models', 'items']) {
         if (Array.isArray(node[listKey])) {
-          walk(node[listKey], inheritedCat);
+          walk(node[listKey]);
           return;
         }
       }
       if (node.categories && typeof node.categories === 'object') {
-        walk(node.categories, inheritedCat);
+        walk(node.categories);
         return;
       }
       const skip = new Set(['version', 'generatedAt', 'total', 'count', 'basePath']);
       for (const [k, v] of Object.entries(node)) {
         if (skip.has(k)) continue;
-        walk(v, k);
+        walk(v);
       }
     }
   }
 
   walk(raw);
+  results.sort((a, b) => a.name.localeCompare(b.name));
   return results;
 }
 
@@ -289,19 +332,23 @@ async function fetchCharacterCatalog() {
     const parsed = parseCharacterCatalogJson(json);
     if (parsed.length > 0) {
       playerState.catalog = parsed;
-      console.info(`[Sunrail Player] Loaded ${parsed.length} character(s) from ${CHARACTER_CATALOG_URL}.`);
+      playerState.headgearCatalog = parsed.filter((c) => c.category === 'Hats/Hair');
+      console.info(
+        `[Sunrail Player] Loaded ${parsed.length} character catalog models (${playerState.headgearCatalog.length} Hats/Hair).`
+      );
       return parsed;
     }
   } catch (err) {
     console.warn(`[Sunrail Player] Character catalog fallback active (${err.message}).`);
   }
 
-  playerState.catalog = [{ name: 'Sunrail Traveler (Default)', category: 'Starter', path: '__fallback__' }];
+  playerState.catalog = [{ name: 'Sunrail Traveler', category: 'People', path: '__fallback__' }];
+  playerState.headgearCatalog = [];
   return playerState.catalog;
 }
 
 /* =========================================================
-   Stylized Low-Poly Fallback Avatar & GLTF Character Loader
+   Stylized Low-Poly Fallback Avatar & GLTF Loader
    ========================================================= */
 
 function createFallbackAvatar() {
@@ -316,7 +363,6 @@ function createFallbackAvatar() {
   const bagMat = new THREE.MeshStandardMaterial({ color: 0x7b563c, roughness: 0.88, flatShading: true });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x2a3440, roughness: 0.3, metalness: 0.3 });
 
-  // Legs (pants)
   [-0.14, 0.14].forEach((lx, idx) => {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.62, 7), pantsMat);
     leg.name = `Pants_Leg_${idx + 1}`;
@@ -325,14 +371,12 @@ function createFallbackAvatar() {
     group.add(leg);
   });
 
-  // Torso (shirt)
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.62, 8), shirtMat);
   torso.name = 'Outfit_Shirt';
   torso.position.y = 0.9;
   torso.castShadow = true;
   group.add(torso);
 
-  // Arms
   [-0.31, 0.31].forEach((ax, idx) => {
     const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.5, 6), shirtMat);
     arm.name = `Outfit_Sleeve_${idx + 1}`;
@@ -342,7 +386,6 @@ function createFallbackAvatar() {
     group.add(arm);
   });
 
-  // Head + eyes facing +Z
   const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 1), skinMat);
   head.name = 'Head_Skin';
   head.position.y = 1.4;
@@ -356,7 +399,6 @@ function createFallbackAvatar() {
   hair.castShadow = true;
   group.add(hair);
 
-  // Toggleable Accessories: Straw Hat, Glasses, Backpack
   const hatGroup = new THREE.Group();
   hatGroup.name = 'Accessory_Hat';
   const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.05, 12), hatMat);
@@ -405,7 +447,7 @@ function loadCharacterAsset(modelPath) {
       },
       undefined,
       (err) => {
-        console.warn(`[Sunrail Player] Failed to load character "${normalized}":`, err?.message || err);
+        console.warn(`[Sunrail Player] Failed to load "${normalized}":`, err?.message || err);
         resolve(createFallbackAvatar());
       }
     );
@@ -415,20 +457,13 @@ function loadCharacterAsset(modelPath) {
   return promise;
 }
 
-/**
- * Safely clones a loaded character (including SkinnedMesh skeletons when present),
- * clones all materials independently, fixes sRGB color spaces, normalizes height to ~1.75u,
- * and grounds feet cleanly at Y = 0.
- */
-function prepareCharacterInstance(loaded) {
-  const model = loaded.scene;
-
-  // Clone materials so tinting never mutates cached templates or future NPCs
-  model.traverse((child) => {
+function cloneAndFixMaterials(root) {
+  const clonedList = [];
+  root.traverse((child) => {
     if (!child.isMesh) return;
     child.castShadow = true;
     child.receiveShadow = true;
-    child.frustumCulled = false; // Prevent skinned meshes from popping out at steep angles
+    child.frustumCulled = false;
 
     const hasVertColors = Boolean(child.geometry?.attributes?.color);
     const cloneMat = (srcMat) => {
@@ -450,6 +485,7 @@ function prepareCharacterInstance(loaded) {
         ? srcMat.userData.baseColorHex
         : (m.color ? m.color.getHex() : 0xffffff);
       m.needsUpdate = true;
+      clonedList.push(m);
       return m;
     };
 
@@ -459,11 +495,17 @@ function prepareCharacterInstance(loaded) {
       child.material = cloneMat(child.material);
     }
   });
+  return clonedList;
+}
 
-  // Normalize height to ~1.75 world units & center feet cleanly at (0, 0, 0)
+function prepareCharacterInstance(loaded) {
+  const model = loaded.scene;
+  cloneAndFixMaterials(model);
+
   if (!model.userData.__origScale) {
     model.userData.__origScale = model.scale.clone();
   }
+
   const wrapper = new THREE.Group();
   wrapper.name = 'player-character-wrapper';
   model.position.set(0, 0, 0);
@@ -491,8 +533,122 @@ function prepareCharacterInstance(loaded) {
 }
 
 /* =========================================================
+   Standalone Hat / Hair Attachment onto Character Head Bone
+   ========================================================= */
+
+function findCharacterHeadBone(wrapper) {
+  let bestBone = null;
+  let fallbackNode = null;
+
+  wrapper.traverse((node) => {
+    const name = String(node.name || '');
+    if (node.isBone && /(^|[_:.\-\s])head($|[_:.\-\s0-9])/i.test(name) && !/end|top|tip/i.test(name)) {
+      bestBone = node;
+    } else if (!fallbackNode && /(^|[_:.\-\s])head/i.test(name) && !/hair|hat|helmet/i.test(name)) {
+      fallbackNode = node;
+    }
+  });
+
+  return bestBone || fallbackNode;
+}
+
+function removeAttachedHeadgear() {
+  if (playerState.attachedHeadgear?.parent) {
+    playerState.attachedHeadgear.parent.remove(playerState.attachedHeadgear);
+  }
+  playerState.attachedHeadgear = null;
+  playerState.headgearMaterials = [];
+}
+
+async function equipHeadgear(headgearPath, { save = true } = {}) {
+  const chosen = headgearPath && headgearPath !== 'none' ? normalizeModelPath(headgearPath) : null;
+  if (save) {
+    playerState.avatarConfig.headgearPath = chosen;
+    saveAvatarConfig();
+  }
+
+  removeAttachedHeadgear();
+  if (!chosen || !playerState.activeModel) {
+    applyAvatarColorsToModel();
+    syncCustomizerUI();
+    return;
+  }
+
+  const loaded = await loadCharacterAsset(chosen);
+  if (playerState.avatarConfig.headgearPath !== chosen && save) return;
+  if (!playerState.activeModel) return;
+
+  const gearClone = loaded.scene.clone(true);
+  const gearMats = cloneAndFixMaterials(gearClone);
+
+  // Measure raw headgear bounds & normalize cleanly around its bottom-center
+  gearClone.position.set(0, 0, 0);
+  gearClone.rotation.set(0, 0, 0);
+  gearClone.scale.set(1, 1, 1);
+  gearClone.updateMatrixWorld(true);
+
+  const gBox = new THREE.Box3().setFromObject(gearClone);
+  const gSize = gBox.isEmpty() ? new THREE.Vector3(0.5, 0.4, 0.5) : gBox.getSize(new THREE.Vector3());
+  const gCenter = gBox.isEmpty() ? new THREE.Vector3() : gBox.getCenter(new THREE.Vector3());
+
+  const gearHolder = new THREE.Group();
+  gearHolder.name = 'attached-headgear-holder';
+  gearClone.position.set(-gCenter.x, -gBox.min.y, -gCenter.z);
+  gearHolder.add(gearClone);
+
+  // Target world width for hats/hair on a 1.75u stylized character (~0.52u wide)
+  const isHair = /hair/i.test(chosen);
+  const desiredWorldWidth = isHair ? 0.50 : 0.56;
+  const maxHoriz = Math.max(gSize.x, gSize.z, 0.05);
+  const worldScale = THREE.MathUtils.clamp(desiredWorldWidth / maxHoriz, 0.05, 12);
+
+  const headBone = findCharacterHeadBone(playerState.activeModel);
+  playerState.activeModel.updateMatrixWorld(true);
+  const charBox = new THREE.Box3().setFromObject(playerState.activeModel);
+  const charTopY = charBox.isEmpty() ? TARGET_CHAR_HEIGHT : charBox.max.y;
+
+  if (headBone && headBone.isBone) {
+    // Convert desired world scale into headBone's local coordinate space
+    const boneWorldScale = new THREE.Vector3();
+    headBone.getWorldScale(boneWorldScale);
+    const invScale = 1 / Math.max(0.001, (boneWorldScale.x + boneWorldScale.y + boneWorldScale.z) / 3);
+    gearHolder.scale.setScalar(worldScale * invScale);
+
+    // Seat cleanly atop the head bone (converting top-of-head world point into bone local space)
+    const headWorldPos = new THREE.Vector3();
+    headBone.getWorldPosition(headWorldPos);
+    const seatWorldY = isHair ? (charTopY - 0.30) : (charTopY - 0.14);
+    const seatWorld = new THREE.Vector3(headWorldPos.x, seatWorldY, headWorldPos.z);
+    const localSeat = headBone.worldToLocal(seatWorld);
+    gearHolder.position.copy(localSeat);
+
+    headBone.add(gearHolder);
+  } else {
+    // Unrigged fallback: attach directly to top of activeModel wrapper
+    gearHolder.scale.setScalar(worldScale);
+    gearHolder.position.set(0, isHair ? (charTopY - 0.32) : (charTopY - 0.15), 0);
+    playerState.activeModel.add(gearHolder);
+  }
+
+  playerState.attachedHeadgear = gearHolder;
+  playerState.headgearMaterials = gearMats;
+  applyAvatarColorsToModel();
+  syncCustomizerUI();
+}
+
+/* =========================================================
    Material Slot Classification, Coloring & Accessory Toggles
    ========================================================= */
+
+function isDescendantOf(obj, ancestor) {
+  if (!ancestor) return false;
+  let cur = obj;
+  while (cur) {
+    if (cur === ancestor) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
 
 function indexCharacterSlotsAndAccessories(wrapper) {
   const slots = { top: new Set(), hair: new Set(), accent: new Set() };
@@ -505,7 +661,8 @@ function indexCharacterSlotsAndAccessories(wrapper) {
   const fullH = Math.max(0.2, fullBox.isEmpty() ? TARGET_CHAR_HEIGHT : (fullBox.max.y - fullBox.min.y));
 
   wrapper.traverse((node) => {
-    // Detect optional accessory sub-meshes/groups
+    if (playerState.attachedHeadgear && isDescendantOf(node, playerState.attachedHeadgear)) return;
+
     const nodeName = String(node.name || '');
     if (node !== wrapper && ACCESSORY_REGEX.test(nodeName)) {
       const m = nodeName.match(ACCESSORY_REGEX);
@@ -514,7 +671,6 @@ function indexCharacterSlotsAndAccessories(wrapper) {
       if (!accMap.has(key)) {
         accMap.set(key, { key, label, nodes: [] });
       }
-      // Avoid double-registering children already under a registered accessory parent
       const alreadyChild = accMap.get(key).nodes.some((n) => isDescendantOf(node, n));
       if (!alreadyChild) {
         accMap.get(key).nodes.push(node);
@@ -540,7 +696,6 @@ function indexCharacterSlotsAndAccessories(wrapper) {
     }
   });
 
-  // Fallback vertical heuristic if a model uses generic mesh names (e.g. "Mesh_0", "Cube.001")
   for (const item of unassignedMeshes) {
     let targetSlot = 'top';
     if (item.relY >= 0.72 && slots.hair.size === 0) targetSlot = 'hair';
@@ -548,7 +703,6 @@ function indexCharacterSlotsAndAccessories(wrapper) {
     item.mats.forEach((m) => { if (m?.color) slots[targetSlot].add(m); });
   }
 
-  // If the entire character uses a single unified texture-atlas material, link Top swatch to it
   if (slots.top.size === 0 && slots.hair.size === 0 && slots.accent.size === 0) {
     wrapper.traverse((child) => {
       if (!child.isMesh || !child.material) return;
@@ -568,7 +722,10 @@ function indexCharacterSlotsAndAccessories(wrapper) {
 function applyAvatarColorsToModel() {
   for (const slotKey of ['top', 'hair', 'accent']) {
     const hex = playerState.avatarConfig.colors?.[slotKey] || null;
-    const mats = playerState.slotMaterials[slotKey] || [];
+    const mats = slotKey === 'hair'
+      ? [...(playerState.slotMaterials.hair || []), ...(playerState.headgearMaterials || [])]
+      : (playerState.slotMaterials[slotKey] || []);
+
     for (const mat of mats) {
       if (!mat?.color) continue;
       if (hex) {
@@ -585,9 +742,7 @@ function applyAvatarAccessoriesToModel() {
   const hiddenSet = new Set(playerState.avatarConfig.hiddenAccessories || []);
   for (const acc of playerState.accessories) {
     const visible = !hiddenSet.has(acc.key);
-    acc.nodes.forEach((node) => {
-      node.visible = visible;
-    });
+    acc.nodes.forEach((node) => { node.visible = visible; });
   }
 }
 
@@ -656,24 +811,23 @@ function triggerWaveEmote() {
 }
 
 /* =========================================================
-   Swap Active Character Model
+   Swap Active Character Model (Hot-Swap + Re-Attach Headgear)
    ========================================================= */
 
 async function equipCharacter(modelPath, { save = true } = {}) {
-  const chosen = modelPath || playerState.catalog[0]?.path || '__fallback__';
+  const chosen = modelPath || playerState.catalog.find((c) => c.category !== 'Hats/Hair')?.path || '__fallback__';
   if (save) {
     playerState.avatarConfig.modelPath = chosen;
     saveAvatarConfig();
   }
 
-  // Clear previous model cleanly
+  removeAttachedHeadgear();
   if (playerState.activeModel && playerState.visualPivot) {
     playerState.visualPivot.remove(playerState.activeModel);
     playerState.activeModel = null;
   }
 
   const loaded = await loadCharacterAsset(chosen);
-  // Guard if user switched again while loading
   if (playerState.avatarConfig.modelPath && playerState.avatarConfig.modelPath !== chosen && save) {
     return;
   }
@@ -686,23 +840,20 @@ async function equipCharacter(modelPath, { save = true } = {}) {
   applyAvatarColorsToModel();
   applyAvatarAccessoriesToModel();
   setupCharacterAnimations(wrapper, animations);
-  renderAccessoryTogglesUI();
-  syncCustomizerUI();
+
+  // Re-attach saved standalone hat/hair smoothly onto new character's head
+  if (playerState.avatarConfig.headgearPath) {
+    await equipHeadgear(playerState.avatarConfig.headgearPath, { save: false });
+  } else {
+    renderAccessoryTogglesUI();
+    syncCustomizerUI();
+  }
 }
 
 /* =========================================================
-   Terrain Raycasting, Water Avoidance & Sliding Obstacle Colliders
+   Walkable Surface Raycasting (Ground + Village Market + Train Station)
+   & Smart Sub-Mesh Obstacle Colliders
    ========================================================= */
-
-function isDescendantOf(obj, ancestor) {
-  if (!ancestor) return false;
-  let cur = obj;
-  while (cur) {
-    if (cur === ancestor) return true;
-    cur = cur.parent;
-  }
-  return false;
-}
 
 function isObjectVisibleInHierarchy(obj) {
   let cur = obj;
@@ -713,39 +864,83 @@ function isObjectVisibleInHierarchy(obj) {
   return true;
 }
 
+function getAllWalkableRaycastTargets() {
+  const base = townContext.groundMeshes || [];
+  const structs = townContext.walkableStructureMeshes || [];
+  return structs.length > 0 ? [...base, ...structs] : base;
+}
+
+function getWorldHitNormalY(hit) {
+  if (!hit?.face) return 1.0;
+  tmpMat3.getNormalMatrix(hit.object.matrixWorld);
+  tmpNorm.copy(hit.face.normal).applyMatrix3(tmpMat3).normalize();
+  return tmpNorm.y;
+}
+
+function isWalkableStructureHit(hit) {
+  return Boolean(hit.object?.userData?.isWalkableStructure);
+}
+
 /**
- * Samples walkable ground elevation at (x, z) from `fromY` downward.
- * Returns `{ y, isWalkableDeck, mesh }` or null if over open water/void.
+ * Samples walkable floor/deck height at (x, z) from `fromY` downward.
+ * - Filters out roofs of Village Market / Train Station (only accepts upward-facing floor/platform surfaces
+ *   near terrain elevation, never snapping onto canopies or rooftops).
+ * - Blocks deep ocean water (y < -0.15) unless on a bridge/pier/boardwalk deck.
  */
-function sampleTerrainAt(x, z, fromY = 26) {
-  if (!townContext.groundMeshes?.length) return null;
+function sampleTerrainAt(x, z, fromY = 26, { maxStructureHeightAboveBase = 2.0 } = {}) {
+  const targets = getAllWalkableRaycastTargets();
+  if (targets.length === 0) return null;
+
   raycaster.set(tmpVecA.set(x, fromY, z), downDir);
-  const hits = raycaster.intersectObjects(townContext.groundMeshes, true);
+  const hits = raycaster.intersectObjects(targets, true);
+  if (hits.length === 0) return null;
+
+  // Find highest true terrain mesh hit first as a baseline reference (so roofs above buildings are ignored)
+  let baseGroundHit = null;
+  for (const h of hits) {
+    if (!isObjectVisibleInHierarchy(h.object)) continue;
+    if (isWalkableStructureHit(h)) continue;
+    const meshName = `${h.object.name || ''} ${h.object.parent?.name || ''}`;
+    const isWalkableDeck = WALKABLE_DECK_REGEX.test(meshName);
+    if (h.point.y < MIN_WATER_Y && !isWalkableDeck) continue;
+    baseGroundHit = h;
+    break;
+  }
+
+  // Check if a walkable structure deck/floor (Train Station platform or Village Market floor) sits cleanly at floor level
+  let bestHit = baseGroundHit;
+  const baseY = baseGroundHit ? baseGroundHit.point.y : -99;
 
   for (const h of hits) {
     if (!isObjectVisibleInHierarchy(h.object)) continue;
-    const meshName = `${h.object.name || ''} ${h.object.parent?.name || ''}`;
-    const isWalkableDeck = WALKABLE_WATER_MESH_REGEX.test(meshName);
-    const y = h.point.y;
-    // Allow bridges & wooden harbor pier/boardwalk even at Y = -0.35, block deep ocean (< -0.15)
-    if (y < -0.15 && !isWalkableDeck) {
-      continue;
+    if (!isWalkableStructureHit(h)) continue;
+    if (getWorldHitNormalY(h) < 0.62) continue; // Reject vertical walls/posts
+    if (h.point.y < MIN_WATER_Y) continue;
+
+    // Reject elevated roofs/canopies above the ground floor / station platform
+    if (baseGroundHit && h.point.y > baseY + maxStructureHeightAboveBase) continue;
+    if (!bestHit || h.point.y > bestHit.point.y) {
+      bestHit = h;
     }
-    return { y, isWalkableDeck, mesh: h.object };
   }
-  return null;
+
+  if (!bestHit) return null;
+  const meshName = `${bestHit.object.name || ''} ${bestHit.object.parent?.name || ''}`;
+  return {
+    y: bestHit.point.y,
+    isWalkableDeck: WALKABLE_DECK_REGEX.test(meshName) || isWalkableStructureHit(bestHit),
+    mesh: bestHit.object
+  };
 }
 
 function matchEnterableBuilding(modelPath, name = '') {
   const norm = safeDecodeURI(normalizeModelPath(modelPath));
   for (const def of ENTERABLE_BUILDINGS) {
-    if (def.pattern.test(norm)) {
-      return def;
-    }
+    if (def.pattern.test(norm)) return def;
   }
   const lower = `${norm} ${name}`.toLowerCase();
   if (/(train\s*station|library|cafe|house\s*1|house\s*2)/.test(lower)) {
-    const clean = cleanCharacterName(norm, name);
+    const clean = sanitizeCharacterDisplayName(norm, name);
     return { label: clean, interiorId: clean.toLowerCase().replace(/\s+/g, '_') };
   }
   return null;
@@ -759,7 +954,8 @@ function rebuildObstacleColliders() {
   for (const item of placedItems) {
     if (!item?.object || !isObjectVisibleInHierarchy(item.object)) continue;
     const p = safeDecodeURI(item.modelPath || '').toLowerCase();
-    // Skip flat ground decals, roads, carpets, small flowers/crops, tracks
+
+    // Skip flat ground props, tracks, flowers, crops, carpets, bridges
     if (/(track|rail|road|path|tile|grass|flower|crop|carpet|rug|pad|bridge|platform)/.test(p)) continue;
 
     item.object.updateMatrixWorld(true);
@@ -768,23 +964,78 @@ function rebuildObstacleColliders() {
     tmpBox.getSize(tmpSize);
     tmpBox.getCenter(tmpCenter);
 
-    // Ignore very flat or tiny decorative props
+    // Special Handling: Village Market & Train Station are OPEN walkable structures!
+    // Never add a giant outer bounding box — only collide with individual inner stall counters / closed ticket cabin.
+    if (WALKABLE_BUILDING_REGEX.test(p)) {
+      const baseMinY = tmpBox.min.y;
+      const wholeFootprint = Math.max(tmpSize.x, tmpSize.z);
+      const subBox = new THREE.Box3();
+      const subSize = new THREE.Vector3();
+      const subCenter = new THREE.Vector3();
+      let addedSubCount = 0;
+
+      item.object.traverse((child) => {
+        if (!child.isMesh || !child.visible) return;
+        const cname = String(child.name || '').toLowerCase();
+        // Skip roofs, canopies, awnings, floors, decks, stairs, signs
+        if (/(roof|canopy|awning|floor|ground|deck|platform|stair|step|rail|sign|lamp|light)/.test(cname)) return;
+
+        subBox.setFromObject(child);
+        if (subBox.isEmpty()) return;
+        subBox.getSize(subSize);
+        subBox.getCenter(subCenter);
+
+        const subHoriz = Math.max(subSize.x, subSize.z);
+        // Only register compact floor-level counters/cabins (never the whole outer hull or overhead canopy)
+        if (subBox.min.y > baseMinY + 1.35) return; // Overhead canopy/roof
+        if (subSize.y < 0.55) return; // Flat floor slab
+        if (subHoriz < 0.55 || subHoriz > wholeFootprint * 0.58) return; // Skip tiny trim or whole merged outer mesh
+
+        colliders.push({
+          x: subCenter.x,
+          z: subCenter.z,
+          radius: Math.min(subHoriz * 0.38, 2.2),
+          minY: subBox.min.y,
+          maxY: subBox.max.y,
+          object: child
+        });
+        addedSubCount++;
+      });
+
+      // If Train Station is a single merged mesh with no separate cabin sub-mesh,
+      // add a compact inner ticket-cabin core on the rear half while leaving the platform deck wide open
+      if (addedSubCount === 0 && /train[\s_-]*station/.test(p)) {
+        const backDir = new THREE.Vector3(0, 0, -1).applyAxisAngle(
+          new THREE.Vector3(0, 1, 0),
+          item.object.rotation.y || 0
+        );
+        const cabinR = Math.min(Math.min(tmpSize.x, tmpSize.z) * 0.24, 1.8);
+        colliders.push({
+          x: tmpCenter.x + backDir.x * (tmpSize.z * 0.16),
+          z: tmpCenter.z + backDir.z * (tmpSize.z * 0.16),
+          radius: cabinR,
+          minY: baseMinY,
+          maxY: tmpBox.max.y,
+          object: item.object
+        });
+      }
+      continue;
+    }
+
     if (tmpSize.y < 0.7 || Math.max(tmpSize.x, tmpSize.z) < 0.65) continue;
 
-    const enterDef = matchEnterableBuilding(item.modelPath, item.name);
-    const footprintR = Math.min(Math.max(tmpSize.x, tmpSize.z) * 0.42, 6.5);
+    const footprintR = Math.min(Math.max(tmpSize.x, tmpSize.z) * 0.4, 6.2);
     colliders.push({
       x: tmpCenter.x,
       z: tmpCenter.z,
       radius: footprintR,
       minY: tmpBox.min.y,
       maxY: tmpBox.max.y,
-      object: item.object,
-      enterDef
+      object: item.object
     });
   }
 
-  // 2. Solid Hero Landmarks (skip walkable structures: bridges, pier, stairs, viaduct, crop beds)
+  // 2. Solid Hero Landmarks (walkable structures like bridges, pier, stairs, viaduct stay open)
   const SOLID_BUILTIN_IDS = new Set([
     'landmark_fountain',
     'landmark_clocktower',
@@ -794,8 +1045,7 @@ function rebuildObstacleColliders() {
     'landmark_seaplane'
   ]);
 
-  const builtins = getBuiltinEditables();
-  for (const b of builtins) {
+  for (const b of getBuiltinEditables()) {
     if (!b?.object || b.deleted || !isObjectVisibleInHierarchy(b.object)) continue;
     if (!SOLID_BUILTIN_IDS.has(b.id)) continue;
 
@@ -808,26 +1058,33 @@ function rebuildObstacleColliders() {
     colliders.push({
       x: tmpCenter.x,
       z: tmpCenter.z,
-      radius: Math.min(Math.max(tmpSize.x, tmpSize.z) * 0.44, 5.2),
+      radius: Math.min(Math.max(tmpSize.x, tmpSize.z) * 0.42, 5.0),
       minY: tmpBox.min.y,
       maxY: tmpBox.max.y,
-      object: b.object,
-      enterDef: null
+      object: b.object
     });
   }
 
   playerState.colliders = colliders;
 }
 
+function isPointBlockedByCollider(x, z, y, margin = 0) {
+  for (const c of playerState.colliders) {
+    if (y + TARGET_CHAR_HEIGHT < c.minY + 0.15 || y > c.maxY + 0.25) continue;
+    const dx = x - c.x;
+    const dz = z - c.z;
+    const r = c.radius + PLAYER_RADIUS + margin;
+    if (dx * dx + dz * dz < r * r) return true;
+  }
+  return false;
+}
+
 function resolveSlidingCollision(nextX, nextZ, playerY) {
   let x = nextX;
   let z = nextZ;
-
   for (let pass = 0; pass < 2; pass++) {
     for (const c of playerState.colliders) {
-      // Only collide with obstacles on the same elevation band
-      if (playerY + TARGET_CHAR_HEIGHT < c.minY + 0.1 || playerY > c.maxY + 0.3) continue;
-
+      if (playerY + TARGET_CHAR_HEIGHT < c.minY + 0.15 || playerY > c.maxY + 0.25) continue;
       const dx = x - c.x;
       const dz = z - c.z;
       const minDist = c.radius + PLAYER_RADIUS;
@@ -844,14 +1101,354 @@ function resolveSlidingCollision(nextX, nextZ, playerY) {
 }
 
 /* =========================================================
-   AoE2-Style Pulsing Ground Waypoint Target Ring
+   1.0-Unit Resolution A* Pathfinding Grid + String-Pulling Smoothing
    ========================================================= */
+
+function worldToGrid(x, z) {
+  return {
+    gx: Math.floor((x - GRID_MIN_X) / GRID_CELL_SIZE),
+    gz: Math.floor((z - GRID_MIN_Z) / GRID_CELL_SIZE)
+  };
+}
+
+function gridToWorld(gx, gz) {
+  return {
+    x: GRID_MIN_X + (gx + 0.5) * GRID_CELL_SIZE,
+    z: GRID_MIN_Z + (gz + 0.5) * GRID_CELL_SIZE
+  };
+}
+
+function gridIdx(gx, gz) {
+  return gz * GRID_COLS + gx;
+}
+
+function inGridBounds(gx, gz) {
+  return gx >= 0 && gx < GRID_COLS && gz >= 0 && gz < GRID_ROWS;
+}
+
+export function rebuildNavGrid() {
+  rebuildObstacleColliders();
+
+  const { cellY, cellWalkable } = playerState.navGrid;
+  cellY.fill(NaN);
+  cellWalkable.fill(0);
+
+  let walkableCount = 0;
+  for (let gz = 0; gz < GRID_ROWS; gz++) {
+    for (let gx = 0; gx < GRID_COLS; gx++) {
+      const { x, z } = gridToWorld(gx, gz);
+      const hit = sampleTerrainAt(x, z, 26);
+      const idx = gridIdx(gx, gz);
+      if (!hit) continue;
+
+      cellY[idx] = hit.y;
+      if (!isPointBlockedByCollider(x, z, hit.y, -0.05)) {
+        cellWalkable[idx] = 1;
+        walkableCount++;
+      }
+    }
+  }
+
+  playerState.navGrid.built = true;
+  console.info(`[Sunrail Nav] A* grid ready (${GRID_COLS}x${GRID_ROWS}, ${walkableCount} walkable cells, ${playerState.colliders.length} colliders).`);
+}
+
+function scheduleNavGridRebuild(delayMs = 180) {
+  window.clearTimeout(playerState.navGrid.rebuildTimeout);
+  playerState.navGrid.rebuildTimeout = window.setTimeout(() => {
+    rebuildNavGrid();
+  }, delayMs);
+}
+
+function findNearestWalkableCell(gx, gz, maxRadius = 5) {
+  const { cellWalkable } = playerState.navGrid;
+  if (inGridBounds(gx, gz) && cellWalkable[gridIdx(gx, gz)]) {
+    return { gx, gz };
+  }
+  let best = null;
+  let bestD2 = Infinity;
+  for (let r = 1; r <= maxRadius; r++) {
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+        const nx = gx + dx;
+        const nz = gz + dz;
+        if (!inGridBounds(nx, nz)) continue;
+        if (cellWalkable[gridIdx(nx, nz)]) {
+          const d2 = dx * dx + dz * dz;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            best = { gx: nx, gz: nz };
+          }
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
+// Fast binary min-heap for A* open set
+class MinHeap {
+  constructor() { this.items = []; }
+  get size() { return this.items.length; }
+  push(node) {
+    this.items.push(node);
+    let i = this.items.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (this.items[p].f <= this.items[i].f) break;
+      const tmp = this.items[p];
+      this.items[p] = this.items[i];
+      this.items[i] = tmp;
+      i = p;
+    }
+  }
+  pop() {
+    const top = this.items[0];
+    const last = this.items.pop();
+    if (this.items.length > 0) {
+      this.items[0] = last;
+      let i = 0;
+      const len = this.items.length;
+      while (true) {
+        const l = i * 2 + 1;
+        const r = l + 1;
+        let smallest = i;
+        if (l < len && this.items[l].f < this.items[smallest].f) smallest = l;
+        if (r < len && this.items[r].f < this.items[smallest].f) smallest = r;
+        if (smallest === i) break;
+        const tmp = this.items[i];
+        this.items[i] = this.items[smallest];
+        this.items[smallest] = tmp;
+        i = smallest;
+      }
+    }
+    return top;
+  }
+}
+
+const NEIGHBORS_8 = [
+  [1, 0, 1.0], [-1, 0, 1.0], [0, 1, 1.0], [0, -1, 1.0],
+  [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]
+];
+
+function hasClearWalkableLine(a, b) {
+  const { cellY, cellWalkable } = playerState.navGrid;
+  const dist = Math.hypot(b.x - a.x, b.z - a.z);
+  const steps = Math.max(2, Math.ceil(dist / 0.55));
+  let prevY = a.y;
+
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const x = THREE.MathUtils.lerp(a.x, b.x, t);
+    const z = THREE.MathUtils.lerp(a.z, b.z, t);
+    const { gx, gz } = worldToGrid(x, z);
+    if (!inGridBounds(gx, gz)) return false;
+    const idx = gridIdx(gx, gz);
+    if (!cellWalkable[idx]) return false;
+
+    const y = cellY[idx];
+    if (!Number.isFinite(y)) return false;
+    if (Math.abs(y - prevY) > MAX_STEP_HEIGHT) return false;
+    if (isPointBlockedByCollider(x, z, y, 0.02)) return false;
+    prevY = y;
+  }
+  return true;
+}
+
+function smoothPathStringPull(rawPoints) {
+  if (rawPoints.length <= 2) return rawPoints;
+  const smoothed = [rawPoints[0]];
+  let anchorIdx = 0;
+
+  while (anchorIdx < rawPoints.length - 1) {
+    let furthest = anchorIdx + 1;
+    // Test furthest visible waypoint for crisp natural AoE2 paths
+    for (let testIdx = rawPoints.length - 1; testIdx > anchorIdx + 1; testIdx--) {
+      if (hasClearWalkableLine(rawPoints[anchorIdx], rawPoints[testIdx])) {
+        furthest = testIdx;
+        break;
+      }
+    }
+    smoothed.push(rawPoints[furthest]);
+    anchorIdx = furthest;
+  }
+  return smoothed;
+}
+
+function computeAStarPath(startWorld, goalWorld) {
+  if (!playerState.navGrid.built) rebuildNavGrid();
+  const { cellY, cellWalkable } = playerState.navGrid;
+
+  const sRaw = worldToGrid(startWorld.x, startWorld.z);
+  const gRaw = worldToGrid(goalWorld.x, goalWorld.z);
+
+  const startCell = findNearestWalkableCell(sRaw.gx, sRaw.gz, 4);
+  const goalCell = findNearestWalkableCell(gRaw.gx, gRaw.gz, 5);
+  if (!startCell || !goalCell) return [];
+
+  const totalCells = GRID_COLS * GRID_ROWS;
+  const startIdx = gridIdx(startCell.gx, startCell.gz);
+  const goalIdx = gridIdx(goalCell.gx, goalCell.gz);
+
+  if (startIdx === goalIdx) {
+    return [new THREE.Vector3(goalWorld.x, cellY[goalIdx] || goalWorld.y, goalWorld.z)];
+  }
+
+  const gScore = new Float32Array(totalCells);
+  gScore.fill(Infinity);
+  const cameFrom = new Int32Array(totalCells);
+  cameFrom.fill(-1);
+  const closed = new Uint8Array(totalCells);
+
+  const heuristic = (ax, az) => {
+    const dx = Math.abs(ax - goalCell.gx);
+    const dz = Math.abs(az - goalCell.gz);
+    return Math.max(dx, dz) + 0.414 * Math.min(dx, dz);
+  };
+
+  const open = new MinHeap();
+  gScore[startIdx] = 0;
+  open.push({ idx: startIdx, gx: startCell.gx, gz: startCell.gz, f: heuristic(startCell.gx, startCell.gz) });
+
+  let bestReachedIdx = startIdx;
+  let bestHeuristic = heuristic(startCell.gx, startCell.gz);
+  let found = false;
+
+  while (open.size > 0) {
+    const cur = open.pop();
+    if (closed[cur.idx]) continue;
+    closed[cur.idx] = 1;
+
+    if (cur.idx === goalIdx) {
+      found = true;
+      break;
+    }
+
+    const curH = heuristic(cur.gx, cur.gz);
+    if (curH < bestHeuristic) {
+      bestHeuristic = curH;
+      bestReachedIdx = cur.idx;
+    }
+
+    const curY = cellY[cur.idx];
+    const curG = gScore[cur.idx];
+
+    for (let n = 0; n < 8; n++) {
+      const [dx, dz, stepCost] = NEIGHBORS_8[n];
+      const nx = cur.gx + dx;
+      const nz = cur.gz + dz;
+      if (!inGridBounds(nx, nz)) continue;
+
+      const nIdx = gridIdx(nx, nz);
+      if (closed[nIdx] || !cellWalkable[nIdx]) continue;
+
+      const nY = cellY[nIdx];
+      // Allow hills, slopes & stairs while blocking sheer cliff faces (Δy > 1.1)
+      const dy = Math.abs(nY - curY);
+      if (dy > SHEER_CLIFF_DELTA) continue;
+
+      // Prevent diagonal corner cutting across blocked cells or cliff corners
+      if (dx !== 0 && dz !== 0) {
+        const c1 = gridIdx(cur.gx + dx, cur.gz);
+        const c2 = gridIdx(cur.gx, cur.gz + dz);
+        if (!cellWalkable[c1] || !cellWalkable[c2]) continue;
+        if (Math.abs(cellY[c1] - curY) > SHEER_CLIFF_DELTA || Math.abs(cellY[c2] - curY) > SHEER_CLIFF_DELTA) continue;
+      }
+
+      // Slight gentle slope cost so characters prefer smooth stairs & level paths
+      const tentativeG = curG + stepCost + dy * 0.25;
+      if (tentativeG < gScore[nIdx]) {
+        gScore[nIdx] = tentativeG;
+        cameFrom[nIdx] = cur.idx;
+        open.push({ idx: nIdx, gx: nx, gz: nz, f: tentativeG + heuristic(nx, nz) });
+      }
+    }
+  }
+
+  const endIdx = found ? goalIdx : bestReachedIdx;
+  if (endIdx === startIdx) return [];
+
+  const rawPoints = [];
+  let trace = endIdx;
+  while (trace !== -1 && trace !== startIdx) {
+    const gz = Math.floor(trace / GRID_COLS);
+    const gx = trace - gz * GRID_COLS;
+    const { x, z } = gridToWorld(gx, gz);
+    rawPoints.push(new THREE.Vector3(x, cellY[trace], z));
+    trace = cameFrom[trace];
+  }
+  rawPoints.push(new THREE.Vector3(startWorld.x, startWorld.y, startWorld.z));
+  rawPoints.reverse();
+
+  // Snap exact final point to clicked destination if reachable cleanly
+  if (found && !isPointBlockedByCollider(goalWorld.x, goalWorld.z, goalWorld.y)) {
+    rawPoints[rawPoints.length - 1].set(goalWorld.x, goalWorld.y, goalWorld.z);
+  }
+
+  const smoothed = smoothPathStringPull(rawPoints);
+  return smoothed.slice(1); // Drop current starting position
+}
+
+/* =========================================================
+   Subtle Path Preview Line + Pulsing AoE2 Target Ring
+   ========================================================= */
+
+function clearPathPreview() {
+  if (playerState.pathLine && townContext.scene) {
+    townContext.scene.remove(playerState.pathLine);
+    playerState.pathLine.geometry?.dispose();
+    playerState.pathLine.material?.dispose();
+    playerState.pathLine = null;
+  }
+}
+
+function updatePathPreviewVisual() {
+  clearPathPreview();
+  if (!townContext.scene || !playerState.root || playerState.pathQueue.length === 0) return;
+
+  const pts = [
+    new THREE.Vector3(playerState.root.position.x, playerState.root.position.y + 0.14, playerState.root.position.z)
+  ];
+
+  // Sample intermediate terrain heights along long smoothed legs so the preview hugs hills & stairs!
+  let prev = playerState.root.position;
+  for (const wp of playerState.pathQueue) {
+    const dist = Math.hypot(wp.x - prev.x, wp.z - prev.z);
+    const segs = Math.max(1, Math.ceil(dist / 1.4));
+    for (let s = 1; s <= segs; s++) {
+      const t = s / segs;
+      const sx = THREE.MathUtils.lerp(prev.x, wp.x, t);
+      const sz = THREE.MathUtils.lerp(prev.z, wp.z, t);
+      const g = sampleTerrainAt(sx, sz, Math.max(prev.y, wp.y) + 3.0);
+      const sy = g ? g.y : THREE.MathUtils.lerp(prev.y, wp.y, t);
+      pts.push(new THREE.Vector3(sx, sy + 0.14, sz));
+    }
+    prev = wp;
+  }
+
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  const mat = new THREE.LineDashedMaterial({
+    color: playerState.pendingBuilding ? 0xf6c945 : 0x56f0a5,
+    dashSize: 0.55,
+    gapSize: 0.35,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false
+  });
+  const line = new THREE.Line(geo, mat);
+  line.computeLineDistances();
+  line.renderOrder = 45;
+  townContext.scene.add(line);
+  playerState.pathLine = line;
+}
 
 function spawnTargetRing(worldPt, isDoor = false) {
   if (!townContext.scene || !worldPt) return;
 
   const group = new THREE.Group();
-  group.position.set(worldPt.x, worldPt.y + 0.09, worldPt.z);
+  group.position.set(worldPt.x, worldPt.y + 0.1, worldPt.z);
 
   const outerMat = new THREE.MeshBasicMaterial({
     color: isDoor ? 0xf6c945 : 0x3be891,
@@ -860,7 +1457,7 @@ function spawnTargetRing(worldPt, isDoor = false) {
     side: THREE.DoubleSide,
     depthWrite: false
   });
-  const outerRing = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.66, 28), outerMat);
+  const outerRing = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.68, 28), outerMat);
   outerRing.rotation.x = -Math.PI / 2;
 
   const innerMat = new THREE.MeshBasicMaterial({
@@ -878,13 +1475,7 @@ function spawnTargetRing(worldPt, isDoor = false) {
   group.renderOrder = 50;
   townContext.scene.add(group);
 
-  playerState.targetRings.push({
-    group,
-    outerMat,
-    innerMat,
-    age: 0,
-    duration: 0.85
-  });
+  playerState.targetRings.push({ group, outerMat, innerMat, age: 0, duration: 0.85 });
 }
 
 function updateTargetRings(delta) {
@@ -912,7 +1503,7 @@ function updateTargetRings(delta) {
 }
 
 /* =========================================================
-   Interactive Building Door Detection (Ready for Step 5B)
+   Interactive Building Door Prep (Ready for Step 5B)
    ========================================================= */
 
 function raycastEnterableBuilding(clientX, clientY) {
@@ -923,9 +1514,7 @@ function raycastEnterableBuilding(clientX, clientY) {
   for (const item of placedItems) {
     if (!item?.object || !isObjectVisibleInHierarchy(item.object)) continue;
     const enterDef = matchEnterableBuilding(item.modelPath, item.name);
-    if (enterDef) {
-      candidates.push({ item, enterDef });
-    }
+    if (enterDef) candidates.push({ item, enterDef });
   }
   if (candidates.length === 0) return null;
 
@@ -937,10 +1526,11 @@ function raycastEnterableBuilding(clientX, clientY) {
   const hits = raycaster.intersectObjects(candidates.map((c) => c.item.object), true);
   if (hits.length === 0) return null;
 
-  let cur = hits[0].object;
+  const hit = hits[0];
+  let cur = hit.object;
   while (cur) {
     const match = candidates.find((c) => c.item.object === cur);
-    if (match) return match;
+    if (match) return { ...match, hit };
     cur = cur.parent;
   }
   return null;
@@ -952,9 +1542,8 @@ function computeBuildingFrontEntrance(item) {
   const box = new THREE.Box3().setFromObject(obj);
   const center = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
-  const standOff = Math.max(size.x, size.z) * 0.5 + 1.45;
+  const standOff = Math.max(size.x, size.z) * 0.5 + 1.4;
 
-  // Test local +Z front first, then -Z, +X, -X to pick the cleanest walkable doorstep
   const rotY = obj.rotation.y || 0;
   const dirs = [
     new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY),
@@ -1042,13 +1631,11 @@ export function setFollowCamera(enabled) {
     btn.classList.toggle('is-active', playerState.followCamera);
     btn.setAttribute('aria-pressed', String(playerState.followCamera));
   }
-  if (playerState.followCamera) {
-    centerCameraOnPlayer(true);
-  }
+  if (playerState.followCamera) centerCameraOnPlayer(true);
 }
 
 /* =========================================================
-   Canvas Pointer Interaction (AoE2 Click/Tap to Walk)
+   Canvas Pointer Interaction (AoE2 Click/Tap to Walk + A* Route)
    ========================================================= */
 
 function isBuildModeOn() {
@@ -1065,28 +1652,52 @@ function raycastPlayerCharacter(clientX, clientY) {
   pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
   pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   raycaster.setFromCamera(pointerNDC, townContext.camera);
-  const hits = raycaster.intersectObject(playerState.root, true);
-  return hits.length > 0;
+  return raycaster.intersectObject(playerState.root, true).length > 0;
 }
 
 function raycastWalkableTerrain(clientX, clientY) {
-  if (!townContext.camera || !townContext.groundMeshes?.length) return null;
+  const targets = getAllWalkableRaycastTargets();
+  if (!townContext.camera || targets.length === 0) return null;
+
   const rect = townContext.renderer.domElement.getBoundingClientRect();
   pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
   pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   raycaster.setFromCamera(pointerNDC, townContext.camera);
 
-  const hits = raycaster.intersectObjects(townContext.groundMeshes, true);
+  const hits = raycaster.intersectObjects(targets, true);
   for (const h of hits) {
     if (!isObjectVisibleInHierarchy(h.object)) continue;
-    const meshName = `${h.object.name || ''} ${h.object.parent?.name || ''}`;
-    const isWalkableDeck = WALKABLE_WATER_MESH_REGEX.test(meshName);
-    if (h.point.y < -0.15 && !isWalkableDeck) {
-      return null;
+    const isStruct = isWalkableStructureHit(h);
+    if (isStruct) {
+      // If clicking on a Village Market awning or Train Station roof, project straight down onto its floor/platform!
+      const floorHit = sampleTerrainAt(h.point.x, h.point.z, h.point.y + 0.5);
+      if (floorHit) return new THREE.Vector3(h.point.x, floorHit.y, h.point.z);
+      continue;
     }
+    const meshName = `${h.object.name || ''} ${h.object.parent?.name || ''}`;
+    const isWalkableDeck = WALKABLE_DECK_REGEX.test(meshName);
+    if (h.point.y < MIN_WATER_Y && !isWalkableDeck) return null;
     return h.point.clone();
   }
   return null;
+}
+
+function commandWalkTo(goalWorld, pendingBuilding = null) {
+  if (!playerState.root || !goalWorld) return;
+
+  const path = computeAStarPath(playerState.root.position, goalWorld);
+  playerState.pendingBuilding = pendingBuilding;
+  hideEnterBuildingPill();
+
+  if (path.length === 0) {
+    clearPathPreview();
+    return;
+  }
+
+  playerState.pathQueue = path;
+  const finalPt = path[path.length - 1];
+  spawnTargetRing(finalPt, Boolean(pendingBuilding));
+  updatePathPreviewVisual();
 }
 
 function onCanvasPointerDown(e) {
@@ -1109,14 +1720,11 @@ function onCanvasPointerUp(e) {
   playerState.pointerDownId = null;
   playerState.pointerDownPos = null;
 
-  // Ignore pinch/zoom multi-touch gestures or camera orbit drags
   if (playerState.pointerWasMultiTouch) return;
   if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > DRAG_THRESHOLD_PX) return;
-
-  // Pause point-and-click movement completely in Build Mode or Focus Mode
   if (isBuildModeOn() || isFocusModeOn()) return;
 
-  // 1. Check click/double-tap on the player character (centers camera + wave emote!)
+  // 1. Double-tap character -> center camera + wave emote
   if (raycastPlayerCharacter(e.clientX, e.clientY)) {
     const now = performance.now();
     if (now - playerState.lastPlayerTapTime <= DOUBLE_TAP_MS) {
@@ -1129,34 +1737,49 @@ function onCanvasPointerUp(e) {
     return;
   }
 
-  // 2. Check click on an enterable major building -> walk to front entrance!
+  // 2. Check click on an enterable building
+  //    For Train Station: if clicking directly on its open platform floor, walk onto the platform!
+  //    If clicking on the station building/door or other closed buildings, walk to front entrance & show Enter pill.
   const buildingHit = raycastEnterableBuilding(e.clientX, e.clientY);
   if (buildingHit) {
-    rebuildObstacleColliders();
+    const isTrainStation = /train[\s_-]*station/i.test(buildingHit.item.modelPath || '');
+    if (isTrainStation && buildingHit.hit) {
+      const floorAtClick = sampleTerrainAt(buildingHit.hit.point.x, buildingHit.hit.point.z, buildingHit.hit.point.y + 0.5);
+      const clickOnPlatformDeck =
+        floorAtClick &&
+        getWorldHitNormalY(buildingHit.hit) > 0.7 &&
+        Math.abs(buildingHit.hit.point.y - floorAtClick.y) < 0.75;
+
+      if (clickOnPlatformDeck) {
+        const dest = new THREE.Vector3(buildingHit.hit.point.x, floorAtClick.y, buildingHit.hit.point.z);
+        commandWalkTo(dest, {
+          id: buildingHit.item.id,
+          modelPath: buildingHit.item.modelPath,
+          label: buildingHit.enterDef.label,
+          interiorId: buildingHit.enterDef.interiorId,
+          doorPos: dest,
+          facePos: buildingHit.item.object.position.clone()
+        });
+        return;
+      }
+    }
+
     const { doorPos, facePos } = computeBuildingFrontEntrance(buildingHit.item);
-    playerState.targetPos = doorPos.clone();
-    playerState.pendingBuilding = {
+    commandWalkTo(doorPos, {
       id: buildingHit.item.id,
       modelPath: buildingHit.item.modelPath,
       label: buildingHit.enterDef.label,
       interiorId: buildingHit.enterDef.interiorId,
       doorPos,
       facePos
-    };
-    hideEnterBuildingPill();
-    spawnTargetRing(doorPos, true);
+    });
     return;
   }
 
-  // 3. Regular AoE2 point-and-click walk on walkable terrain
+  // 3. Regular AoE2 A* click-to-walk on any walkable terrain, stairs, bridges, or Village Market floor
   const hitPt = raycastWalkableTerrain(e.clientX, e.clientY);
   if (!hitPt) return;
-
-  rebuildObstacleColliders();
-  playerState.pendingBuilding = null;
-  hideEnterBuildingPill();
-  playerState.targetPos = hitPt;
-  spawnTargetRing(hitPt, false);
+  commandWalkTo(hitPt, null);
 }
 
 function onCanvasPointerCancel(e) {
@@ -1168,24 +1791,31 @@ function onCanvasPointerCancel(e) {
 }
 
 /* =========================================================
-   Avatar Customizer Drawer UI & HUD Controls
+   Avatar Customizer Drawer UI (52 Models + Search + Categories + Hat/Hair)
    ========================================================= */
 
 function setAvatarDrawerOpen(open) {
   const next = Boolean(open);
   playerState.drawerOpen = next;
-  if (playerState.ui.drawer) {
-    playerState.ui.drawer.hidden = !next;
-  }
+  if (playerState.ui.drawer) playerState.ui.drawer.hidden = !next;
   if (playerState.ui.btnAvatar) {
     playerState.ui.btnAvatar.classList.toggle('is-active', next);
     playerState.ui.btnAvatar.setAttribute('aria-pressed', String(next));
   }
   if (next) {
-    // Close Build Mode if open so HUD stays uncluttered
     window.SunrailEditor?.setBuildMode?.(false);
     syncCustomizerUI();
   }
+}
+
+function getFilteredCharacterEntries() {
+  const cat = playerState.filterCategory;
+  const q = playerState.searchQuery;
+  return playerState.catalog.filter((entry) => {
+    if (cat !== 'All' && entry.category !== cat) return false;
+    if (!q) return true;
+    return entry.name.toLowerCase().includes(q) || entry.category.toLowerCase().includes(q);
+  });
 }
 
 function renderColorSwatchRow(container, slotKey) {
@@ -1200,11 +1830,9 @@ function renderColorSwatchRow(container, slotKey) {
     btn.className = `avatar-swatch${isSelected ? ' is-selected' : ''}${sw.hex === null ? ' is-reset' : ''}`;
     btn.title = sw.label;
     btn.setAttribute('aria-label', `${slotKey} color: ${sw.label}`);
-    if (sw.hex) {
-      btn.style.background = sw.hex;
-    } else {
-      btn.textContent = '↺';
-    }
+    if (sw.hex) btn.style.background = sw.hex;
+    else btn.textContent = '↺';
+
     btn.addEventListener('click', () => {
       playerState.avatarConfig.colors[slotKey] = sw.hex;
       saveAvatarConfig();
@@ -1223,7 +1851,7 @@ function renderAccessoryTogglesUI() {
   if (playerState.accessories.length === 0) {
     const note = document.createElement('span');
     note.className = 'avatar-empty-note';
-    note.textContent = 'No detachable accessories on this model.';
+    note.textContent = 'No built-in toggles on this model — try a Hat / Hair attachment above!';
     wrap.appendChild(note);
     return;
   }
@@ -1249,30 +1877,98 @@ function renderAccessoryTogglesUI() {
 }
 
 function syncCustomizerUI() {
-  const { modelSelect, modelPills, swatchesTop, swatchesHair, swatchesAccent } = playerState.ui;
-  const activePath = playerState.avatarConfig.modelPath || playerState.catalog[0]?.path || '__fallback__';
+  const {
+    catPills, modelSelect, modelList, headgearSelect,
+    swatchesTop, swatchesHair, swatchesAccent
+  } = playerState.ui;
 
+  const activeBodyPath = playerState.avatarConfig.modelPath || '';
+  const activeHeadgearPath = playerState.avatarConfig.headgearPath || 'none';
+
+  // 1. Category filter pills (All / People / Animals / Hats/Hair)
+  if (catPills) {
+    catPills.innerHTML = '';
+    ['All', 'People', 'Animals', 'Hats/Hair'].forEach((cat) => {
+      const count = cat === 'All'
+        ? playerState.catalog.length
+        : playerState.catalog.filter((c) => c.category === cat).length;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `avatar-model-pill${playerState.filterCategory === cat ? ' is-active' : ''}`;
+      btn.textContent = `${cat} (${count})`;
+      btn.addEventListener('click', () => {
+        playerState.filterCategory = cat;
+        syncCustomizerUI();
+      });
+      catPills.appendChild(btn);
+    });
+  }
+
+  // 2. Full character dropdown (People + Animals)
   if (modelSelect) {
     modelSelect.innerHTML = '';
-    playerState.catalog.forEach((entry) => {
+    const fullChars = playerState.catalog.filter((c) => c.category !== 'Hats/Hair');
+    fullChars.forEach((entry) => {
+      const opt = document.createElement('option');
+      opt.value = entry.path;
+      opt.textContent = `${entry.name} (${entry.category})`;
+      modelSelect.appendChild(opt);
+    });
+    if (fullChars.some((c) => c.path === activeBodyPath)) {
+      modelSelect.value = activeBodyPath;
+    }
+  }
+
+  // 3. Scrollable filtered picker list (supports People, Animals & Hats/Hair)
+  if (modelList) {
+    modelList.innerHTML = '';
+    const filtered = getFilteredCharacterEntries();
+    if (filtered.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'avatar-empty-note';
+      empty.textContent = 'No models match your search.';
+      modelList.appendChild(empty);
+    } else {
+      const frag = document.createDocumentFragment();
+      filtered.forEach((entry) => {
+        const isHeadgear = entry.category === 'Hats/Hair';
+        const isActive = isHeadgear ? (entry.path === activeHeadgearPath) : (entry.path === activeBodyPath);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `avatar-list-item${isActive ? ' is-active' : ''}`;
+        btn.innerHTML = `<span class="avatar-item-name"></span><span class="avatar-item-tag"></span>`;
+        btn.querySelector('.avatar-item-name').textContent = entry.name;
+        btn.querySelector('.avatar-item-tag').textContent = entry.category;
+        btn.addEventListener('click', () => {
+          if (isHeadgear) {
+            equipHeadgear(entry.path === activeHeadgearPath ? null : entry.path);
+          } else {
+            equipCharacter(entry.path);
+          }
+        });
+        frag.appendChild(btn);
+      });
+      modelList.appendChild(frag);
+    }
+  }
+
+  // 4. Standalone Hat / Hair attachment dropdown
+  if (headgearSelect) {
+    headgearSelect.innerHTML = '';
+    const noneOpt = document.createElement('option');
+    noneOpt.value = 'none';
+    noneOpt.textContent = 'None';
+    headgearSelect.appendChild(noneOpt);
+
+    playerState.headgearCatalog.forEach((entry) => {
       const opt = document.createElement('option');
       opt.value = entry.path;
       opt.textContent = entry.name;
-      modelSelect.appendChild(opt);
+      headgearSelect.appendChild(opt);
     });
-    modelSelect.value = activePath;
-  }
-
-  if (modelPills) {
-    modelPills.innerHTML = '';
-    playerState.catalog.slice(0, 12).forEach((entry) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `avatar-model-pill${entry.path === activePath ? ' is-active' : ''}`;
-      btn.textContent = entry.name;
-      btn.addEventListener('click', () => equipCharacter(entry.path));
-      modelPills.appendChild(btn);
-    });
+    headgearSelect.value = playerState.headgearCatalog.some((h) => h.path === activeHeadgearPath)
+      ? activeHeadgearPath
+      : 'none';
   }
 
   renderColorSwatchRow(swatchesTop, 'top');
@@ -1299,8 +1995,11 @@ function bindPlayerUI() {
     btnAvatar: document.getElementById('btn-avatar-customizer'),
     drawer: document.getElementById('avatar-drawer'),
     btnDrawerClose: document.getElementById('btn-avatar-close'),
+    searchInput: document.getElementById('avatar-search'),
+    catPills: document.getElementById('avatar-cat-pills'),
     modelSelect: document.getElementById('avatar-model-select'),
-    modelPills: document.getElementById('avatar-model-pills'),
+    modelList: document.getElementById('avatar-model-list'),
+    headgearSelect: document.getElementById('avatar-headgear-select'),
     swatchesTop: document.getElementById('avatar-swatches-top'),
     swatchesHair: document.getElementById('avatar-swatches-hair'),
     swatchesAccent: document.getElementById('avatar-swatches-accent'),
@@ -1317,13 +2016,20 @@ function bindPlayerUI() {
   playerState.ui.btnAvatar?.addEventListener('click', () => setAvatarDrawerOpen(!playerState.drawerOpen));
   playerState.ui.btnDrawerClose?.addEventListener('click', () => setAvatarDrawerOpen(false));
 
-  playerState.ui.modelSelect?.addEventListener('change', (e) => {
-    equipCharacter(e.target.value);
+  playerState.ui.searchInput?.addEventListener('input', (e) => {
+    playerState.searchQuery = e.target.value.trim().toLowerCase();
+    syncCustomizerUI();
+  });
+
+  playerState.ui.modelSelect?.addEventListener('change', (e) => equipCharacter(e.target.value));
+  playerState.ui.headgearSelect?.addEventListener('change', (e) => {
+    equipHeadgear(e.target.value === 'none' ? null : e.target.value);
   });
 
   playerState.ui.btnResetAvatar?.addEventListener('click', () => {
     playerState.avatarConfig.colors = { top: null, hair: null, accent: null };
     playerState.avatarConfig.hiddenAccessories = [];
+    equipHeadgear(null);
     saveAvatarConfig();
     applyAvatarColorsToModel();
     applyAvatarAccessoriesToModel();
@@ -1344,11 +2050,11 @@ function bindPlayerUI() {
     showQuickToast(`🚪 ${info.label} interior ready for Step 5B!`);
   });
 
-  // Hide Avatar drawer & door pill when entering Focus Mode or Build Mode
   on('timer:start', () => {
     setAvatarDrawerOpen(false);
     hideEnterBuildingPill();
-    playerState.targetPos = null;
+    playerState.pathQueue = [];
+    clearPathPreview();
   });
 
   const buildBtn = document.getElementById('btn-build-mode');
@@ -1357,16 +2063,20 @@ function bindPlayerUI() {
       if (isBuildModeOn()) {
         setAvatarDrawerOpen(false);
         hideEnterBuildingPill();
-        playerState.targetPos = null;
+        playerState.pathQueue = [];
+        clearPathPreview();
       } else {
-        rebuildObstacleColliders();
+        scheduleNavGridRebuild(120);
       }
     }, 0);
   });
+
+  // Rebuild A* grid automatically whenever layout loads, objects change, or terrain sculpts
+  window.addEventListener('sunrail:layout-changed', () => scheduleNavGridRebuild(180));
 }
 
 /* =========================================================
-   Per-Frame Movement, Animation & Smart Camera Update (60 FPS)
+   Per-Frame A* Path Following, Smooth Hill/Stair Climbing & Animation
    ========================================================= */
 
 function shortestAngleDelta(from, to) {
@@ -1384,73 +2094,68 @@ export function updatePlayer(delta, elapsed) {
   const prevY = root.position.y;
   const prevZ = root.position.z;
 
-  // Periodic collider refresh in case buildings were added/moved
-  playerState.colliderRefreshTimer += dt;
-  if (playerState.colliderRefreshTimer > 1.8 && !isBuildModeOn()) {
-    playerState.colliderRefreshTimer = 0;
-    rebuildObstacleColliders();
-  }
-
-  // 1. Update AoE2 waypoint target rings
   updateTargetRings(dt);
 
-  // 2. Smooth AoE2 Steering & Terrain Following
+  // 1. Follow Smoothed A* Waypoint Queue
   let isMoving = false;
-  if (playerState.targetPos && !isBuildModeOn()) {
-    const dx = playerState.targetPos.x - root.position.x;
-    const dz = playerState.targetPos.z - root.position.z;
+  if (playerState.pathQueue.length > 0 && !isBuildModeOn()) {
+    const wp = playerState.pathQueue[0];
+    const dx = wp.x - root.position.x;
+    const dz = wp.z - root.position.z;
     const distXZ = Math.hypot(dx, dz);
 
-    if (distXZ <= 0.24) {
-      // Arrived at waypoint!
-      playerState.targetPos = null;
-      if (playerState.pendingBuilding) {
-        const b = playerState.pendingBuilding;
-        playerState.pendingBuilding = null;
-        // Face the building entrance cleanly
-        const fdx = b.facePos.x - root.position.x;
-        const fdz = b.facePos.z - root.position.z;
-        root.rotation.y = Math.atan2(fdx, fdz);
-        triggerWaveEmote();
-        showEnterBuildingPill(b);
+    const arriveDist = playerState.pathQueue.length > 1 ? 0.38 : 0.24;
+    if (distXZ <= arriveDist) {
+      playerState.pathQueue.shift();
+      if (playerState.pathQueue.length === 0) {
+        clearPathPreview();
+        if (playerState.pendingBuilding) {
+          const b = playerState.pendingBuilding;
+          playerState.pendingBuilding = null;
+          root.rotation.y = Math.atan2(b.facePos.x - root.position.x, b.facePos.z - root.position.z);
+          triggerWaveEmote();
+          showEnterBuildingPill(b);
+        }
+      } else {
+        updatePathPreviewVisual();
       }
     } else {
       const step = Math.min(distXZ, WALK_SPEED * dt);
-      const dirX = dx / distXZ;
-      const dirZ = dz / distXZ;
-      const desiredX = root.position.x + dirX * step;
-      const desiredZ = root.position.z + dirZ * step;
+      const desiredX = root.position.x + (dx / distXZ) * step;
+      const desiredZ = root.position.z + (dz / distXZ) * step;
 
-      // Sliding collision around buildings & landmarks
       const slid = resolveSlidingCollision(desiredX, desiredZ, root.position.y);
 
-      // Verify walkable terrain & prevent stepping off into deep ocean or up sheer cliffs
-      const terrain = sampleTerrainAt(slid.x, slid.z, root.position.y + 3.0);
-      const blockedByCliff = !terrain || (terrain.y - root.position.y) > 1.65 || (root.position.y - terrain.y) > 2.4;
+      // Raycast from just above head height (root.y + 1.35) so we climb stairs/slopes smoothly
+      // AND stay cleanly under Village Market awnings / Train Station roofs!
+      const terrain = sampleTerrainAt(slid.x, slid.z, root.position.y + 1.35);
+      const deltaY = terrain ? (terrain.y - root.position.y) : 99;
+      const blockedByCliff = !terrain || deltaY > SHEER_CLIFF_DELTA || deltaY < -SHEER_CLIFF_DELTA;
 
       if (!blockedByCliff) {
         const actualMove = Math.hypot(slid.x - root.position.x, slid.z - root.position.z);
         if (actualMove > 0.004) {
           root.position.x = slid.x;
           root.position.z = slid.z;
-          // Smooth vertical interpolation up stairs & across arched bridges
-          root.position.y = THREE.MathUtils.lerp(root.position.y, terrain.y, Math.min(1, dt * 16));
+          // Smooth vertical interpolation up hills, slopes, staircases & bridges (clamped by maxStepHeight per step)
+          const clampedTargetY = root.position.y + THREE.MathUtils.clamp(deltaY, -MAX_STEP_HEIGHT, MAX_STEP_HEIGHT);
+          root.position.y = THREE.MathUtils.lerp(root.position.y, clampedTargetY, Math.min(1, dt * 18));
 
           const targetAngle = Math.atan2(slid.x - prevX, slid.z - prevZ);
-          root.rotation.y += shortestAngleDelta(root.rotation.y, targetAngle) * Math.min(1, dt * 12);
+          root.rotation.y += shortestAngleDelta(root.rotation.y, targetAngle) * Math.min(1, dt * 13);
           isMoving = true;
         } else {
-          // Blocked directly against obstacle — stop cleanly
-          playerState.targetPos = null;
+          playerState.pathQueue = [];
+          clearPathPreview();
         }
       } else {
-        // Blocked by ocean edge or steep cliff — stop cleanly at edge
-        playerState.targetPos = null;
+        playerState.pathQueue = [];
+        clearPathPreview();
       }
     }
   }
 
-  // 3. Skeletal AnimationMixer + Procedural Walk-Bob / Idle Breathing Fallback
+  // 2. Skeletal AnimationMixer + Procedural Walk-Bob Fallback
   if (playerState.waveTimer > 0) {
     playerState.waveTimer = Math.max(0, playerState.waveTimer - dt);
   }
@@ -1481,7 +2186,7 @@ export function updatePlayer(delta, elapsed) {
     }
   }
 
-  // 4. Smart Camera: Smooth Centering Animation OR Live Follow (preserves free OrbitControls!)
+  // 3. Smart Camera Centering & Follow
   const controls = townContext.controls;
   const camera = townContext.camera;
 
@@ -1492,9 +2197,7 @@ export function updatePlayer(delta, elapsed) {
     const ease = t * t * (3 - 2 * t);
     controls.target.lerpVectors(anim.startTarget, anim.endTarget, ease);
     camera.position.lerpVectors(anim.startCam, anim.endCam, ease);
-    if (t >= 1) {
-      playerState.cameraCenterAnim = null;
-    }
+    if (t >= 1) playerState.cameraCenterAnim = null;
   } else if (playerState.followCamera && controls && camera) {
     const moveDx = root.position.x - prevX;
     const moveDy = root.position.y - prevY;
@@ -1521,7 +2224,6 @@ export async function initPlayer() {
     return null;
   }
 
-  // Create player root + visual bob pivot
   const root = new THREE.Group();
   root.name = 'sunrail-player-root';
 
@@ -1540,16 +2242,23 @@ export async function initPlayer() {
   bindPlayerUI();
   await fetchCharacterCatalog();
 
-  // Resolve initial character path from localStorage or first catalog item
+  // Default to saved model or Casual_Male / first full character (never defaulting to a standalone hat)
+  const fullChars = playerState.catalog.filter((c) => c.category !== 'Hats/Hair');
   const savedPath = playerState.avatarConfig.modelPath;
-  const isValidSaved = savedPath && playerState.catalog.some((c) => c.path === savedPath);
-  const initialPath = isValidSaved ? savedPath : (playerState.catalog[0]?.path || '__fallback__');
+  const isValidSaved = savedPath && fullChars.some((c) => c.path === savedPath);
+  const preferredDefault =
+    fullChars.find((c) => /casual[\s_-]*male/i.test(c.path))?.path ||
+    fullChars[0]?.path ||
+    '__fallback__';
+
+  const initialPath = isValidSaved ? savedPath : preferredDefault;
   playerState.avatarConfig.modelPath = initialPath;
 
   await equipCharacter(initialPath, { save: false });
-  rebuildObstacleColliders();
 
-  // Bind AoE2 click/tap-to-walk on the 3D canvas
+  // Build initial 1.0u A* grid across the 96x84 island
+  rebuildNavGrid();
+
   const domEl = townContext.renderer.domElement;
   domEl.addEventListener('pointerdown', onCanvasPointerDown);
   domEl.addEventListener('pointerup', onCanvasPointerUp);
@@ -1557,17 +2266,17 @@ export async function initPlayer() {
 
   playerState.initialized = true;
 
-  // Clean debug & Step 5B integration handle
   window.SunrailPlayer = {
     playerState,
     equipCharacter,
+    equipHeadgear,
+    rebuildNavGrid,
     centerCameraOnPlayer,
     setFollowCamera,
     setAvatarDrawerOpen,
-    triggerWaveEmote,
-    rebuildObstacleColliders
+    triggerWaveEmote
   };
 
-  console.info(`[Sunrail Player] Spawned on Central Plaza (${SPAWN_POS.x}, ${spawnY.toFixed(2)}, ${SPAWN_POS.z}) — AoE2 movement & Avatar Customizer ready.`);
+  console.info(`[Sunrail Player] Spawned at (${SPAWN_POS.x}, ${spawnY.toFixed(2)}, ${SPAWN_POS.z}) — A* Pathfinding, 52-Model Picker & Hat Attachment ready.`);
   return playerState;
 }

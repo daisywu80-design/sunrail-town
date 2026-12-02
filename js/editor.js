@@ -459,6 +459,37 @@ function inferCategoryFromPath(pathStr) {
   return 'Uncategorized';
 }
 
+export function isWalkableBuildingPath(modelPath) {
+  const p = safeDecodeURI(String(modelPath || '')).toLowerCase();
+  return /(village[\s_-]*market|train[\s_-]*station)/.test(p);
+}
+
+function registerWalkableStructure(obj, modelPath) {
+  if (!obj || !isWalkableBuildingPath(modelPath)) return;
+  obj.userData.isWalkableStructure = true;
+  obj.traverse((child) => {
+    if (child.isMesh) {
+      child.userData.isWalkableStructure = true;
+      child.userData.walkableParentPath = modelPath;
+    }
+  });
+  if (Array.isArray(townContext.walkableStructureMeshes) && !townContext.walkableStructureMeshes.includes(obj)) {
+    townContext.walkableStructureMeshes.push(obj);
+  }
+}
+
+function unregisterWalkableStructure(obj) {
+  if (!obj || !Array.isArray(townContext.walkableStructureMeshes)) return;
+  const idx = townContext.walkableStructureMeshes.indexOf(obj);
+  if (idx >= 0) {
+    townContext.walkableStructureMeshes.splice(idx, 1);
+  }
+}
+
+function notifyLayoutChanged(reason = 'update') {
+  window.dispatchEvent(new CustomEvent('sunrail:layout-changed', { detail: { reason } }));
+}
+
 function normalizeModelPath(rawPath) {
   const str = String(rawPath || '').trim().replace(/\\/g, '/');
   if (!str) return '';
@@ -1230,6 +1261,7 @@ async function autoloadTownLayout() {
     placedObj.userData.modelPath = modelPath;
 
     editorState.placedGroup.add(placedObj);
+    registerWalkableStructure(placedObj, modelPath);
     return {
       id,
       name: cleanDisplayName(modelPath, entry.name),
@@ -1243,6 +1275,7 @@ async function autoloadTownLayout() {
   editorState.nextIdCounter = Math.max(editorState.nextIdCounter, editorState.placedItems.length + 1);
   updatePlacedCount();
   console.info(`[Sunrail Editor] Auto-loaded ${loaded.length} placements & terrain settings from ./data/town_layout.json.`);
+  notifyLayoutChanged('autoload');
 }
 
 /* =========================================================
@@ -1447,6 +1480,7 @@ function placeAtPoint(point) {
     placedObj.userData.modelPath = asset.path;
 
     editorState.placedGroup.add(placedObj);
+    registerWalkableStructure(placedObj, asset.path);
 
     const record = {
       id,
@@ -1456,6 +1490,7 @@ function placeAtPoint(point) {
     };
     editorState.placedItems.push(record);
     updatePlacedCount();
+    notifyLayoutChanged('place');
   });
 }
 
@@ -1552,11 +1587,13 @@ function deleteSelected() {
     return;
   }
 
+  unregisterWalkableStructure(item.object);
   editorState.placedGroup.remove(item.object);
   editorState.placedItems = editorState.placedItems.filter((p) => p.id !== item.id);
   selectPlacedItem(null);
   updatePlacedCount();
   updateStatusBanner('Object deleted');
+  notifyLayoutChanged('delete');
 }
 
 /* =========================================================
@@ -1777,6 +1814,7 @@ function endSculptStroke() {
   }
   finalizeSculptStroke();
   persistTerrainSculptLocal();
+  notifyLayoutChanged('sculpt');
 }
 
 function onCanvasPointerMove(e) {
@@ -3011,6 +3049,7 @@ export function setBuildMode(enabled) {
     }
     thumbQueue.length = 0;
     thumbQueuedKeys.clear();
+    notifyLayoutChanged('build-close');
   } else {
     // Lazily discover newly pushed assets/landmarks/ (Village Market, Windmill, Tower, etc.) & assets/crops/
     syncExtraGitHubAssetFolders,

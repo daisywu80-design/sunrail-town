@@ -142,6 +142,7 @@ export const townContext = {
   controls: null,
   islandGroup: null,
   groundMeshes: [],
+  walkableStructureMeshes: [],
   zones: TOWN_ZONES,
   terrainGroups: {},
   terrainOverrides: {},
@@ -1943,35 +1944,50 @@ function createIslandGeography(groundMeshes) {
   island.add(seHeadlandZone.holder);
   const seHeadlandParent = seHeadlandZone.content;
 
+  // SE Harbor Headland raised by +0.32 across z >= 12 (blending seamlessly from 1.20 at the east-hill seam to 1.52)
   const seHeadlandPoly = [
     [23.2, 11.4], [36.8, 10.8], [38.2, 16.5], [35.2, 19.8],
     [27.8, 19.6], [22.8, 16.2]
   ];
-  addPlateau(seHeadlandParent, seHeadlandPoly, 1.2, -5.0, mats.emeraldGrass, mats.cliffMid, {
+  const evalSeHeadlandY = (_x, z) => {
+    const t = THREE.MathUtils.clamp((z - 11.2) / 3.2, 0, 1);
+    return 1.2 + (t * t * (3 - 2 * t)) * 0.32;
+  };
+  addPlateau(seHeadlandParent, seHeadlandPoly, 1.52, -5.0, mats.emeraldGrass, mats.cliffMid, {
     name: 'se-harbor-headland',
     seed: 10,
     gridStep: 1.5,
     segLen: 1.5,
+    evalTopY: evalSeHeadlandY,
     overhang: 0.48,
     capThickness: 0.64,
     flare: 0.085
   });
 
-  // Curved SE Harbor Peninsula (Y = -0.02) bridging the Lighthouse Headland, Lower Bridge east bank,
-  // Harbor Boathouse, coastal lamps, and Wooden Pier edge into a lush green crescent spit
+  // Curved SE Harbor Peninsula raised by +0.32 (-0.02 -> +0.30) across x ≈ 20..38, z ≈ 12..32
+  // so lush green grass meets the top wooden pier step cleanly with zero floating steps
   const seHarborPeninsulaPoly = [
     [22.6, 13.8], [36.8, 13.8], [38.6, 17.6], [38.0, 21.8],
     [35.2, 25.8], [30.8, 29.6], [25.6, 32.8], [19.6, 35.4],
     [13.8, 36.2], [11.6, 34.4], [13.2, 31.8], [17.8, 29.2],
     [20.6, 25.4], [21.4, 20.5], [22.0, 16.5]
   ];
-  addPlateau(seHeadlandParent, seHarborPeninsulaPoly, -0.02, -5.0, mats.emeraldGrass, mats.cliffMid, {
+  const evalSePeninsulaY = (x, z) => {
+    // Full +0.32 lift across SE Harbor Dock / boathouse / pier stairs (x: 19..38, z: 12..32),
+    // tapering smoothly into the SW crescent spit
+    const xBlend = THREE.MathUtils.clamp((x - 14.5) / 5.5, 0, 1);
+    const zBlend = 1 - THREE.MathUtils.clamp((z - 32.5) / 4.0, 0, 1);
+    const lift = 0.32 * (0.35 + 0.65 * xBlend * zBlend);
+    return -0.02 + lift;
+  };
+  addPlateau(seHeadlandParent, seHarborPeninsulaPoly, 0.30, -5.0, mats.emeraldGrass, mats.cliffMid, {
     name: 'se-harbor-peninsula',
     seed: 11,
     gridStep: 1.5,
     segLen: 1.5,
+    evalTopY: evalSePeninsulaY,
     overhang: 0.48,
-    capThickness: 0.62,
+    capThickness: 0.68,
     flare: 0.085
   });
 
@@ -3246,10 +3262,10 @@ function buildHarborPier(parent, groundMeshes, mats) {
   // Cozy wooden deck wrap hugging the southern cliff edge directly under the Lighthouse (x: 32.0..36.4, z: 18.8..22.6)
   addDeckSegment('harbor-lighthouse-apron', 4.4, 3.8, 34.2, dockTopY, 20.7);
 
-  // Gentle 3-step timber stairway ascending from boardwalk (Y = -0.35) up onto SE Lighthouse Headland (Y = 1.2)
-  [0.85, 0.45, 0.05].forEach((topY, idx) => {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.36, 0.95), mats.woodWarm);
-    step.position.set(32.8, topY - 0.18, 18.9 + idx * 0.85);
+  // Gentle 3-step timber stairway meeting the raised +0.32 SE Lighthouse Headland (Y = 1.52) & peninsula (Y = +0.30) cleanly
+  [1.16, 0.74, 0.32].forEach((topY, idx) => {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.42, 0.95), mats.woodWarm);
+    step.position.set(32.8, topY - 0.21, 18.9 + idx * 0.85);
     step.castShadow = true;
     step.receiveShadow = true;
     step.name = `harbor-headland-step-${idx + 1}`;
@@ -3622,6 +3638,16 @@ export function initTown(containerId = 'canvas-container') {
     evaluateEastSlopeY,
     registerBuiltinEditable
   });
+
+  // Keep Lighthouse & Harbor Boathouse flush on the +0.32 raised SE Harbor Dock peninsula terrain
+  for (const id of ['landmark_lighthouse', 'landmark_harbor_shack']) {
+    const rec = townContext.builtinEditables.find((b) => b.id === id);
+    if (rec?.object) {
+      rec.object.position.y = round3(rec.object.position.y + 0.32);
+      rec.defaultTransform.position.y = rec.object.position.y;
+      rec.object.updateMatrixWorld(true);
+    }
+  }
 
   cloudInstanced = createInstancedClouds();
   scene.add(cloudInstanced);
