@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { townContext, getBuiltinEditables } from './town.js';
+import { isInteriorActive, isEnterableInteriorId, enterInterior } from './interiors.js';
 import { on, startTimer, selectPreset, state as gameState, getTimerSnapshot } from './state.js';
 
 const CHARACTER_CATALOG_URL = './data/character_catalog.json';
@@ -2071,6 +2072,9 @@ function sitOnBench(target) {
 
 function showEnterBuildingPill(target) {
   hideBenchFocusCard();
+  if (!target || !isEnterableInteriorId(target.interiorId)) {
+    return;
+  }
   playerState.activeDoorPrompt = target;
   const pill = playerState.ui.enterPill;
   const label = playerState.ui.enterLabel;
@@ -2252,7 +2256,7 @@ export function travelToTarget(target) {
 }
 
 function onCanvasPointerMove(e) {
-  if (isBuildModeOn() || isFocusModeOn()) {
+  if (isInteriorActive() || isBuildModeOn() || isFocusModeOn()) {
     if (playerState.hoveredTarget) setHoveredTarget(null);
     return;
   }
@@ -2276,6 +2280,7 @@ function onCanvasPointerLeave() {
 }
 
 function onCanvasPointerDown(e) {
+  if (isInteriorActive()) return;
   playerState.activePointers.add(e.pointerId);
   if (playerState.activePointers.size > 1) {
     playerState.pointerWasMultiTouch = true;
@@ -2298,7 +2303,7 @@ function onCanvasPointerUp(e) {
 
   if (playerState.pointerWasMultiTouch) return;
   if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > DRAG_THRESHOLD_PX) return;
-  if (isBuildModeOn() || isFocusModeOn()) return;
+  if (isInteriorActive() || isBuildModeOn() || isFocusModeOn()) return;
 
   // 1. Double-tap character -> center camera + wave emote
   if (raycastPlayerCharacter(e.clientX, e.clientY)) {
@@ -2594,10 +2599,10 @@ function bindPlayerUI() {
   playerState.ui.enterClose?.addEventListener('click', () => hideEnterBuildingPill());
   playerState.ui.enterBtn?.addEventListener('click', () => {
     const info = playerState.activeDoorPrompt;
-    if (!info) return;
-    triggerWaveEmote();
-    window.dispatchEvent(new CustomEvent('sunrail:enter-building', { detail: info }));
-    showQuickToast(`${info.icon} ${info.label} interior ready for Step 5B!`);
+    if (!info || !isEnterableInteriorId(info.interiorId)) return;
+    hideEnterBuildingPill();
+    setHoveredTarget(null);
+    enterInterior(info);
   });
 
   // Bench Focus Card: preset pills + Start Focus + Stand Up
@@ -2671,7 +2676,7 @@ function shortestAngleDelta(from, to) {
 }
 
 export function updatePlayer(delta, elapsed) {
-  if (!playerState.initialized || !playerState.root) return;
+  if (!playerState.initialized || !playerState.root || isInteriorActive()) return;
 
   const dt = Math.min(delta, 0.05);
   const root = playerState.root;

@@ -1,6 +1,6 @@
 /**
  * Sunrail Town — Modular Application Bootstrap
- * Orchestrates 3D Town, Game State, Map Builder Editor & Fixed Waypoint Spine Player Travel.
+ * Orchestrates 3D Town, Game State, Map Builder Editor, Player Travel & Pocket-World Interiors.
  */
 
 import * as THREE from 'three';
@@ -8,15 +8,22 @@ import { initState } from './state.js';
 import { initTown } from './town.js';
 import { initEditor } from './editor.js';
 import { initPlayer, updatePlayer } from './player.js';
+import { initInteriors, updateInterior, isInteriorActive } from './interiors.js';
 
-const playerClock = new THREE.Clock();
+const mainClock = new THREE.Clock();
 
-function startPlayerLoop() {
+function startMainLoop() {
   function tick() {
     window.requestAnimationFrame(tick);
     if (document.hidden) return;
-    const delta = Math.min(playerClock.getDelta(), 0.05);
-    updatePlayer(delta, playerClock.elapsedTime);
+    const delta = Math.min(mainClock.getDelta(), 0.05);
+    const elapsed = mainClock.elapsedTime;
+
+    if (isInteriorActive()) {
+      updateInterior(delta, elapsed);
+    } else {
+      updatePlayer(delta, elapsed);
+    }
   }
   tick();
 }
@@ -31,11 +38,14 @@ async function bootstrap() {
   // 3. Initialize Map Builder & Auto-Load town_layout.json (strict lazy-loading preserved)
   await initEditor();
 
-  // 4. Spawn Player Character on Central Plaza + Fixed Waypoint Spine Travel & Avatar Customizer
+  // 4. Spawn Player Character on Central Plaza + Waypoint Travel & Avatar Customizer
   await initPlayer();
 
-  // 5. Run lightweight 60 FPS Player Travel, Hover Highlight & Animation loop
-  startPlayerLoop();
+  // 5. Initialize Enterable Pocket-World Interiors (My House, Cozy Cafe, Two-Story Library)
+  initInteriors();
+
+  // 6. Run lightweight 60 FPS Exterior/Interior Loop
+  startMainLoop();
 }
 
 bootstrap().catch((err) => {
