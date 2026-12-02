@@ -1,8 +1,8 @@
 /**
  * Sunrail Town — Modular Application Bootstrap
- * Orchestrates 3D Town, Game State, Map Builder Editor, Player Travel & Panoramic Interiors.
+ * Orchestrates 3D Town, Game State, Map Builder Editor, Player Travel & First-Person Interiors.
  * Guards town.js's exterior camera render while indoors so interiors.js can render the
- * live Sunrail Town vista + interior scene cleanly in two passes with zero extra VRAM.
+ * live Sunrail Town vista + enclosed first-person room cleanly in two passes (0 extra VRAM).
  */
 
 import * as THREE from 'three';
@@ -23,7 +23,7 @@ function installExteriorRenderGuard() {
 
   renderer.render = (sceneArg, cameraArg) => {
     // Pause town.js's exterior-camera draw pass while indoors, while letting
-    // interiors.js render townContext.scene via its synced vistaCamera!
+    // interiors.js render townContext.scene via its synced FPP vistaCamera!
     if (isInteriorActive() && sceneArg === townContext.scene && cameraArg === townContext.camera) {
       return;
     }
@@ -71,7 +71,7 @@ async function bootstrap() {
   // 4. Spawn Player Character on Central Plaza + Waypoint Travel & Avatar Customizer
   await initPlayer();
 
-  // 5. Initialize Enterable Pocket-World Interiors (Panoramic Glass + Live Sunrail Town Vista)
+  // 5. Initialize First-Person Enclosed Pocket-World Interiors (My House, Cafe, Library)
   initInteriors();
 
   // 6. Run lightweight 60 FPS Exterior/Interior Loop
