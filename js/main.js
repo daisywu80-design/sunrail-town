@@ -1,6 +1,6 @@
 /**
  * Sunrail Town — Modular Application Bootstrap
- * Orchestrates 3D Town, Game State, Map Builder Editor & AoE2 Player Controller.
+ * Orchestrates 3D Town, Game State, Map Builder Editor & Landmark/Bench Player Travel.
  */
 
 import * as THREE from 'three';
@@ -31,10 +31,10 @@ async function bootstrap() {
   // 3. Initialize Map Builder & Auto-Load town_layout.json (strict lazy-loading preserved)
   await initEditor();
 
-  // 4. Spawn Player Character on Central Plaza + AoE2 Movement & Avatar Customizer
+  // 4. Spawn Player Character on Central Plaza + Landmark & Bench Travel + Avatar Customizer
   await initPlayer();
 
-  // 5. Run lightweight 60 FPS Player Movement & Animation loop
+  // 5. Run lightweight 60 FPS Player Travel, Hover Highlight & Animation loop
   startPlayerLoop();
 }
 

@@ -44,6 +44,21 @@ const BUILTINS_SAVE_KEY = 'sunrail_town_builtins_v1';
 const LEGACY_LANDMARKS_SAVE_KEY = 'sunrail_town_landmarks_v1';
 const SURFACES_SAVE_KEY = 'sunrail_town_surfaces_v1';
 const SCULPT_SAVE_KEY = 'sunrail_town_sculpt_v4';
+const ROLE_OVERRIDES_SAVE_KEY = 'sunrail_town_role_overrides_v1';
+
+const INTERACTIVE_ROLE_OPTIONS = Object.freeze([
+  { value: '', label: 'Role: Auto' },
+  { value: 'myHouse', label: '🏡 My House' },
+  { value: 'npcHouse', label: '🏘️ NPC House' },
+  { value: 'shop', label: '🛍️ Shop' },
+  { value: 'trainStation', label: '🚂 Train Station' },
+  { value: 'library', label: '📖 Library' },
+  { value: 'cafe', label: '☕ Cafe' },
+  { value: 'bellTower', label: '🕰️ Bell Tower' },
+  { value: 'bench', label: '🪑 Bench (Focus)' },
+  { value: 'building', label: '🏠 Building' },
+  { value: 'none', label: '⛔ Not Interactive' }
+]);
 const EXTRA_FOLDERS_CACHE_KEY = 'sunrail_town_extra_folders_v3';
 const DEFAULT_GITHUB_REPO = 'daisywu80-design/sunrail-town';
 const EXTRA_GITHUB_FOLDERS = Object.freeze([
@@ -1177,6 +1192,31 @@ function persistSurfaceTexturesLocal() {
   }
 }
 
+function loadSavedRoleOverrides() {
+  try {
+    const raw = window.localStorage.getItem(ROLE_OVERRIDES_SAVE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return {};
+}
+
+function persistRoleOverridesLocal() {
+  try {
+    const map = {};
+    for (const item of editorState.placedItems) {
+      if (item.role) map[item.id] = item.role;
+    }
+    window.localStorage.setItem(ROLE_OVERRIDES_SAVE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 async function autoloadTownLayout() {
   let layout = gameData.townLayout;
 
@@ -1257,8 +1297,14 @@ async function autoloadTownLayout() {
       clamp(round3(scl.y || 1), 0.05, 20),
       clamp(round3(scl.z || 1), 0.05, 20)
     );
+    const localRoleMap = loadSavedRoleOverrides();
+    const resolvedRole = typeof entry.role === 'string' && entry.role
+      ? entry.role
+      : (typeof localRoleMap[id] === 'string' ? localRoleMap[id] : '');
+
     placedObj.userData.placementId = id;
     placedObj.userData.modelPath = modelPath;
+    if (resolvedRole) placedObj.userData.buildingRole = resolvedRole;
 
     editorState.placedGroup.add(placedObj);
     registerWalkableStructure(placedObj, modelPath);
@@ -1266,6 +1312,7 @@ async function autoloadTownLayout() {
       id,
       name: cleanDisplayName(modelPath, entry.name),
       modelPath,
+      role: resolvedRole,
       object: placedObj
     };
   });
@@ -1486,6 +1533,7 @@ function placeAtPoint(point) {
       id,
       name: asset.name,
       modelPath: asset.path,
+      role: '',
       object: placedObj
     };
     editorState.placedItems.push(record);
@@ -2199,6 +2247,7 @@ function exportTownLayout() {
     return {
       id: item.id,
       modelPath: item.modelPath,
+      ...(item.role ? { role: item.role } : {}),
       position: vecOut(obj.position.x, obj.position.y, obj.position.z),
       rotation: vecOut(obj.rotation.x, obj.rotation.y, obj.rotation.z),
       scale: vecOut(obj.scale.x, obj.scale.y, obj.scale.z)
@@ -2523,6 +2572,7 @@ function buildEditorUI() {
           <button type="button" id="insp-rot-r" class="ed-btn ed-btn-soft" title="Rotate Right (E)">↻ E</button>
           <button type="button" id="insp-scale-down" class="ed-btn ed-btn-soft" title="Scale Down (-)">−</button>
           <button type="button" id="insp-scale-up" class="ed-btn ed-btn-soft" title="Scale Up (+)">+</button>
+          <select id="insp-role-select" class="editor-cat-select" style="min-height:28px;padding:3px 7px;font-size:0.74rem;max-width:145px;" title="Tag building or bench role"></select>
           <button type="button" id="insp-delete" class="ed-btn ed-btn-danger" title="Delete (Del)">Delete</button>
         </div>
       </div>
@@ -2594,6 +2644,7 @@ function buildEditorUI() {
     inspRotR: root.querySelector('#insp-rot-r'),
     inspScaleDown: root.querySelector('#insp-scale-down'),
     inspScaleUp: root.querySelector('#insp-scale-up'),
+    inspRoleSelect: root.querySelector('#insp-role-select'),
     inspDelete: root.querySelector('#insp-delete'),
     btnClearStickers: root.querySelector('#btn-clear-stickers')
   };
@@ -2827,6 +2878,37 @@ function buildEditorUI() {
   editorState.ui.inspScaleUp.addEventListener('click', () => mutateSelected({ dScale: 0.1 }));
   editorState.ui.inspDelete.addEventListener('click', () => deleteSelected());
 
+  if (editorState.ui.inspRoleSelect) {
+    INTERACTIVE_ROLE_OPTIONS.forEach((optDef) => {
+      const opt = document.createElement('option');
+      opt.value = optDef.value;
+      opt.textContent = optDef.label;
+      editorState.ui.inspRoleSelect.appendChild(opt);
+    });
+    editorState.ui.inspRoleSelect.addEventListener('change', (e) => {
+      const item = editorState.selectedItem;
+      if (!item || item.isBuiltinEditable) return;
+      const nextRole = e.target.value || '';
+      // Keep unique singleton tags (myHouse, npcHouse, shop) cleanly assigned to one building at a time
+      if (['myHouse', 'npcHouse', 'shop'].includes(nextRole)) {
+        for (const other of editorState.placedItems) {
+          if (other !== item && other.role === nextRole) {
+            other.role = '';
+            if (other.object?.userData) delete other.object.userData.buildingRole;
+          }
+        }
+      }
+      item.role = nextRole;
+      if (item.object?.userData) {
+        if (nextRole) item.object.userData.buildingRole = nextRole;
+        else delete item.object.userData.buildingRole;
+      }
+      persistRoleOverridesLocal();
+      notifyLayoutChanged('role-tag');
+      updateStatusBanner(`Tagged "${item.name}" -> ${INTERACTIVE_ROLE_OPTIONS.find((o) => o.value === nextRole)?.label || 'Auto'}`);
+    });
+  }
+
   root.querySelectorAll('.sticker-tray-btn').forEach((btn) => {
     btn.addEventListener('click', () => placeStickerOneTap(btn.dataset.stickerId));
   });
@@ -2978,7 +3060,7 @@ function updateStatusBanner(text) {
 function updateInspectorUI() {
   const {
     inspector, inspName, inspCoords, inspMove, inspLockY,
-    inspNudgeW, inspNudgeE, inspNudgeN, inspNudgeS, inspDelete
+    inspNudgeW, inspNudgeE, inspNudgeN, inspNudgeS, inspRoleSelect, inspDelete
   } = editorState.ui;
   if (!inspector) return;
 
@@ -2996,7 +3078,7 @@ function updateInspectorUI() {
     inspName.textContent = `Placing: ${editorState.activeAsset.name}`;
     const deg = Math.round((editorState.ghostRotationY * 180) / Math.PI);
     inspCoords.textContent = `ΔY: ${editorState.ghostYOffset.toFixed(1)} · ${deg}° · ${editorState.ghostScale.toFixed(2)}x`;
-    [inspMove, inspLockY, inspNudgeW, inspNudgeE, inspNudgeN, inspNudgeS, inspDelete].forEach((b) => {
+    [inspMove, inspLockY, inspNudgeW, inspNudgeE, inspNudgeN, inspNudgeS, inspRoleSelect, inspDelete].forEach((b) => {
       if (b) b.hidden = true;
     });
   } else {
@@ -3012,6 +3094,12 @@ function updateInspectorUI() {
       inspLockY.textContent = editorState.moveLockY ? 'Y Locked' : 'Lock Y';
       inspLockY.style.background = editorState.moveLockY ? 'var(--accent-sage)' : '';
       inspLockY.style.color = editorState.moveLockY ? '#fffdf8' : '';
+    }
+    if (inspRoleSelect) {
+      inspRoleSelect.hidden = Boolean(item.isBuiltinEditable);
+      if (!item.isBuiltinEditable) {
+        inspRoleSelect.value = item.role || '';
+      }
     }
   }
 }

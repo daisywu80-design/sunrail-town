@@ -46,8 +46,12 @@
     body.focus-active .hud-tool-btn,
     body.focus-active .avatar-drawer,
     body.focus-active .enter-building-pill,
+    body.focus-active .bench-focus-card,
+    body.focus-active .hover-landmark-tag,
     body.build-active .avatar-drawer,
-    body.build-active .enter-building-pill {
+    body.build-active .enter-building-pill,
+    body.build-active .bench-focus-card,
+    body.build-active .hover-landmark-tag {
       opacity: 0;
       pointer-events: none;
       display: none !important;
@@ -330,6 +334,113 @@
       background: var(--accent-warm-hover);
     }
 
+    /* Floating 3D-Projected Hover Name Tag for Buildings & Benches */
+    .hover-landmark-tag {
+      position: fixed;
+      z-index: 17;
+      transform: translate(-50%, -100%);
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      padding: 6px 12px;
+      border-radius: 14px;
+      background: rgba(34, 52, 46, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 8px 22px rgba(20, 34, 30, 0.28);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #fffdf8;
+      white-space: nowrap;
+      transition: opacity 140ms ease;
+    }
+
+    .hover-landmark-tag[hidden] {
+      display: none;
+    }
+
+    .hover-landmark-title {
+      font-size: 0.84rem;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+    }
+
+    .hover-landmark-sub {
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: rgba(232, 248, 238, 0.82);
+    }
+
+    /* Cozy Floating Bench "Start Focus" Card */
+    .bench-focus-card {
+      position: fixed;
+      left: 50%;
+      bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%) translateY(10px);
+      z-index: 18;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 16px;
+      border-radius: 20px;
+      background: rgba(255, 250, 240, 0.94);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 12px 30px rgba(24, 42, 36, 0.24);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      opacity: 0;
+      transition: opacity 220ms ease, transform 220ms ease;
+    }
+
+    .bench-focus-card[hidden] {
+      display: none;
+    }
+
+    .bench-focus-card.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .bench-focus-header {
+      font-size: 0.9rem;
+      font-weight: 800;
+      color: var(--ink-primary);
+    }
+
+    .bench-focus-presets {
+      display: inline-flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(52, 41, 35, 0.08);
+    }
+
+    .bench-preset-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .bench-preset-btn.is-selected {
+      background: #ffffff;
+      color: var(--ink-primary);
+      box-shadow: 0 1px 4px rgba(52, 41, 35, 0.14);
+    }
+
+    .bench-focus-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
     @media (max-height: 500px) and (orientation: landscape) {
       .hud-tool-btn {
         font-size: 0.74rem;
@@ -457,6 +568,12 @@
     </div>
   </aside>
 
+  <!-- Floating 3D-Projected Hover Name Tag for Scanning Buildings & Benches -->
+  <div id="hover-landmark-tag" class="hover-landmark-tag" hidden aria-hidden="true">
+    <span id="hover-landmark-title" class="hover-landmark-title">🏡 My House</span>
+    <span id="hover-landmark-sub" class="hover-landmark-sub">Click to visit</span>
+  </div>
+
   <!-- Floating Interactive Building Entrance Pill (Ready for Step 5B Interiors) -->
   <div id="enter-building-pill" class="enter-building-pill" role="region" aria-label="Building Entrance Action" hidden>
     <button type="button" id="btn-enter-building" class="enter-building-cta">
@@ -464,6 +581,24 @@
       <span id="enter-building-label">Enter Building</span>
     </button>
     <button type="button" id="btn-enter-close" class="avatar-close-btn" aria-label="Dismiss">×</button>
+  </div>
+
+  <!-- Cozy Floating Bench Focus Card (Shown When Seated on a Bench) -->
+  <div id="bench-focus-card" class="bench-focus-card" role="region" aria-label="Bench Focus Session" hidden>
+    <div id="bench-focus-title" class="bench-focus-header">🪑 Study Bench</div>
+    <div class="bench-focus-presets" role="group" aria-label="Bench Focus Duration">
+      <button type="button" class="bench-preset-btn" data-preset="15s">15s</button>
+      <button type="button" class="bench-preset-btn is-selected" data-preset="25m">25m</button>
+      <button type="button" class="bench-preset-btn" data-preset="50m">50m</button>
+      <button type="button" class="bench-preset-btn" data-preset="90m">90m</button>
+    </div>
+    <div class="bench-focus-actions">
+      <button type="button" id="btn-bench-start-focus" class="enter-building-cta">
+        <span aria-hidden="true">⏱</span>
+        <span>Start Focus</span>
+      </button>
+      <button type="button" id="btn-bench-stand-up" class="ed-btn ed-btn-soft">Stand Up</button>
+    </div>
   </div>
 
   <!-- Post-Session Reward Toast (shown only after a session finishes) -->
