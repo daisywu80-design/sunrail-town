@@ -31,7 +31,8 @@ import {
   finalizeSculptStroke,
   getTerrainSculptData,
   applyTerrainSculptData,
-  resetTerrainSculpt
+  resetTerrainSculpt,
+  getSculptedVertexCount
 } from './town.js';
 import { gameData, on } from './state.js';
 
@@ -42,7 +43,7 @@ const TERRAIN_SAVE_KEY = 'sunrail_town_terrain_v1';
 const BUILTINS_SAVE_KEY = 'sunrail_town_builtins_v1';
 const LEGACY_LANDMARKS_SAVE_KEY = 'sunrail_town_landmarks_v1';
 const SURFACES_SAVE_KEY = 'sunrail_town_surfaces_v1';
-const SCULPT_SAVE_KEY = 'sunrail_town_sculpt_v2';
+const SCULPT_SAVE_KEY = 'sunrail_town_sculpt_v3';
 const EXTRA_FOLDERS_CACHE_KEY = 'sunrail_town_extra_folders_v1';
 const DEFAULT_GITHUB_REPO = 'daisywu80-design/sunrail-town';
 const EXTRA_GITHUB_FOLDERS = Object.freeze([
@@ -987,7 +988,14 @@ function loadSavedTerrainSculptData(layoutObj) {
   }
 }
 
+function updateSculptVertexCountUI() {
+  if (editorState.ui.sculptVertCount) {
+    editorState.ui.sculptVertCount.textContent = String(getSculptedVertexCount());
+  }
+}
+
 function persistTerrainSculptLocal() {
+  updateSculptVertexCountUI();
   try {
     window.localStorage.setItem(SCULPT_SAVE_KEY, JSON.stringify(getTerrainSculptData()));
   } catch {
@@ -1043,6 +1051,7 @@ async function autoloadTownLayout() {
   loadSavedSurfaceTextures(layout);
   syncTerrainControlsUI();
   syncSurfaceControlsUI();
+  updateSculptVertexCountUI();
 
   const placements = Array.isArray(layout) ? layout : layout?.placements;
   if (!Array.isArray(placements) || placements.length === 0) {
@@ -1641,8 +1650,11 @@ function onCanvasPointerMove(e) {
           };
         }
 
+        const effectiveMode = e.shiftKey && editorState.sculptMode === 'raise'
+          ? 'lower'
+          : (e.shiftKey && editorState.sculptMode === 'lower' ? 'raise' : editorState.sculptMode);
         sculptTerrainAt({
-          mode: editorState.sculptMode,
+          mode: effectiveMode,
           worldPoint: surfacePt,
           dragDeltaXZ,
           radius: editorState.sculptRadius,
@@ -2028,7 +2040,8 @@ function exportTownLayout() {
   a.remove();
   URL.revokeObjectURL(url);
 
-  updateStatusBanner(`Exported town_layout.json (${placements.length} placements, sculpt, builtins & surfaces)`);
+  const sculptVerts = getSculptedVertexCount();
+  updateStatusBanner(`Exported town_layout.json (${placements.length} items + ${sculptVerts} sculpted terrain verts)`);
 }
 
 /* =========================================================
@@ -2204,6 +2217,10 @@ function buildEditorUI() {
             <button type="button" id="sculpt-btn-undo" class="ed-btn ed-btn-soft" disabled>Undo</button>
             <button type="button" id="sculpt-btn-reset" class="ed-btn ed-btn-danger">Reset Sculpt</button>
           </div>
+          <div id="sculpt-saved-badge" style="font-size:0.71rem;color:var(--ink-muted);display:flex;justify-content:space-between;">
+            <span>Sculpted vertices (saved in Export JSON):</span>
+            <strong id="sculpt-vert-count">0</strong>
+          </div>
         </div>
 
         <label class="terrain-field-label" for="terrain-zone-select" style="margin-top:2px;">Terrain Zone Offset</label>
@@ -2345,6 +2362,7 @@ function buildEditorUI() {
     sculptStrengthVal: root.querySelector('#sculpt-strength-val'),
     sculptUndoBtn: root.querySelector('#sculpt-btn-undo'),
     sculptResetBtn: root.querySelector('#sculpt-btn-reset'),
+    sculptVertCount: root.querySelector('#sculpt-vert-count'),
     terrainZoneSelect: root.querySelector('#terrain-zone-select'),
     terrainYSlider: root.querySelector('#terrain-y-slider'),
     terrainYVal: root.querySelector('#terrain-y-val'),

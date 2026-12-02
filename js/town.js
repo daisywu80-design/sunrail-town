@@ -733,6 +733,22 @@ export function resetAllBuiltins() {
    Cities: Skylines-Style 3D Drag-to-Bend Terrain Sculptor
    ========================================================= */
 
+function chaikinSmoothPolygonXZ(points, iterations = 1) {
+  let cur = points.map(([x, z]) => [x, z]);
+  for (let it = 0; it < iterations; it++) {
+    const nxt = [];
+    const n = cur.length;
+    for (let i = 0; i < n; i++) {
+      const [x0, z0] = cur[i];
+      const [x1, z1] = cur[(i + 1) % n];
+      nxt.push([0.75 * x0 + 0.25 * x1, 0.75 * z0 + 0.25 * z1]);
+      nxt.push([0.25 * x0 + 0.75 * x1, 0.25 * z0 + 0.75 * z1]);
+    }
+    cur = nxt;
+  }
+  return cur;
+}
+
 function ensureClockwiseXZ(points) {
   let area2 = 0;
   for (let i = 0; i < points.length; i++) {
@@ -814,15 +830,17 @@ function registerSculptableMesh(id, mesh, { yWeights = null, yLocked = false, pl
 function buildSculptablePlateauMeshes(pointsXZ, evalTopY, bottomY, grassMat, cliffMat, {
   id = 'plateau',
   name = 'sculptable-plateau',
-  gridStep = 3.0,
-  segLen = 3.0,
+  gridStep = 1.8,
+  segLen = 1.8,
+  smoothIters = 1,
   capThickness = 0.68,
-  overhang = 0.55,
+  overhang = 0.52,
   flare = 0.085,
   seed = 1
 } = {}) {
   const ordered = ensureClockwiseXZ(pointsXZ);
-  const pts = subdividePolygon(ordered, segLen);
+  const rounded = smoothIters > 0 ? chaikinSmoothPolygonXZ(ordered, smoothIters) : ordered;
+  const pts = subdividePolygon(rounded, segLen);
   const n = pts.length;
 
   let cx = 0;
@@ -935,7 +953,7 @@ function buildSculptablePlateauMeshes(pointsXZ, evalTopY, bottomY, grassMat, cli
   registerSculptableMesh(`${id}_grass`, grassMesh, { planarUVTile: 7.5 });
 
   // --- 2. Indexed Multi-Tier Faceted Rock Cliff Wall ---
-  const vLevels = 4; // 5 rings (lv = 0..4)
+  const vLevels = 5; // 6 rings (lv = 0..5) for smooth faceted cliff sculpting
   const cliffVerts = [];
   const cliffYWeights = [];
   const cliffIndices = [];
@@ -1197,12 +1215,21 @@ export function getTerrainSculptData() {
     }
   }
 
-  return { version: 2, quant: QUANT, meshes };
+  return { version: 3, quant: QUANT, meshes };
+}
+
+export function getSculptedVertexCount() {
+  const data = getTerrainSculptData();
+  let count = 0;
+  for (const deltas of Object.values(data.meshes || {})) {
+    count += Math.floor(deltas.length / 4);
+  }
+  return count;
 }
 
 export function applyTerrainSculptData(data) {
-  // Ignore outdated v1 vertex-index deltas from previous mesh topology so the refined coastline renders cleanly
-  if (data && data.version !== 2) {
+  // Only apply deltas matching the current high-density v3 mesh topology
+  if (data && data.version !== 3) {
     return;
   }
   const quant = Number(data?.quant) > 0 ? Number(data.quant) : 100;
@@ -1246,7 +1273,7 @@ export function applyTerrainSculptData(data) {
 }
 
 export function resetTerrainSculpt() {
-  applyTerrainSculptData({ version: 2, quant: 100, meshes: {} });
+  applyTerrainSculptData({ version: 3, quant: 100, meshes: {} });
 }
 
 /* =========================================================
@@ -1493,17 +1520,19 @@ function createIslandGeography(groundMeshes) {
   function addPlateau(targetParent, pointsXZ, topY, bottomY, grassMat, cliffMat, {
     name = '',
     seed = 1,
-    overhang = 0.55,
+    overhang = 0.52,
     capThickness = 0.65,
     flare = 0.085,
-    gridStep = 3.0,
-    segLen = 3.0,
+    gridStep = 1.8,
+    segLen = 1.8,
+    smoothIters = 1,
+    evalTopY = null,
     isGround = true
   } = {}) {
     const sculptId = (name || `plateau_${seed}`).replace(/[^a-zA-Z0-9_-]/g, '_');
     const { grassMesh, cliffMesh } = buildSculptablePlateauMeshes(
       pointsXZ,
-      () => topY,
+      typeof evalTopY === 'function' ? evalTopY : () => topY,
       bottomY,
       grassMat,
       cliffMat,
@@ -1512,6 +1541,7 @@ function createIslandGeography(groundMeshes) {
         name: name || sculptId,
         gridStep,
         segLen,
+        smoothIters,
         capThickness,
         overhang,
         flare,
@@ -1558,13 +1588,18 @@ function createIslandGeography(groundMeshes) {
      MAIN WEST & CENTRAL BASE (Y = 0.0)
      ------------------------------------------------------- */
 
+  // 1:1 Dream-Image organic island silhouette:
+  // - West edge tucked cleanly under the Market Terrace & NW Mountain cliffs (no lower shelf poking out)
+  // - SW Farm peninsula snug around the fence & crops
+  // - South-central bank curves gracefully around the 3 southern trees into the rocky Waterfall Cove
   const mainWestPoly = [
     [-38.5, -36.5], [-24, -39.5], [-6, -38.5], [7, -36],
-    [10, -24], [11, -15], [14.5, -8], [15.5, 4],
-    [14.5, 16], [13.2, 24.5], [6.5, 24.2], [-3.5, 25.0],
-    [-11.2, 29.8], [-15.2, 38.8], [-21.0, 41.4], [-29.5, 41.8],
-    [-37.2, 41.0], [-40.8, 37.8], [-41.6, 29.5], [-41.8, 19.5],
-    [-41.5, 9.5], [-41.8, -3.5], [-41.2, -16.0], [-40.2, -28.0]
+    [10, -24], [11, -15], [14.5, -8], [15.2, 4],
+    [14.2, 16], [12.8, 22.8], [7.2, 23.8], [0.5, 25.4],
+    [-7.5, 26.8], [-12.5, 31.2], [-15.8, 39.2], [-21.5, 41.2],
+    [-29.5, 41.6], [-37.0, 40.8], [-40.2, 37.2], [-40.4, 28.0],
+    [-40.4, 17.5], [-39.6, 8.2], [-39.4, -3.5], [-39.4, -15.5],
+    [-39.2, -27.5]
   ];
   addPlateau(island, mainWestPoly, 0.0, -5.2, mats.emeraldGrass, mats.cliffMid, {
     name: 'island-main-west-central',
@@ -1597,8 +1632,8 @@ function createIslandGeography(groundMeshes) {
   island.add(neBeach);
   groundMeshes.push(neBeach);
 
-  // Sandy beach shelf along the SE harbor cove
-  const seBeachPoly = [[22, 17], [36, 16], [39, 21], [32, 24], [23, 23]];
+  // Subtle sandy cove edge tucked strictly behind the boardwalk (never pokes under dock or bridge)
+  const seBeachPoly = [[22.4, 15.6], [34.0, 15.2], [35.4, 19.6], [28.0, 20.0], [22.6, 19.2]];
   const seBeach = new THREE.Mesh(
     createOverhangingGrassCap(seBeachPoly, -0.28, 0.6, 0.35),
     mats.sand
@@ -1632,14 +1667,25 @@ function createIslandGeography(groundMeshes) {
 
   // Dramatic rear mountain peak (Y = 14.0) wrapping behind station & enclosing West Tunnel at (-32, 8.5, -25)
   const nwPeakPoly = [
-    [-38.5, -36.2], [-29.0, -39.2], [-16.5, -38.8], [-8.5, -35.8],
-    [-7.5, -31.0], [-15.5, -29.2], [-28.5, -29.2], [-32.0, -27.4],
-    [-32.4, -22.6], [-36.8, -21.8], [-39.6, -26.5], [-39.5, -32.2]
+    [-38.2, -36.0], [-28.5, -39.2], [-16.0, -38.6], [-8.0, -35.2],
+    [-7.6, -30.8], [-15.8, -29.2], [-28.6, -29.2], [-31.8, -27.2],
+    [-32.2, -22.4], [-36.4, -21.8], [-39.2, -26.5], [-39.2, -32.0]
   ];
+  // Gentle organic mountain hilltop contour (smooth rise in the center, 14.0u rim)
+  const evalNwPeakY = (x, z) => {
+    const dx = (x + 23.5) / 14.5;
+    const dz = (z + 33.8) / 6.2;
+    const r2 = dx * dx + dz * dz;
+    const crown = Math.max(0, 1 - r2);
+    return 13.85 + crown * crown * 1.75;
+  };
   addPlateau(northParent, nwPeakPoly, 14.0, 8.0, mats.emeraldGrass, mats.cliffMid, {
     name: 'nw-mountain-peak',
     seed: 5,
-    overhang: 0.52,
+    gridStep: 1.6,
+    segLen: 1.6,
+    evalTopY: evalNwPeakY,
+    overhang: 0.5,
     capThickness: 0.7,
     flare: 0.075
   });
@@ -1701,8 +1747,8 @@ function createIslandGeography(groundMeshes) {
     {
       id: 'east_sakura_sloped_hill',
       name: 'east-sakura-sloped-hill',
-      gridStep: 2.6,
-      segLen: 2.6,
+      gridStep: 1.6,
+      segLen: 1.6,
       capThickness: 0.72,
       overhang: 0.55,
       flare: 0.085,
@@ -1748,13 +1794,15 @@ function createIslandGeography(groundMeshes) {
   const seHeadlandParent = seHeadlandZone.content;
 
   const seHeadlandPoly = [
-    [22.4, 11.4], [37.4, 10.6], [38.6, 17.8], [34.8, 20.6],
-    [25.5, 20.5], [21.4, 16.2]
+    [23.2, 11.4], [36.8, 10.8], [38.2, 16.5], [35.2, 19.8],
+    [27.8, 19.6], [22.8, 16.2]
   ];
   addPlateau(seHeadlandParent, seHeadlandPoly, 1.2, -5.0, mats.emeraldGrass, mats.cliffMid, {
     name: 'se-harbor-headland',
     seed: 10,
-    overhang: 0.52,
+    gridStep: 1.5,
+    segLen: 1.5,
+    overhang: 0.48,
     capThickness: 0.64,
     flare: 0.085
   });
@@ -1788,7 +1836,9 @@ function createIslandGeography(groundMeshes) {
   addPlateau(marketParent, marketPoly, 4.5, -0.3, mats.emeraldGrass, mats.cliffLight, {
     name: 'west-market-terrace',
     seed: 7,
-    overhang: 0.5,
+    gridStep: 1.6,
+    segLen: 1.6,
+    overhang: 0.48,
     capThickness: 0.62,
     flare: 0.08
   });
@@ -2788,10 +2838,10 @@ function buildHarborPier(parent, groundMeshes, mats) {
   });
 
   // 3. Compact, Cozy T-Shaped Wooden Jetty matching the dream concept art (Y = -0.35)
-  // Stem: x: 25.6..30.0 (width 4.4), z: 25.8..32.4 (length 6.6)
-  addDeckSegment('harbor-pier-stem', 4.4, 6.6, 27.8, dockTopY, 29.1);
-  // Seaplane Boarding Crossbar: x: 24.0..33.8 (width 9.8), z: 29.0..32.4 (depth 3.4)
-  addDeckSegment('harbor-pier-crossbar', 9.8, 3.4, 28.9, dockTopY, 30.7);
+  // Stem: x: 25.6..29.8 (width 4.2), z: 25.6..32.0 (length 6.4)
+  addDeckSegment('harbor-pier-stem', 4.2, 6.4, 27.7, dockTopY, 28.8);
+  // Seaplane Boarding Crossbar: x: 23.8..32.4 (width 8.6), z: 28.6..32.0 (depth 3.4)
+  addDeckSegment('harbor-pier-crossbar', 8.6, 3.4, 28.1, dockTopY, 30.3);
 
   // Crisp plank seam strips across boardwalk & jetty
   const plankStrips = [
@@ -2891,8 +2941,9 @@ function addShorelineFoam(parent, foamMat, westPoly, eastPoly) {
     { id: 'foam_west', poly: westPoly },
     { id: 'foam_east', poly: eastPoly }
   ].forEach(({ id, poly }) => {
+    const smoothPoly = chaikinSmoothPolygonXZ(ensureClockwiseXZ(poly), 1);
     const ring = new THREE.Mesh(
-      createOverhangingGrassCap(poly, -0.6, 0.1, 2.3),
+      createOverhangingGrassCap(smoothPoly, -0.6, 0.1, 2.1),
       foamMat
     );
     ring.name = `shoreline-${id}`;
@@ -2910,9 +2961,9 @@ function addInstancedShoreBoulders(parent, cliffMat) {
     [-36.2, -0.45, 43.8, 3.1, 1.8, 2.6, 0.8],
     [-25.5, -0.45, 44.2, 3.0, 1.7, 2.5, 2.2],
     [-13.2, -0.45, 38.5, 2.8, 1.7, 2.4, 1.9],
-    [-4.5, -0.45, 27.5, 2.6, 1.6, 2.4, 0.7],
-    [11.5, -0.45, 26.8, 2.6, 1.8, 2.3, 0.5],
-    [20.2, -0.45, 27.6, 2.2, 1.5, 2.0, 1.2],
+    [-4.5, -0.45, 28.0, 2.5, 1.6, 2.3, 0.7],
+    [11.8, -0.35, 25.4, 2.7, 2.1, 2.4, 0.5],
+    [19.8, -0.35, 25.6, 2.5, 1.9, 2.2, 1.2],
     [46.8, -0.45, -24, 3.4, 2.2, 2.9, 0.7],
     [47.0, -0.45, -2, 3.0, 1.9, 2.8, 2.5],
     [41.5, -0.45, 16, 2.5, 1.6, 2.4, 1.4],
@@ -3165,6 +3216,7 @@ export function initTown(containerId = 'canvas-container') {
   townContext.getTerrainSculptData = getTerrainSculptData;
   townContext.applyTerrainSculptData = applyTerrainSculptData;
   townContext.resetTerrainSculpt = resetTerrainSculpt;
+  townContext.getSculptedVertexCount = getSculptedVertexCount;
   townContext.getBuiltinEditables = getBuiltinEditables;
   townContext.applyBuiltinOverrides = applyBuiltinOverrides;
   townContext.getBuiltinOverrides = getBuiltinOverrides;
