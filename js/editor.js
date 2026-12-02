@@ -2014,6 +2014,7 @@ function onCanvasPointerUp(e) {
     editorState.mode = 'select';
     updateStatusBanner(`Moved: ${editorState.selectedItem.name}`);
     updateInspectorUI();
+    notifyLayoutChanged('move');
     return;
   }
 
