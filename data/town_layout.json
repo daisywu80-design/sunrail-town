@@ -337,44 +337,6 @@
       ]
     },
     {
-      "id": "plaza_cafe_west",
-      "modelPath": "./assets/town/shop_cafe.glb",
-      "position": [
-        8.39,
-        0.06,
-        0.464
-      ],
-      "rotation": [
-        0,
-        -1.573,
-        0
-      ],
-      "scale": [
-        0.95,
-        0.95,
-        0.95
-      ]
-    },
-    {
-      "id": "plaza_house_north_mid",
-      "modelPath": "./assets/town/house_row.glb",
-      "position": [
-        0.4,
-        0.06,
-        -8.2
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "scale": [
-        1.45,
-        1.45,
-        1.45
-      ]
-    },
-    {
       "id": "plaza_bench_s1",
       "modelPath": "./assets/town/bench.glb",
       "position": [
@@ -910,9 +872,9 @@
       "id": "harbor_quay_lamp_2",
       "modelPath": "./assets/town/street_lamp.glb",
       "position": [
-        35.8,
-        -0.5,
-        27.6
+        35.76,
+        -0.02,
+        25.511
       ],
       "rotation": [
         0,
@@ -986,9 +948,9 @@
       "id": "harbor_jetty_lamp",
       "modelPath": "./assets/town/street_lamp.glb",
       "position": [
-        31.2,
-        -0.5,
-        33.2
+        15.989,
+        -0.02,
+        34.99
       ],
       "rotation": [
         0,
@@ -1781,25 +1743,6 @@
       ]
     },
     {
-      "id": "obj_mx4vtjtw_139",
-      "modelPath": "./assets/city builder/building_A_withoutBase.gltf",
-      "position": [
-        -11.801,
-        0.06,
-        1.528
-      ],
-      "rotation": [
-        0,
-        1.572,
-        0
-      ],
-      "scale": [
-        0.8,
-        0.8,
-        0.8
-      ]
-    },
-    {
       "id": "obj_mx4vv0l4_141",
       "modelPath": "./assets/house/package.gltf",
       "position": [
@@ -1873,25 +1816,6 @@
         0.3,
         0.3,
         0.3
-      ]
-    },
-    {
-      "id": "obj_mx4vyceg_145",
-      "modelPath": "./assets/city builder/building_E_withoutBase.gltf",
-      "position": [
-        -11.747,
-        0.06,
-        -9.889
-      ],
-      "rotation": [
-        0,
-        0.262,
-        0
-      ],
-      "scale": [
-        1,
-        1,
-        1
       ]
     },
     {
@@ -1993,9 +1917,9 @@
       "id": "deco_nw_ridge_bush_2",
       "modelPath": "./assets/forest nature/Bush_3_B_Color1.gltf",
       "position": [
-        -22.2,
-        8.5,
-        -20
+        -20.239,
+        14.64,
+        -30.552
       ],
       "rotation": [
         0,
@@ -2658,9 +2582,9 @@
       "id": "obj_mx5169si_176",
       "modelPath": "./assets/landmarks/Tower by Anonymous - 9jli-2CSYS-.glb",
       "position": [
-        30.507,
+        30.551,
         11.5,
-        -31.99
+        -30.078
       ],
       "rotation": [
         0,
@@ -2843,6 +2767,120 @@
         0.5,
         0.5
       ]
+    },
+    {
+      "id": "tt_house_1",
+      "modelPath": "./assets/house/house 1.glb",
+      "position": [
+        -11.218,
+        -1.19,
+        -9.832
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1.6,
+        1.6,
+        1.6
+      ]
+    },
+    {
+      "id": "tt_train_station",
+      "modelPath": "./assets/house/train station.glb",
+      "position": [
+        -14.906,
+        8.5,
+        -19.997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    {
+      "id": "obj_mx5xvzzt_153",
+      "modelPath": "./assets/house/bell tower.glb",
+      "position": [
+        -0.62,
+        8.5,
+        -31.73
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1.6,
+        1.6,
+        1.6
+      ]
+    },
+    {
+      "id": "obj_mx5xwtbd_154",
+      "modelPath": "./assets/house/house2.glb",
+      "position": [
+        8.837,
+        0.075,
+        0.826
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "obj_mx5xxep8_155",
+      "modelPath": "./assets/house/library.glb",
+      "position": [
+        4.298,
+        -3.422,
+        -9.916
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "id": "obj_mx5y1dpv_156",
+      "modelPath": "./assets/house/cafe.glb",
+      "position": [
+        -12.185,
+        0.075,
+        2.194
+      ],
+      "rotation": [
+        0,
+        1.572,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
     }
   ],
   "stickers": [],
@@ -3014,6 +3052,23 @@
         "z": 1
       }
     },
+    "struct_farm_gate": {
+      "position": {
+        "x": -18.178,
+        "y": 0.078,
+        "z": 13.958
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    },
     "struct_bridge_upper": {
       "position": {
         "x": 17.936,
@@ -3065,6 +3120,23 @@
         "z": 1
       }
     },
+    "landmark_fountain": {
+      "position": {
+        "x": -1.022,
+        "y": 0.06,
+        "z": 1.899
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    },
     "landmark_clocktower": {
       "position": {
         "x": 6.2,
@@ -3080,7 +3152,8 @@
         "x": 1,
         "y": 1,
         "z": 1
-      }
+      },
+      "deleted": true
     },
     "landmark_greenhouse": {
       "position": {
@@ -3151,5 +3224,6 @@
         "z": 1.32
       }
     }
-  }
+  },
+  "tinyTreatsSeeded": true
 }
