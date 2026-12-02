@@ -22,8 +22,11 @@ import { on, startTimer, selectPreset, state as gameState, getTimerSnapshot } fr
 const ENTERABLE_INTERIOR_IDS = new Set(['cafe', 'library', 'my_house']);
 const ROOM_WALK_SPEED = 5.4;
 const DRAG_THRESHOLD_PX = 7;
+const MODEL_LOAD_CONCURRENCY = 3;
+const MODEL_LOAD_TIMEOUT_MS = 12000;
+const MAX_INTERIOR_PIXEL_RATIO = 1.5;
 
-// Strict on-demand GLB/GLTF cache (never fetches anything until player enters a room!)
+// Strict on-demand in-memory GLB template cache (never fetches anything until player enters a room!)
 const loggedMissingInteriorTex = new Set();
 const interiorLoadingManager = new THREE.LoadingManager();
 interiorLoadingManager.onError = (url) => {
@@ -33,7 +36,11 @@ interiorLoadingManager.onError = (url) => {
 };
 
 const interiorLoader = new GLTFLoader(interiorLoadingManager);
-const interiorModelCache = new Map(); // encodedUrl -> Promise<THREE.Group>
+const modelCache = new Map(); // encodedUrl -> THREE.Group (parsed template scene)
+const inflightLoads = new Map(); // encodedUrl -> Promise<THREE.Group>
+
+const HERO_SHADOW_REGEX = /(bed|desk|table|bookcase|kitchenbar|kitchenstove|kitchencabinet|stairs|benchcushion|loungechair|chair)/i;
+const FLOOR_SHADOW_REGEX = /(floor-wood|rugrounded|rugrectangle|rugdoormat)/i;
 
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
@@ -55,10 +62,10 @@ const interiorState = {
   camera: null,
   controls: null,
   roomGroup: null,
-  animatedVistaItems: [], // Clouds, birds, water shimmer, steam puffs outside windows
+  animatedVistaItems: [],
 
   // Interior Navigation & Interactive Spots (Seats, Desks, Bed, Stairs, Exit Mat)
-  interactables: [], // [{ id, kind, label, icon, action, floor, object, box, center, size, walkPts, seatPos, seatRotY, camPreset }]
+  interactables: [],
   hoveredSpot: null,
   hoverRing: null,
   pathQueue: [],
@@ -90,7 +97,7 @@ export function isEnterableInteriorId(interiorId) {
 }
 
 /* =========================================================
-   Safe EncodeURI & PBR Material Fixer (metalness: 0.05)
+   Safe EncodeURI, PBR Material Fixer & Lightweight GPU Memory Helpers
    ========================================================= */
 
 function safeDecodeURI(str) {
@@ -107,11 +114,35 @@ function normalizeAssetUrl(rawPath) {
   return encodeURI(safeDecodeURI(prefixed));
 }
 
+function clampInteriorPixelRatio() {
+  if (!townContext.renderer) return;
+  const safeDpr = Math.min(window.devicePixelRatio || 1, MAX_INTERIOR_PIXEL_RATIO);
+  townContext.renderer.setPixelRatio(safeDpr);
+}
+
+function classifyShadowMode(rawPath, explicitMode = null) {
+  if (explicitMode) return explicitMode;
+  const p = safeDecodeURI(String(rawPath || '')).toLowerCase();
+  if (FLOOR_SHADOW_REGEX.test(p)) return 'floor';
+  if (HERO_SHADOW_REGEX.test(p)) return 'hero';
+  return 'prop';
+}
+
+function applyShadowMode(root, shadowMode) {
+  const cast = shadowMode === 'hero';
+  const receive = shadowMode === 'hero' || shadowMode === 'floor';
+  root.traverse((child) => {
+    if (!child.isMesh) return;
+    child.castShadow = cast;
+    child.receiveShadow = receive;
+  });
+}
+
 function fixInteriorMaterials(root) {
   root.traverse((child) => {
     if (!child.isMesh) return;
-    child.castShadow = true;
-    child.receiveShadow = true;
+    child.castShadow = false;
+    child.receiveShadow = false;
 
     const hasVertColors = Boolean(child.geometry?.attributes?.color);
     const fixMat = (mat) => {
@@ -139,59 +170,183 @@ function fixInteriorMaterials(root) {
 
 function createProceduralPropFallback(label = 'Prop') {
   const g = new THREE.Group();
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.9, 0.7, 0.9),
-    new THREE.MeshStandardMaterial({ color: 0xd8a47f, roughness: 0.85, metalness: 0.05 })
-  );
-  mesh.position.y = 0.35;
-  mesh.castShadow = true;
+  const geo = new THREE.BoxGeometry(0.85, 0.65, 0.85);
+  const mat = new THREE.MeshStandardMaterial({ color: 0xd8a47f, roughness: 0.85, metalness: 0.05 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.y = 0.325;
+  mesh.castShadow = false;
   mesh.receiveShadow = true;
   g.add(mesh);
   g.userData.fallbackLabel = label;
   return g;
 }
 
-function loadInteriorTemplate(rawPath, fallbackPaths = []) {
-  const url = normalizeAssetUrl(rawPath);
-  if (interiorModelCache.has(url)) {
-    return interiorModelCache.get(url);
-  }
+/**
+ * Safely disposes all room-local procedural geometries & materials when switching
+ * or exiting rooms, while keeping shared cached GLB templates in `modelCache` intact.
+ */
+function disposeRoomGroup(group) {
+  if (!group) return;
+  const disposedGeos = new Set();
+  const disposedMats = new Set();
 
-  const promise = new Promise((resolve) => {
-    interiorLoader.load(
-      url,
-      (gltf) => {
-        const scene = gltf.scene || gltf.scenes?.[0];
-        if (!scene) {
-          if (fallbackPaths.length > 0) {
-            resolve(loadInteriorTemplate(fallbackPaths[0], fallbackPaths.slice(1)));
-          } else {
-            resolve(createProceduralPropFallback(rawPath));
-          }
-          return;
-        }
-        fixInteriorMaterials(scene);
-        resolve(scene);
-      },
-      undefined,
-      () => {
-        if (fallbackPaths.length > 0) {
-          resolve(loadInteriorTemplate(fallbackPaths[0], fallbackPaths.slice(1)));
-        } else {
-          resolve(createProceduralPropFallback(rawPath));
-        }
+  group.traverse((node) => {
+    if (!node.isMesh || !node.userData?.isRoomProcedural) return;
+    if (node.geometry && !disposedGeos.has(node.geometry)) {
+      disposedGeos.add(node.geometry);
+      node.geometry.dispose();
+    }
+    const mats = Array.isArray(node.material) ? node.material : [node.material];
+    for (const m of mats) {
+      if (m && !disposedMats.has(m)) {
+        disposedMats.add(m);
+        m.dispose();
       }
-    );
+    }
   });
 
-  interiorModelCache.set(url, promise);
-  return promise;
+  if (group.parent) {
+    group.parent.remove(group);
+  }
+  group.clear();
+  townContext.renderer?.renderLists?.dispose?.();
+}
+
+function markProceduralGroup(group) {
+  group.traverse((node) => {
+    if (node.isMesh) {
+      node.userData.isRoomProcedural = true;
+    }
+  });
+}
+
+/* =========================================================
+   Crash-Proof Sequential Batched GLB Loader (concurrency = 3)
+   + In-Memory `modelCache`
+   ========================================================= */
+
+function loadSingleGLB(url) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(`Timeout loading ${url}`));
+    }, MODEL_LOAD_TIMEOUT_MS);
+
+    try {
+      interiorLoader.load(
+        url,
+        (gltf) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          const scene = gltf?.scene || gltf?.scenes?.[0];
+          if (!scene) {
+            reject(new Error(`Empty GLB scene: ${url}`));
+            return;
+          }
+          fixInteriorMaterials(scene);
+          resolve(scene);
+        },
+        undefined,
+        (err) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          reject(err || new Error(`Failed loading ${url}`));
+        }
+      );
+    } catch (err) {
+      if (!settled) {
+        settled = true;
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    }
+  });
+}
+
+async function ensureModelLoaded(rawPath, fallbackPaths = []) {
+  const primaryUrl = normalizeAssetUrl(rawPath);
+  if (modelCache.has(primaryUrl)) {
+    return modelCache.get(primaryUrl);
+  }
+  if (inflightLoads.has(primaryUrl)) {
+    return inflightLoads.get(primaryUrl);
+  }
+
+  const task = (async () => {
+    const candidates = [rawPath, ...fallbackPaths].filter(Boolean);
+    for (const cand of candidates) {
+      const candUrl = normalizeAssetUrl(cand);
+      if (modelCache.has(candUrl)) {
+        const cached = modelCache.get(candUrl);
+        modelCache.set(primaryUrl, cached);
+        return cached;
+      }
+      try {
+        const parsedScene = await loadSingleGLB(candUrl);
+        modelCache.set(candUrl, parsedScene);
+        modelCache.set(primaryUrl, parsedScene);
+        return parsedScene;
+      } catch (err) {
+        console.warn(`[Sunrail Interiors] Could not load "${cand}" (${err?.message || err}); trying fallback.`);
+      }
+    }
+
+    const fallback = createProceduralPropFallback(rawPath);
+    modelCache.set(primaryUrl, fallback);
+    return fallback;
+  })();
+
+  inflightLoads.set(primaryUrl, task);
+  try {
+    return await task;
+  } finally {
+    inflightLoads.delete(primaryUrl);
+  }
 }
 
 /**
- * Places a normalized, bottom-center grounded prop into `parent` scaled to target height or width.
+ * Deduplicates all unique .glb paths needed for a room and loads them in
+ * small sequential batches (concurrency = 3) with per-model try/catch so
+ * WebGL/browser memory never spikes and no single missing file can crash loading.
  */
-async function placeProp(parent, rawPath, {
+async function preloadRoomModels(assetSpecs, concurrency = MODEL_LOAD_CONCURRENCY) {
+  const uniqueSpecs = [];
+  const seen = new Set();
+
+  for (const spec of assetSpecs) {
+    const rawPath = typeof spec === 'string' ? spec : spec.path;
+    const fallbackPaths = typeof spec === 'string' ? [] : (spec.fallbackPaths || []);
+    const url = normalizeAssetUrl(rawPath);
+    if (seen.has(url) || modelCache.has(url)) continue;
+    seen.add(url);
+    uniqueSpecs.push({ rawPath, fallbackPaths });
+  }
+
+  if (uniqueSpecs.length === 0) return;
+
+  for (let i = 0; i < uniqueSpecs.length; i += concurrency) {
+    const batch = uniqueSpecs.slice(i, i + concurrency);
+    await Promise.all(
+      batch.map(async ({ rawPath, fallbackPaths }) => {
+        try {
+          await ensureModelLoaded(rawPath, fallbackPaths);
+        } catch (err) {
+          console.warn(`[Sunrail Interiors] Safe skip for "${rawPath}":`, err?.message || err);
+        }
+      })
+    );
+  }
+}
+
+/**
+ * Places a normalized, bottom-center grounded prop cloned from `modelCache`
+ * with lightweight per-category shadow settings (hero / floor / prop).
+ */
+function placeProp(parent, rawPath, {
   x = 0,
   y = 0,
   z = 0,
@@ -200,10 +355,12 @@ async function placeProp(parent, rawPath, {
   targetW = null,
   targetD = null,
   scale = 1,
-  fallbackPaths = []
+  shadowMode = null
 } = {}) {
-  const template = await loadInteriorTemplate(rawPath, fallbackPaths);
+  const url = normalizeAssetUrl(rawPath);
+  const template = modelCache.get(url) || createProceduralPropFallback(rawPath);
   const instance = template.clone(true);
+  applyShadowMode(instance, classifyShadowMode(rawPath, shadowMode));
 
   const holder = new THREE.Group();
   holder.position.set(x, y, z);
@@ -296,10 +453,13 @@ function ensureInteriorRendererScene() {
     interiorState.cameraLerp = null;
   });
 
+  clampInteriorPixelRatio();
+
   window.addEventListener('resize', () => {
     if (!interiorState.camera) return;
     interiorState.camera.aspect = window.innerWidth / window.innerHeight;
     interiorState.camera.updateProjectionMatrix();
+    clampInteriorPixelRatio();
   });
 
   interiorState.scene = scene;
@@ -312,7 +472,7 @@ function addRoomLights(parent, { warmTint = 0xfff1d6, skyTint = 0xdbf1ff, sunInt
   const sun = new THREE.DirectionalLight(warmTint, sunIntensity);
   sun.position.set(6.5, 11.5, -8.5);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(512, 512);
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 36;
   const d = 11;
@@ -435,6 +595,7 @@ function buildPanoramicExteriorVista(parent, mode = 'town_ocean') {
     interiorState.animatedVistaItems.push({ mesh: cloud, kind: 'cloud', speed: 0.45 + (c % 3) * 0.14 });
   }
 
+  markProceduralGroup(vista);
   parent.add(vista);
 }
 
@@ -470,29 +631,25 @@ async function buildRoomShell(parent, {
   baseSlab.receiveShadow = true;
   shell.add(baseSlab);
 
-  // Tile `assets/interior/floor-wood.glb` (falling back to `assets/shop interior/floor-wood.glb`) across the floor
-  const tileStep = 2.2;
+  // Tile cached `floor-wood.glb` across the floor (receiveShadow only, zero castShadow overhead)
+  const tileStep = 2.4;
   const cols = Math.ceil(width / tileStep);
   const rows = Math.ceil(depth / tileStep);
   const tileW = width / cols;
   const tileD = depth / rows;
-  const floorTasks = [];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const fx = -width * 0.5 + (c + 0.5) * tileW;
       const fz = -depth * 0.5 + (r + 0.5) * tileD;
-      floorTasks.push(
-        placeProp(shell, './assets/interior/floor-wood.glb', {
-          x: fx,
-          y: 0,
-          z: fz,
-          targetW: tileW + 0.03,
-          fallbackPaths: ['./assets/shop interior/floor-wood.glb']
-        })
-      );
+      placeProp(shell, './assets/interior/floor-wood.glb', {
+        x: fx,
+        y: 0,
+        z: fz,
+        targetW: tileW + 0.03,
+        shadowMode: 'floor'
+      });
     }
   }
-  await Promise.all(floorTasks);
 
   // Left (-X) and Right (+X) cutaway diorama walls (lower height on front +Z side so camera always sees in cleanly)
   const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, wallH, depth), wallMat);
@@ -535,12 +692,10 @@ async function buildRoomShell(parent, {
     shell.add(post);
   }
 
-  // Place `assets/interior/wallWindowSlide.glb` accents along the panoramic back window
-  await Promise.all([
-    placeProp(shell, './assets/interior/wallWindowSlide.glb', { x: -width * 0.32, y: 0, z: backZ + 0.14, targetH: Math.min(3.3, wallH * 0.86) }),
-    placeProp(shell, './assets/interior/wallWindowSlide.glb', { x: 0, y: 0, z: backZ + 0.14, targetH: Math.min(3.3, wallH * 0.86) }),
-    placeProp(shell, './assets/interior/wallWindowSlide.glb', { x: width * 0.32, y: 0, z: backZ + 0.14, targetH: Math.min(3.3, wallH * 0.86) })
-  ]);
+  // Place cached `wallWindowSlide.glb` frames along the panoramic back window (no shadow overhead)
+  placeProp(shell, './assets/interior/wallWindowSlide.glb', { x: -width * 0.32, y: 0, z: backZ + 0.14, targetH: Math.min(3.3, wallH * 0.86), shadowMode: 'prop' });
+  placeProp(shell, './assets/interior/wallWindowSlide.glb', { x: 0, y: 0, z: backZ + 0.14, targetH: Math.min(3.3, wallH * 0.86), shadowMode: 'prop' });
+  placeProp(shell, './assets/interior/wallWindowSlide.glb', { x: width * 0.32, y: 0, z: backZ + 0.14, targetH: Math.min(3.3, wallH * 0.86), shadowMode: 'prop' });
 
   // Subtle front doorway threshold strip at +Z
   const frontThreshold = new THREE.Mesh(new THREE.BoxGeometry(width + 0.56, 0.16, 0.26), trimMat);
@@ -554,7 +709,7 @@ async function buildRoomShell(parent, {
     const mezzZ = -depth * 0.5 + mezzDepth * 0.5;
     const mezzDeck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.24, mezzDepth), woodFloorMat);
     mezzDeck.position.set(0, mezzY - 0.12, mezzZ);
-    mezzDeck.castShadow = true;
+    mezzDeck.castShadow = false;
     mezzDeck.receiveShadow = true;
 
     // Balcony railing overlooking Floor 1 (with gap on left side for the grand staircase landing!)
@@ -574,6 +729,10 @@ async function buildRoomShell(parent, {
     }
   }
 
+  // Mark only direct procedural shell meshes (not cloned GLB prop holders) for clean disposal
+  shell.children.forEach((child) => {
+    if (child.isMesh) child.userData.isRoomProcedural = true;
+  });
   parent.add(shell);
   return shell;
 }
@@ -605,32 +764,46 @@ function registerInteriorSpot(spec) {
 async function buildCozyCafeRoom(parent) {
   addRoomLights(parent, { warmTint: 0xffe8c2, skyTint: 0xd9f2ff, sunIntensity: 1.5 });
   buildPanoramicExteriorVista(parent, 'town_ocean');
+  await preloadRoomModels([
+    { path: './assets/interior/floor-wood.glb', fallbackPaths: ['./assets/shop interior/floor-wood.glb'] },
+    './assets/interior/wallWindowSlide.glb',
+    './assets/interior/kitchenBar.glb',
+    './assets/interior/kitchenCoffeeMachine.glb',
+    './assets/shop interior/cash-register.glb',
+    './assets/shop interior/display-bread.glb',
+    './assets/interior/stoolBar.glb',
+    './assets/interior/lampSquareCeiling.glb',
+    './assets/interior/pottedPlant.glb',
+    './assets/interior/plantSmall1.glb',
+    './assets/interior/benchCushion.glb',
+    './assets/interior/tableRound.glb',
+    './assets/interior/lampRoundTable.glb',
+    './assets/interior/loungeChair.glb',
+    './assets/interior/rugDoormat.glb'
+  ]);
+
   await buildRoomShell(parent, { width: 11.4, depth: 8.8, wallH: 3.7, wallColor: 0xfaf0de, trimColor: 0x8a5836 });
 
-  // Espresso & Counter Bar on the right side
-  await Promise.all([
-    placeProp(parent, './assets/interior/kitchenBar.glb', { x: 3.4, y: 0, z: -1.6, rotY: -Math.PI / 2, targetH: 1.15 }),
-    placeProp(parent, './assets/interior/kitchenBar.glb', { x: 3.4, y: 0, z: 0.6, rotY: -Math.PI / 2, targetH: 1.15 }),
-    placeProp(parent, './assets/interior/kitchenCoffeeMachine.glb', { x: 3.45, y: 1.12, z: -1.75, rotY: -Math.PI / 2, targetH: 0.62 }),
-    placeProp(parent, './assets/shop interior/cash-register.glb', { x: 3.42, y: 1.12, z: 0.65, rotY: -Math.PI / 2, targetH: 0.48 }),
-    placeProp(parent, './assets/shop interior/display-bread.glb', { x: 3.42, y: 1.12, z: -0.5, rotY: -Math.PI / 2, targetH: 0.56 }),
-    placeProp(parent, './assets/interior/stoolBar.glb', { x: 2.15, y: 0, z: -1.4, targetH: 0.72 }),
-    placeProp(parent, './assets/interior/stoolBar.glb', { x: 2.15, y: 0, z: 0.4, targetH: 0.72 }),
-    placeProp(parent, './assets/interior/lampSquareCeiling.glb', { x: -2.2, y: 3.1, z: -1.2, targetH: 0.55 }),
-    placeProp(parent, './assets/interior/lampSquareCeiling.glb', { x: 2.4, y: 3.1, z: -0.6, targetH: 0.55 }),
-    placeProp(parent, './assets/interior/pottedPlant.glb', { x: -4.9, y: 0, z: -3.5, targetH: 1.45 }),
-    placeProp(parent, './assets/plants/monstera_plant_medium_potted.gltf', { x: 4.8, y: 0, z: -3.5, targetH: 1.55 })
-  ]);
+  // Espresso & Counter Bar on the right side (self-contained .glb models only)
+  placeProp(parent, './assets/interior/kitchenBar.glb', { x: 3.4, y: 0, z: -1.6, rotY: -Math.PI / 2, targetH: 1.15, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/kitchenBar.glb', { x: 3.4, y: 0, z: 0.6, rotY: -Math.PI / 2, targetH: 1.15, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/kitchenCoffeeMachine.glb', { x: 3.45, y: 1.12, z: -1.75, rotY: -Math.PI / 2, targetH: 0.62, shadowMode: 'prop' });
+  placeProp(parent, './assets/shop interior/cash-register.glb', { x: 3.42, y: 1.12, z: 0.65, rotY: -Math.PI / 2, targetH: 0.48, shadowMode: 'prop' });
+  placeProp(parent, './assets/shop interior/display-bread.glb', { x: 3.42, y: 1.12, z: -0.5, rotY: -Math.PI / 2, targetH: 0.56, shadowMode: 'prop' });
+  placeProp(parent, './assets/interior/stoolBar.glb', { x: 2.15, y: 0, z: -1.4, targetH: 0.72, shadowMode: 'prop' });
+  placeProp(parent, './assets/interior/stoolBar.glb', { x: 2.15, y: 0, z: 0.4, targetH: 0.72, shadowMode: 'prop' });
+  placeProp(parent, './assets/interior/lampSquareCeiling.glb', { x: -2.2, y: 3.1, z: -1.2, targetH: 0.55, shadowMode: 'prop' });
+  placeProp(parent, './assets/interior/lampSquareCeiling.glb', { x: 2.4, y: 3.1, z: -0.6, targetH: 0.55, shadowMode: 'prop' });
+  placeProp(parent, './assets/interior/pottedPlant.glb', { x: -4.9, y: 0, z: -3.5, targetH: 1.45, shadowMode: 'prop' });
+  placeProp(parent, './assets/interior/plantSmall1.glb', { x: 4.8, y: 0, z: -3.5, targetH: 1.35, shadowMode: 'prop' });
 
   // Panoramic Window Seats (facing the magnificent town & ocean vista outside!)
-  const [winBench1, , , winBench2] = await Promise.all([
-    placeProp(parent, './assets/interior/benchCushion.glb', { x: -2.7, y: 0, z: -2.75, rotY: Math.PI, targetW: 1.75 }),
-    placeProp(parent, './assets/interior/tableRound.glb', { x: -2.7, y: 0, z: -3.65, targetH: 0.74 }),
-    placeProp(parent, './assets/interior/lampRoundTable.glb', { x: -2.7, y: 0.73, z: -3.65, targetH: 0.42 }),
-    placeProp(parent, './assets/interior/benchCushion.glb', { x: 0.4, y: 0, z: -2.75, rotY: Math.PI, targetW: 1.75 }),
-    placeProp(parent, './assets/interior/tableRound.glb', { x: 0.4, y: 0, z: -3.65, targetH: 0.74 }),
-    placeProp(parent, './assets/interior/lampRoundTable.glb', { x: 0.4, y: 0.73, z: -3.65, targetH: 0.42 })
-  ]);
+  const winBench1 = placeProp(parent, './assets/interior/benchCushion.glb', { x: -2.7, y: 0, z: -2.75, rotY: Math.PI, targetW: 1.75, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/tableRound.glb', { x: -2.7, y: 0, z: -3.65, targetH: 0.74, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/lampRoundTable.glb', { x: -2.7, y: 0.73, z: -3.65, targetH: 0.42, shadowMode: 'prop' });
+  const winBench2 = placeProp(parent, './assets/interior/benchCushion.glb', { x: 0.4, y: 0, z: -2.75, rotY: Math.PI, targetW: 1.75, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/tableRound.glb', { x: 0.4, y: 0, z: -3.65, targetH: 0.74, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/lampRoundTable.glb', { x: 0.4, y: 0.73, z: -3.65, targetH: 0.42, shadowMode: 'prop' });
 
   registerInteriorSpot({
     id: 'cafe_window_seat_1',
@@ -671,11 +844,9 @@ async function buildCozyCafeRoom(parent) {
   });
 
   // Cozy Lounge Chairs in the cafe salon
-  const [lounge1, , lounge2] = await Promise.all([
-    placeProp(parent, './assets/interior/loungeChair.glb', { x: -3.6, y: 0, z: 1.2, rotY: 0.55, targetH: 0.92 }),
-    placeProp(parent, './assets/interior/tableRound.glb', { x: -2.4, y: 0, z: 1.5, targetH: 0.68 }),
-    placeProp(parent, './assets/interior/loungeChair.glb', { x: -1.2, y: 0, z: 1.2, rotY: -0.55, targetH: 0.92 })
-  ]);
+  const lounge1 = placeProp(parent, './assets/interior/loungeChair.glb', { x: -3.6, y: 0, z: 1.2, rotY: 0.55, targetH: 0.92, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/tableRound.glb', { x: -2.4, y: 0, z: 1.5, targetH: 0.68, shadowMode: 'hero' });
+  const lounge2 = placeProp(parent, './assets/interior/loungeChair.glb', { x: -1.2, y: 0, z: 1.2, rotY: -0.55, targetH: 0.92, shadowMode: 'hero' });
 
   registerInteriorSpot({
     id: 'cafe_lounge_1',
@@ -714,11 +885,12 @@ async function buildCozyCafeRoom(parent) {
   });
 
   // Exit Doormat at front (+Z)
-  const exitMat = await placeProp(parent, './assets/interior/rugDoormat.glb', {
+  const exitMat = placeProp(parent, './assets/interior/rugDoormat.glb', {
     x: 0,
     y: 0.01,
     z: 3.65,
-    targetW: 2.1
+    targetW: 2.1,
+    shadowMode: 'floor'
   });
   registerInteriorSpot({
     id: 'cafe_exit_mat',
@@ -748,6 +920,26 @@ async function buildCozyCafeRoom(parent) {
 async function buildGrandLibraryRoom(parent) {
   addRoomLights(parent, { warmTint: 0xfff0d0, skyTint: 0xd8f0ff, sunIntensity: 1.5 });
   buildPanoramicExteriorVista(parent, 'town_ocean');
+  await preloadRoomModels([
+    { path: './assets/interior/floor-wood.glb', fallbackPaths: ['./assets/shop interior/floor-wood.glb'] },
+    './assets/interior/wallWindowSlide.glb',
+    './assets/interior/stairs.glb',
+    './assets/interior/desk.glb',
+    './assets/interior/books.glb',
+    './assets/interior/bookcaseClosedWide.glb',
+    './assets/interior/bookcaseOpen.glb',
+    './assets/interior/lampRoundFloor.glb',
+    './assets/interior/chairCushion.glb',
+    './assets/interior/tableCross.glb',
+    './assets/interior/bookcaseClosed.glb',
+    './assets/interior/bookcaseOpenLow.glb',
+    './assets/interior/deskCorner.glb',
+    './assets/interior/chairDesk.glb',
+    './assets/interior/lampSquareTable.glb',
+    './assets/interior/chairModernCushion.glb',
+    './assets/interior/rugDoormat.glb'
+  ]);
+
   await buildRoomShell(parent, {
     width: 12.2,
     depth: 9.6,
@@ -758,12 +950,13 @@ async function buildGrandLibraryRoom(parent) {
   });
 
   // Grand Staircase ascending on the left side from Floor 1 (z = 2.6, y = 0) to Floor 2 (z = -0.6, y = 3.2)
-  const grandStairs = await placeProp(parent, './assets/interior/stairs.glb', {
+  const grandStairs = placeProp(parent, './assets/interior/stairs.glb', {
     x: -4.4,
     y: 0,
     z: 1.0,
     rotY: Math.PI,
-    targetH: 3.2
+    targetH: 3.2,
+    shadowMode: 'hero'
   });
 
   registerInteriorSpot({
@@ -778,18 +971,16 @@ async function buildGrandLibraryRoom(parent) {
   });
 
   // Floor 1: Check-in Desk + Tall Bookcases + Quiet Reading Table
-  const [, , , , , , chairF1A, chairF1B] = await Promise.all([
-    placeProp(parent, './assets/interior/desk.glb', { x: 3.6, y: 0, z: 2.1, rotY: -0.35, targetH: 0.85 }),
-    placeProp(parent, './assets/interior/books.glb', { x: 3.5, y: 0.84, z: 2.0, targetH: 0.34 }),
-    placeProp(parent, './assets/interior/bookcaseClosedWide.glb', { x: -5.3, y: 0, z: -2.4, rotY: Math.PI / 2, targetH: 2.5 }),
-    placeProp(parent, './assets/interior/bookcaseOpen.glb', { x: 5.3, y: 0, z: -2.2, rotY: -Math.PI / 2, targetH: 2.5 }),
-    placeProp(parent, './assets/interior/bookcaseClosedWide.glb', { x: 5.3, y: 0, z: 0.2, rotY: -Math.PI / 2, targetH: 2.5 }),
-    placeProp(parent, './assets/interior/lampRoundFloor.glb', { x: 4.8, y: 0, z: 3.4, targetH: 1.85 }),
-    placeProp(parent, './assets/interior/chairCushion.glb', { x: -0.6, y: 0, z: 1.5, rotY: Math.PI / 2, targetH: 0.92 }),
-    placeProp(parent, './assets/interior/chairCushion.glb', { x: 1.6, y: 0, z: 1.5, rotY: -Math.PI / 2, targetH: 0.92 }),
-    placeProp(parent, './assets/interior/tableCross.glb', { x: 0.5, y: 0, z: 1.5, targetH: 0.78 }),
-    placeProp(parent, './assets/interior/books.glb', { x: 0.5, y: 0.77, z: 1.5, targetH: 0.3 })
-  ]);
+  placeProp(parent, './assets/interior/desk.glb', { x: 3.6, y: 0, z: 2.1, rotY: -0.35, targetH: 0.85, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/books.glb', { x: 3.5, y: 0.84, z: 2.0, targetH: 0.34, shadowMode: 'prop' });
+  placeProp(parent, './assets/interior/bookcaseClosedWide.glb', { x: -5.3, y: 0, z: -2.4, rotY: Math.PI / 2, targetH: 2.5, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/bookcaseOpen.glb', { x: 5.3, y: 0, z: -2.2, rotY: -Math.PI / 2, targetH: 2.5, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/bookcaseClosedWide.glb', { x: 5.3, y: 0, z: 0.2, rotY: -Math.PI / 2, targetH: 2.5, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/lampRoundFloor.glb', { x: 4.8, y: 0, z: 3.4, targetH: 1.85, shadowMode: 'prop' });
+  const chairF1A = placeProp(parent, './assets/interior/chairCushion.glb', { x: -0.6, y: 0, z: 1.5, rotY: Math.PI / 2, targetH: 0.92, shadowMode: 'hero' });
+  const chairF1B = placeProp(parent, './assets/interior/chairCushion.glb', { x: 1.6, y: 0, z: 1.5, rotY: -Math.PI / 2, targetH: 0.92, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/tableCross.glb', { x: 0.5, y: 0, z: 1.5, targetH: 0.78, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/books.glb', { x: 0.5, y: 0.77, z: 1.5, targetH: 0.3, shadowMode: 'prop' });
 
   registerInteriorSpot({
     id: 'library_f1_seat_1',
@@ -829,17 +1020,15 @@ async function buildGrandLibraryRoom(parent) {
 
   // Floor 2 Mezzanine (Y = 3.2): Bookshelves, Cozy Armchair & 2nd-Floor Panoramic Window Study Desks!
   const mezzY = 3.2;
-  const [, , , chairF2A, , , chairF2B, , armchairF2] = await Promise.all([
-    placeProp(parent, './assets/interior/bookcaseClosed.glb', { x: 5.3, y: mezzY, z: -2.4, rotY: -Math.PI / 2, targetH: 2.2 }),
-    placeProp(parent, './assets/interior/bookcaseOpenLow.glb', { x: 3.4, y: mezzY, z: -1.1, rotY: Math.PI, targetH: 1.15 }),
-    placeProp(parent, './assets/interior/deskCorner.glb', { x: -1.6, y: mezzY, z: -3.7, rotY: 0, targetH: 0.82 }),
-    placeProp(parent, './assets/interior/chairDesk.glb', { x: -1.6, y: mezzY, z: -2.85, rotY: Math.PI, targetH: 0.92 }),
-    placeProp(parent, './assets/interior/lampSquareTable.glb', { x: -2.15, y: mezzY + 0.8, z: -3.85, targetH: 0.44 }),
-    placeProp(parent, './assets/interior/deskCorner.glb', { x: 2.1, y: mezzY, z: -3.7, rotY: 0, targetH: 0.82 }),
-    placeProp(parent, './assets/interior/chairDesk.glb', { x: 2.1, y: mezzY, z: -2.85, rotY: Math.PI, targetH: 0.92 }),
-    placeProp(parent, './assets/interior/lampSquareTable.glb', { x: 1.55, y: mezzY + 0.8, z: -3.85, targetH: 0.44 }),
-    placeProp(parent, './assets/interior/chairModernCushion.glb', { x: 4.3, y: mezzY, z: -2.6, rotY: -0.8, targetH: 0.92 })
-  ]);
+  placeProp(parent, './assets/interior/bookcaseClosed.glb', { x: 5.3, y: mezzY, z: -2.4, rotY: -Math.PI / 2, targetH: 2.2, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/bookcaseOpenLow.glb', { x: 3.4, y: mezzY, z: -1.1, rotY: Math.PI, targetH: 1.15, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/deskCorner.glb', { x: -1.6, y: mezzY, z: -3.7, rotY: 0, targetH: 0.82, shadowMode: 'hero' });
+  const chairF2A = placeProp(parent, './assets/interior/chairDesk.glb', { x: -1.6, y: mezzY, z: -2.85, rotY: Math.PI, targetH: 0.92, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/lampSquareTable.glb', { x: -2.15, y: mezzY + 0.8, z: -3.85, targetH: 0.44, shadowMode: 'prop' });
+  placeProp(parent, './assets/interior/deskCorner.glb', { x: 2.1, y: mezzY, z: -3.7, rotY: 0, targetH: 0.82, shadowMode: 'hero' });
+  const chairF2B = placeProp(parent, './assets/interior/chairDesk.glb', { x: 2.1, y: mezzY, z: -2.85, rotY: Math.PI, targetH: 0.92, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/lampSquareTable.glb', { x: 1.55, y: mezzY + 0.8, z: -3.85, targetH: 0.44, shadowMode: 'prop' });
+  const armchairF2 = placeProp(parent, './assets/interior/chairModernCushion.glb', { x: 4.3, y: mezzY, z: -2.6, rotY: -0.8, targetH: 0.92, shadowMode: 'hero' });
 
   registerInteriorSpot({
     id: 'library_f2_desk_1',
@@ -898,11 +1087,12 @@ async function buildGrandLibraryRoom(parent) {
   });
 
   // Exit Doormat on Floor 1 (+Z)
-  const exitMat = await placeProp(parent, './assets/interior/rugDoormat.glb', {
+  const exitMat = placeProp(parent, './assets/interior/rugDoormat.glb', {
     x: 0,
     y: 0.01,
     z: 4.05,
-    targetW: 2.2
+    targetW: 2.2,
+    shadowMode: 'floor'
   });
   registerInteriorSpot({
     id: 'library_exit_mat',
@@ -937,39 +1127,58 @@ async function buildGrandLibraryRoom(parent) {
 async function buildMyHouseRoom(parent) {
   addRoomLights(parent, { warmTint: 0xffdfb0, skyTint: 0xffe8cc, sunIntensity: 1.55 });
   buildPanoramicExteriorVista(parent, 'sunset_farm');
+  await preloadRoomModels([
+    { path: './assets/interior/floor-wood.glb', fallbackPaths: ['./assets/shop interior/floor-wood.glb'] },
+    './assets/interior/wallWindowSlide.glb',
+    './assets/interior/rugRounded.glb',
+    './assets/interior/kitchenStove.glb',
+    './assets/interior/kitchenCabinet.glb',
+    { path: './assets/interior/cardboardBoxClosed.glb', fallbackPaths: ['./assets/interior/sideTableDrawers.glb'] },
+    './assets/interior/table.glb',
+    './assets/interior/chair.glb',
+    './assets/interior/radio.glb',
+    './assets/interior/plantSmall1.glb',
+    './assets/interior/pottedPlant.glb',
+    './assets/interior/bedDouble.glb',
+    './assets/interior/rugRectangle.glb',
+    './assets/interior/sideTableDrawers.glb',
+    './assets/interior/lampRoundTable.glb',
+    './assets/interior/bear.glb',
+    './assets/interior/bookcaseOpenLow.glb',
+    './assets/interior/chairDesk.glb',
+    './assets/interior/desk.glb',
+    './assets/interior/laptop.glb',
+    './assets/interior/books.glb',
+    './assets/interior/rugDoormat.glb'
+  ]);
+
   await buildRoomShell(parent, { width: 11.6, depth: 9.0, wallH: 3.8, wallColor: 0xfbf0dc, trimColor: 0x855331 });
 
-  // Main Farmhouse Living & Hearth Area (Right / Center) + Cozy Bedroom & Panoramic Study Nook (Left)
-  const [
-    , , , , , diningChair1, diningChair2, , , ,
-    doubleBed, , , , , , studyChair
-  ] = await Promise.all([
-    // Farmhouse Kitchen & Dining Hearth
-    placeProp(parent, './assets/interior/rugRounded.glb', { x: 2.4, y: 0.01, z: 1.2, targetW: 3.6 }),
-    placeProp(parent, './assets/interior/kitchenStove.glb', { x: 4.8, y: 0, z: -2.6, rotY: -Math.PI / 2, targetH: 1.25 }),
-    placeProp(parent, './assets/interior/kitchenCabinet.glb', { x: 4.8, y: 0, z: -1.1, rotY: -Math.PI / 2, targetH: 1.2 }),
-    placeProp(parent, './assets/dungeon pack/chest.gltf', { x: 4.7, y: 0, z: 2.7, rotY: -Math.PI / 2, targetH: 0.78 }),
-    placeProp(parent, './assets/interior/table.glb', { x: 2.3, y: 0, z: 1.1, targetH: 0.78 }),
-    placeProp(parent, './assets/interior/chair.glb', { x: 1.3, y: 0, z: 1.1, rotY: Math.PI / 2, targetH: 0.9 }),
-    placeProp(parent, './assets/interior/chair.glb', { x: 3.3, y: 0, z: 1.1, rotY: -Math.PI / 2, targetH: 0.9 }),
-    placeProp(parent, './assets/interior/radio.glb', { x: 2.3, y: 0.77, z: 1.1, rotY: -0.3, targetH: 0.34 }),
-    placeProp(parent, './assets/interior/plantSmall1.glb', { x: 5.0, y: 0, z: -3.7, targetH: 0.95 }),
-    placeProp(parent, './assets/interior/pottedPlant.glb', { x: -5.1, y: 0, z: 3.4, targetH: 1.35 }),
+  // Farmhouse Kitchen & Dining Hearth (self-contained .glb models only)
+  placeProp(parent, './assets/interior/rugRounded.glb', { x: 2.4, y: 0.01, z: 1.2, targetW: 3.6, shadowMode: 'floor' });
+  placeProp(parent, './assets/interior/kitchenStove.glb', { x: 4.8, y: 0, z: -2.6, rotY: -Math.PI / 2, targetH: 1.25, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/kitchenCabinet.glb', { x: 4.8, y: 0, z: -1.1, rotY: -Math.PI / 2, targetH: 1.2, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/cardboardBoxClosed.glb', { x: 4.7, y: 0, z: 2.7, rotY: -Math.PI / 2, targetH: 0.72, shadowMode: 'prop' });
+  placeProp(parent, './assets/interior/table.glb', { x: 2.3, y: 0, z: 1.1, targetH: 0.78, shadowMode: 'hero' });
+  const diningChair1 = placeProp(parent, './assets/interior/chair.glb', { x: 1.3, y: 0, z: 1.1, rotY: Math.PI / 2, targetH: 0.9, shadowMode: 'hero' });
+  const diningChair2 = placeProp(parent, './assets/interior/chair.glb', { x: 3.3, y: 0, z: 1.1, rotY: -Math.PI / 2, targetH: 0.9, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/radio.glb', { x: 2.3, y: 0.77, z: 1.1, rotY: -0.3, targetH: 0.34, shadowMode: 'prop' });
+  placeProp(parent, './assets/interior/plantSmall1.glb', { x: 5.0, y: 0, z: -3.7, targetH: 0.95, shadowMode: 'prop' });
+  placeProp(parent, './assets/interior/pottedPlant.glb', { x: -5.1, y: 0, z: 3.4, targetH: 1.35, shadowMode: 'prop' });
 
-    // Cozy Harvest Moon Bedroom Loft Area (Left-Front)
-    placeProp(parent, './assets/interior/bedDouble.glb', { x: -3.7, y: 0, z: 1.2, rotY: Math.PI / 2, targetW: 2.4 }),
-    placeProp(parent, './assets/interior/rugRectangle.glb', { x: -3.4, y: 0.01, z: 1.2, targetW: 3.4 }),
-    placeProp(parent, './assets/interior/sideTableDrawers.glb', { x: -4.8, y: 0, z: -0.4, rotY: Math.PI / 2, targetH: 0.68 }),
-    placeProp(parent, './assets/interior/lampRoundTable.glb', { x: -4.8, y: 0.67, z: -0.4, targetH: 0.42 }),
-    placeProp(parent, './assets/interior/bear.glb', { x: -4.1, y: 0.62, z: 0.75, rotY: 1.2, targetH: 0.45 }),
-    placeProp(parent, './assets/interior/bookcaseOpenLow.glb', { x: -5.1, y: 0, z: -1.7, rotY: Math.PI / 2, targetH: 1.15 }),
+  // Cozy Harvest Moon Bedroom Loft Area (Left-Front)
+  const doubleBed = placeProp(parent, './assets/interior/bedDouble.glb', { x: -3.7, y: 0, z: 1.2, rotY: Math.PI / 2, targetW: 2.4, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/rugRectangle.glb', { x: -3.4, y: 0.01, z: 1.2, targetW: 3.4, shadowMode: 'floor' });
+  placeProp(parent, './assets/interior/sideTableDrawers.glb', { x: -4.8, y: 0, z: -0.4, rotY: Math.PI / 2, targetH: 0.68, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/lampRoundTable.glb', { x: -4.8, y: 0.67, z: -0.4, targetH: 0.42, shadowMode: 'prop' });
+  placeProp(parent, './assets/interior/bear.glb', { x: -4.1, y: 0.62, z: 0.75, rotY: 1.2, targetH: 0.45, shadowMode: 'prop' });
+  placeProp(parent, './assets/interior/bookcaseOpenLow.glb', { x: -5.1, y: 0, z: -1.7, rotY: Math.PI / 2, targetH: 1.15, shadowMode: 'hero' });
 
-    // Panoramic Hillside Study Nook (Right against the back panoramic window!)
-    placeProp(parent, './assets/interior/chairDesk.glb', { x: -1.1, y: 0, z: -2.65, rotY: Math.PI, targetH: 0.94 }),
-    placeProp(parent, './assets/interior/desk.glb', { x: -1.1, y: 0, z: -3.55, rotY: 0, targetH: 0.82 }),
-    placeProp(parent, './assets/interior/laptop.glb', { x: -1.2, y: 0.81, z: -3.55, rotY: 0.1, targetH: 0.34 }),
-    placeProp(parent, './assets/interior/books.glb', { x: -0.45, y: 0.81, z: -3.5, targetH: 0.3 })
-  ]);
+  // Panoramic Hillside Study Nook (Right against the back panoramic window!)
+  const studyChair = placeProp(parent, './assets/interior/chairDesk.glb', { x: -1.1, y: 0, z: -2.65, rotY: Math.PI, targetH: 0.94, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/desk.glb', { x: -1.1, y: 0, z: -3.55, rotY: 0, targetH: 0.82, shadowMode: 'hero' });
+  placeProp(parent, './assets/interior/laptop.glb', { x: -1.2, y: 0.81, z: -3.55, rotY: 0.1, targetH: 0.34, shadowMode: 'prop' });
+  placeProp(parent, './assets/interior/books.glb', { x: -0.45, y: 0.81, z: -3.5, targetH: 0.3, shadowMode: 'prop' });
 
   // Panoramic Hillside Study Desk (Primary Focus Spot!)
   registerInteriorSpot({
@@ -1048,11 +1257,12 @@ async function buildMyHouseRoom(parent) {
   });
 
   // Exit Doormat (+Z)
-  const exitMat = await placeProp(parent, './assets/interior/rugDoormat.glb', {
+  const exitMat = placeProp(parent, './assets/interior/rugDoormat.glb', {
     x: 0,
     y: 0.01,
     z: 3.75,
-    targetW: 2.1
+    targetW: 2.1,
+    shadowMode: 'floor'
   });
   registerInteriorSpot({
     id: 'house_exit_mat',
@@ -1086,75 +1296,82 @@ export async function enterInterior(buildingTarget) {
   if (!isEnterableInteriorId(roomId) || interiorState.transitioning) return false;
 
   interiorState.transitioning = true;
-  ensureInteriorRendererScene();
-  setHoveredInteriorSpot(null);
-  hideInteriorActionCard();
+  try {
+    ensureInteriorRendererScene();
+    clampInteriorPixelRatio();
+    setHoveredInteriorSpot(null);
+    hideInteriorActionCard();
 
-  await playIrisClose();
+    await playIrisClose();
 
-  const playerRoot = window.SunrailPlayer?.playerState?.root;
-  if (playerRoot && !interiorState.active) {
-    interiorState.exteriorPlayerPos.copy(playerRoot.position);
-    interiorState.exteriorPlayerRotY = playerRoot.rotation.y;
+    const playerRoot = window.SunrailPlayer?.playerState?.root;
+    if (playerRoot && !interiorState.active) {
+      interiorState.exteriorPlayerPos.copy(playerRoot.position);
+      interiorState.exteriorPlayerRotY = playerRoot.rotation.y;
+    }
+
+    interiorState.active = true;
+    interiorState.roomId = roomId;
+    interiorState.buildingTarget = buildingTarget;
+    interiorState.interactables = [];
+    interiorState.pathQueue = [];
+    interiorState.seatedSpot = null;
+    interiorState.currentFloor = 1;
+    interiorState.userCameraOverride = false;
+
+    document.body.classList.add('interior-active');
+
+    // Properly dispose previous room's procedural meshes before building next room
+    if (interiorState.roomGroup) {
+      disposeRoomGroup(interiorState.roomGroup);
+      interiorState.roomGroup = null;
+    }
+
+    const roomGroup = new THREE.Group();
+    roomGroup.name = `interior-world-${roomId}`;
+    interiorState.scene.add(roomGroup);
+    interiorState.roomGroup = roomGroup;
+
+    // Build chosen pocket world with sequential batched .glb loading (concurrency = 3)
+    if (roomId === 'cafe') {
+      activeRoomMeta = await buildCozyCafeRoom(roomGroup);
+    } else if (roomId === 'library') {
+      activeRoomMeta = await buildGrandLibraryRoom(roomGroup);
+    } else {
+      activeRoomMeta = await buildMyHouseRoom(roomGroup);
+    }
+
+    // Move player avatar into the interior room
+    if (playerRoot && activeRoomMeta) {
+      interiorState.scene.add(playerRoot);
+      playerRoot.position.copy(activeRoomMeta.spawnPos);
+      playerRoot.rotation.set(0, activeRoomMeta.spawnRotY, 0);
+    }
+
+    // Switch active OrbitControls & camera
+    if (townContext.controls) townContext.controls.enabled = false;
+    interiorState.controls.enabled = true;
+    if (activeRoomMeta?.defaultCam) {
+      interiorState.camera.position.copy(activeRoomMeta.defaultCam.pos);
+      interiorState.controls.target.copy(activeRoomMeta.defaultCam.target);
+      interiorState.controls.update();
+    }
+
+    // Show HUD "🚪 Outside" button & room title badge
+    if (interiorState.ui.btnOutside) interiorState.ui.btnOutside.hidden = false;
+    if (interiorState.ui.roomBadge) {
+      interiorState.ui.roomBadge.textContent = `${buildingTarget.icon} ${buildingTarget.label}`;
+      interiorState.ui.roomBadge.hidden = false;
+    }
+
+    return true;
+  } catch (err) {
+    console.error('[Sunrail Interiors] Safe recovery from interior entry error:', err);
+    return false;
+  } finally {
+    await playIrisOpen();
+    interiorState.transitioning = false;
   }
-
-  interiorState.active = true;
-  interiorState.roomId = roomId;
-  interiorState.buildingTarget = buildingTarget;
-  interiorState.interactables = [];
-  interiorState.pathQueue = [];
-  interiorState.seatedSpot = null;
-  interiorState.currentFloor = 1;
-  interiorState.userCameraOverride = false;
-
-  document.body.classList.add('interior-active');
-
-  // Clear previous room group if any
-  if (interiorState.roomGroup) {
-    interiorState.scene.remove(interiorState.roomGroup);
-    interiorState.roomGroup = null;
-  }
-
-  const roomGroup = new THREE.Group();
-  roomGroup.name = `interior-world-${roomId}`;
-  interiorState.scene.add(roomGroup);
-  interiorState.roomGroup = roomGroup;
-
-  // Build chosen pocket world & load its .glb assets lazily
-  if (roomId === 'cafe') {
-    activeRoomMeta = await buildCozyCafeRoom(roomGroup);
-  } else if (roomId === 'library') {
-    activeRoomMeta = await buildGrandLibraryRoom(roomGroup);
-  } else {
-    activeRoomMeta = await buildMyHouseRoom(roomGroup);
-  }
-
-  // Move player avatar into the interior room
-  if (playerRoot && activeRoomMeta) {
-    interiorState.scene.add(playerRoot);
-    playerRoot.position.copy(activeRoomMeta.spawnPos);
-    playerRoot.rotation.set(0, activeRoomMeta.spawnRotY, 0);
-  }
-
-  // Switch active OrbitControls & camera
-  if (townContext.controls) townContext.controls.enabled = false;
-  interiorState.controls.enabled = true;
-  if (activeRoomMeta?.defaultCam) {
-    interiorState.camera.position.copy(activeRoomMeta.defaultCam.pos);
-    interiorState.controls.target.copy(activeRoomMeta.defaultCam.target);
-    interiorState.controls.update();
-  }
-
-  // Show HUD "🚪 Outside" button & room title badge
-  if (interiorState.ui.btnOutside) interiorState.ui.btnOutside.hidden = false;
-  if (interiorState.ui.roomBadge) {
-    interiorState.ui.roomBadge.textContent = `${buildingTarget.icon} ${buildingTarget.label}`;
-    interiorState.ui.roomBadge.hidden = false;
-  }
-
-  await playIrisOpen();
-  interiorState.transitioning = false;
-  return true;
 }
 
 export async function exitInteriorToTown() {
@@ -1185,9 +1402,10 @@ export async function exitInteriorToTown() {
   }
 
   if (interiorState.roomGroup) {
-    interiorState.scene.remove(interiorState.roomGroup);
+    disposeRoomGroup(interiorState.roomGroup);
     interiorState.roomGroup = null;
   }
+  interiorState.animatedVistaItems = [];
 
   interiorState.controls.enabled = false;
   if (townContext.controls) townContext.controls.enabled = true;
@@ -1685,6 +1903,7 @@ export function initInteriors() {
 
   window.SunrailInteriors = {
     interiorState,
+    modelCache,
     enterInterior,
     exitInteriorToTown,
     isInteriorActive
