@@ -44,14 +44,21 @@ const BUILTINS_SAVE_KEY = 'sunrail_town_builtins_v1';
 const LEGACY_LANDMARKS_SAVE_KEY = 'sunrail_town_landmarks_v1';
 const SURFACES_SAVE_KEY = 'sunrail_town_surfaces_v1';
 const SCULPT_SAVE_KEY = 'sunrail_town_sculpt_v4';
-const EXTRA_FOLDERS_CACHE_KEY = 'sunrail_town_extra_folders_v2';
+const EXTRA_FOLDERS_CACHE_KEY = 'sunrail_town_extra_folders_v3';
 const DEFAULT_GITHUB_REPO = 'daisywu80-design/sunrail-town';
 const EXTRA_GITHUB_FOLDERS = Object.freeze([
+  { folder: 'assets/house', category: 'House' },
   { folder: 'assets/landmarks', category: 'Landmarks' },
   { folder: 'assets/crops', category: 'Crops' }
 ]);
-// All 9 verified assets/landmarks/ models guaranteed in the left Map Builder bar (strictly lazy-loaded)
+// Verified Tiny Treats & Landmarks models guaranteed in the left Map Builder bar (strictly lazy-loaded)
 const BUILTIN_LANDMARK_ASSETS = Object.freeze([
+  { name: 'Bell Tower', category: 'House', path: './assets/house/bell tower.glb' },
+  { name: 'Cafe', category: 'House', path: './assets/house/cafe.glb' },
+  { name: 'House 1', category: 'House', path: './assets/house/house 1.glb' },
+  { name: 'House 2', category: 'House', path: './assets/house/house2.glb' },
+  { name: 'Library', category: 'House', path: './assets/house/library.glb' },
+  { name: 'Train Station', category: 'House', path: './assets/house/train station.glb' },
   { name: 'Barn', category: 'Landmarks', path: './assets/landmarks/Barn.gltf' },
   { name: 'Big Barn', category: 'Landmarks', path: './assets/landmarks/BigBarn.gltf' },
   { name: 'Lighthouse', category: 'Landmarks', path: './assets/landmarks/Lighthouse by Poly by Google - bk72ChfpGo-.glb' },
@@ -61,6 +68,43 @@ const BUILTIN_LANDMARK_ASSETS = Object.freeze([
   { name: 'Well', category: 'Landmarks', path: './assets/landmarks/Well.gltf' },
   { name: 'Windmill (Poly)', category: 'Landmarks', path: './assets/landmarks/Windmill by Poly by Google - aimCZwA8rd6.glb' },
   { name: 'Windmill', category: 'Landmarks', path: './assets/landmarks/Windmill.gltf' }
+]);
+
+// Editable Tiny Treats hero placements auto-merged once into layouts that haven't been seeded yet
+// (preserves all existing placements; library.glb & house2.glb remain unplaced in Map Builder)
+const TINY_TREATS_SEED_PLACEMENTS = Object.freeze([
+  {
+    id: 'tt_bell_tower',
+    name: 'Bell Tower',
+    modelPath: './assets/house/bell tower.glb',
+    position: { x: 6.8, y: 0.06, z: -7.8 },
+    rotation: { x: 0, y: 0, z: 0 },
+    scale: { x: 1, y: 1, z: 1 }
+  },
+  {
+    id: 'tt_house_1',
+    name: 'House 1',
+    modelPath: './assets/house/house 1.glb',
+    position: { x: 0.4, y: 0.06, z: -8.2 },
+    rotation: { x: 0, y: 0, z: 0 },
+    scale: { x: 1, y: 1, z: 1 }
+  },
+  {
+    id: 'tt_cafe',
+    name: 'Cafe',
+    modelPath: './assets/house/cafe.glb',
+    position: { x: 8.39, y: 0.06, z: 0.464 },
+    rotation: { x: 0, y: -1.571, z: 0 },
+    scale: { x: 1, y: 1, z: 1 }
+  },
+  {
+    id: 'tt_train_station',
+    name: 'Train Station',
+    modelPath: './assets/house/train station.glb',
+    position: { x: -13.2, y: 8.5, z: -19.6 },
+    rotation: { x: 0, y: 0, z: 0 },
+    scale: { x: 1, y: 1, z: 1 }
+  }
 ]);
 const PAGE_SIZE = 60;
 const DRAG_THRESHOLD_PX = 7;
@@ -263,16 +307,25 @@ function classifyWorldScaleProfile(modelPath) {
     return WORLD_SCALE_PROFILES.crop;
   }
 
-  // Dedicated landmarks folder: per-asset real-world height classification
+  // Well prop (~2.4u tall)
+  if (/(^|[\/\s_-])well([\s_.-]|$)/.test(p)) {
+    return { ...WORLD_SCALE_PROFILES.furniture, targetHeight: 2.4, minH: 1.8, maxH: 3.0 };
+  }
+
+  // Tall landmarks across both assets/house/ and assets/landmarks/ (~11.5u tall)
+  if (/(bell[\s_-]*tower|clock[\s_-]*tower|tower[\s_-]*windmill|lighthouse|windmill|belltower|church|cathedral|skyscraper)/.test(p)) {
+    return WORLD_SCALE_PROFILES.landmark_tall;
+  }
+
+  // Dedicated Tiny Treats buildings & village buildings (~7.8u-8.4u tall)
+  if (/(train[\s_-]*station|library|cafe|house[\s_-]*1|house[\s_-]*2|big[\s_-]*barn|barn|village[\s_-]*market)/.test(p)) {
+    return WORLD_SCALE_PROFILES.building;
+  }
+
+  // Dedicated landmarks folder fallback (~11.5u tall, e.g. Tower.glb)
   if (p.includes('assets/landmarks/')) {
-    if (/(^|[\/\s_-])well([\s_.-]|$)/.test(p)) {
-      return { ...WORLD_SCALE_PROFILES.furniture, targetHeight: 2.4, minH: 1.8, maxH: 3.0 };
-    }
-    if (/(bigbarn|barn|village[\s_-]*market|market)/.test(p)) {
+    if (/(market)/.test(p)) {
       return WORLD_SCALE_PROFILES.building;
-    }
-    if (/(towerwindmill|windmill|lighthouse|tower)/.test(p)) {
-      return WORLD_SCALE_PROFILES.landmark_tall;
     }
     return WORLD_SCALE_PROFILES.landmark_tall;
   }
@@ -280,11 +333,6 @@ function classifyWorldScaleProfile(modelPath) {
   // Market stalls, tents, awnings & kiosks (~4.5 units)
   if (/(stall|tent|awning|booth|stand|kiosk|cart|gazebo|pergola)/.test(p)) {
     return WORLD_SCALE_PROFILES.market_stall;
-  }
-
-  // Tall landmarks (clocktower, lighthouse, windmill, church, tower ~11.5 units)
-  if (/(clocktower|clock_tower|lighthouse|windmill|belltower|church|cathedral|skyscraper)/.test(p)) {
-    return WORLD_SCALE_PROFILES.landmark_tall;
   }
 
   // Train tracks / rails / bridges (scaled by width ~4.2 units so tracks match viaduct)
@@ -516,7 +564,7 @@ function rebuildCategoryIndex() {
   });
 
   editorState.categoryCounts = counts;
-  const priorityOrder = ['Landmarks', 'Crops'];
+  const priorityOrder = ['House', 'Landmarks', 'Crops'];
   const catNames = Array.from(counts.keys())
     .filter((c) => c !== 'All')
     .sort((a, b) => {
@@ -605,24 +653,35 @@ async function fetchGitHubFolderModels(repoSlug, folder, category) {
  * editable bar even if asset_catalog.json hasn't been regenerated yet.
  * Never downloads .glb binaries until a row is visible or clicked.
  */
-async function syncExtraGitHubAssetFolders() {
+async function syncExtraGitHubAssetFolders(force = false) {
+  if (force) {
+    editorState.extraFoldersSynced = false;
+    editorState.extraFoldersSyncPromise = null;
+    try {
+      window.sessionStorage.removeItem(EXTRA_FOLDERS_CACHE_KEY);
+    } catch {
+      // Ignore sessionStorage errors
+    }
+  }
   if (editorState.extraFoldersSynced) return 0;
   if (editorState.extraFoldersSyncPromise) return editorState.extraFoldersSyncPromise;
 
   editorState.extraFoldersSyncPromise = (async () => {
     let discovered = [];
 
-    // 1. Check session cache first to avoid unnecessary GitHub API calls on reload
-    try {
-      const cachedRaw = window.sessionStorage.getItem(EXTRA_FOLDERS_CACHE_KEY);
-      if (cachedRaw) {
-        const cached = JSON.parse(cachedRaw);
-        if (Array.isArray(cached) && cached.length > 0) {
-          discovered = cached;
+    // 1. Check session cache first (unless forced refresh) to avoid unnecessary GitHub API calls
+    if (!force) {
+      try {
+        const cachedRaw = window.sessionStorage.getItem(EXTRA_FOLDERS_CACHE_KEY);
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw);
+          if (Array.isArray(cached) && cached.length > 0) {
+            discovered = cached;
+          }
         }
+      } catch {
+        // Ignore sessionStorage errors
       }
-    } catch {
-      // Ignore sessionStorage errors
     }
 
     // 2. If not cached yet, query lightweight GitHub folder metadata (JSON only, no .glb binaries)
@@ -665,9 +724,10 @@ async function syncExtraGitHubAssetFolders() {
   return editorState.extraFoldersSyncPromise;
 }
 
-async function loadAssetCatalog() {
+async function loadAssetCatalog({ bustCache = false } = {}) {
+  const fetchUrl = bustCache ? `${CATALOG_URL}?t=${Date.now()}` : CATALOG_URL;
   try {
-    const res = await fetch(CATALOG_URL, { cache: 'no-cache' });
+    const res = await fetch(fetchUrl, { cache: bustCache ? 'no-store' : 'no-cache' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
     const parsed = parseCatalogJson(json);
@@ -680,10 +740,12 @@ async function loadAssetCatalog() {
     console.info(`[Sunrail Editor] Loaded ${parsed.length} buildable 3D models (coherent world scale active).`);
   } catch (err) {
     console.warn(`[Sunrail Editor] Using fallback catalog (${err.message}).`);
-    editorState.catalog = [...FALLBACK_CATALOG];
+    if (editorState.catalog.length === 0) {
+      editorState.catalog = [...FALLBACK_CATALOG];
+    }
   }
 
-  // Always guarantee known built-in landmarks (Windmill, Lighthouse) are selectable in the Landmarks category
+  // Always guarantee verified Tiny Treats & Landmarks assets are selectable (strictly lazy-loaded)
   mergeCatalogEntries(BUILTIN_LANDMARK_ASSETS);
   rebuildCategoryIndex();
   renderCategoryControls();
@@ -691,6 +753,32 @@ async function loadAssetCatalog() {
   // Strictly lazy: only populate asset DOM / observe thumbnails if Build Mode is already open
   if (editorState.active && editorState.drawerTab === 'assets') {
     renderAssetList();
+  }
+}
+
+export async function refreshAssetCatalog() {
+  const btn = editorState.ui.btnRefreshAssets;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Refreshing...';
+  }
+  updateStatusBanner('Refreshing ./data/asset_catalog.json...');
+  try {
+    await loadAssetCatalog({ bustCache: true });
+    await syncExtraGitHubAssetFolders(true);
+    if (!editorState.categories.includes(editorState.selectedCategory)) {
+      editorState.selectedCategory = 'All';
+    }
+    renderCategoryControls();
+    if (editorState.active && editorState.drawerTab === 'assets') {
+      renderAssetList();
+    }
+    updateStatusBanner(`Catalog refreshed (${editorState.catalog.length} buildable models)`);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '↻ Refresh Assets';
+    }
   }
 }
 
@@ -806,10 +894,10 @@ function trimModelCacheIfNeeded() {
 
   const protectedUrls = new Set();
   if (editorState.activeAsset) {
-    protectedUrls.add(encodeURI(normalizeModelPath(editorState.activeAsset.path)));
+    protectedUrls.add(encodeURI(safeDecodeURI(normalizeModelPath(editorState.activeAsset.path))));
   }
   editorState.placedItems.forEach((p) => {
-    protectedUrls.add(encodeURI(normalizeModelPath(p.modelPath)));
+    protectedUrls.add(encodeURI(safeDecodeURI(normalizeModelPath(p.modelPath))));
   });
 
   for (const key of modelCache.keys()) {
@@ -822,7 +910,7 @@ function trimModelCacheIfNeeded() {
 
 function loadModelTemplate(modelPath) {
   const normalized = normalizeModelPath(modelPath);
-  const url = encodeURI(normalized);
+  const url = encodeURI(safeDecodeURI(normalized));
   if (modelCache.has(url)) {
     return modelCache.get(url);
   }
@@ -953,28 +1041,42 @@ function ensureFountainRestored(overridesObj) {
   return overridesObj;
 }
 
+function applyTinyTreatsDefaultClocktowerDelete(overridesObj, layoutObj) {
+  const next = { ...(overridesObj && typeof overridesObj === 'object' ? overridesObj : {}) };
+  // Replace procedural brick clocktower with editable Tiny Treats bell tower.glb by default
+  if (!layoutObj?.tinyTreatsSeeded && !next.landmark_clocktower) {
+    next.landmark_clocktower = { deleted: true };
+  }
+  return next;
+}
+
 function loadSavedBuiltinOverrides(layoutObj) {
   const hasBuiltin = layoutObj?.builtinOverrides && typeof layoutObj.builtinOverrides === 'object';
   const hasLegacy = layoutObj?.landmarkOverrides && typeof layoutObj.landmarkOverrides === 'object';
   if (hasBuiltin || hasLegacy) {
-    const cleanBuiltin = ensureFountainRestored(layoutObj.builtinOverrides || {});
+    const cleanBuiltin = applyTinyTreatsDefaultClocktowerDelete(
+      ensureFountainRestored(layoutObj.builtinOverrides || {}),
+      layoutObj
+    );
     const cleanLegacy = ensureFountainRestored(layoutObj.landmarkOverrides || null);
     applyBuiltinOverrides(cleanBuiltin, cleanLegacy);
     persistBuiltinOverridesLocal();
     return;
   }
+  let mergedLocal = {};
   try {
     const raw = window.localStorage.getItem(BUILTINS_SAVE_KEY) || window.localStorage.getItem(LEGACY_LANDMARKS_SAVE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
-        applyBuiltinOverrides(ensureFountainRestored(parsed));
-        persistBuiltinOverridesLocal();
+        mergedLocal = ensureFountainRestored(parsed);
       }
     }
   } catch {
     // Ignore storage read errors
   }
+  applyBuiltinOverrides(applyTinyTreatsDefaultClocktowerDelete(mergedLocal, layoutObj));
+  persistBuiltinOverridesLocal();
 }
 
 function persistBuiltinOverridesLocal() {
@@ -1068,8 +1170,30 @@ async function autoloadTownLayout() {
   syncSurfaceControlsUI();
   updateSculptVertexCountUI();
 
-  const placements = Array.isArray(layout) ? layout : layout?.placements;
-  if (!Array.isArray(placements) || placements.length === 0) {
+  const rawPlacements = Array.isArray(layout) ? layout : (Array.isArray(layout?.placements) ? layout.placements : []);
+  const placements = [...rawPlacements];
+
+  // Non-destructively ensure the 4 new Tiny Treats buildings are present & editable
+  // without wiping any of the user's existing placements in town_layout.json
+  if (!layout?.tinyTreatsSeeded) {
+    const existingPaths = new Set(
+      placements.map((p) => safeDecodeURI(normalizeModelPath(p?.modelPath || p?.path || '')).toLowerCase())
+    );
+    let seededCount = 0;
+    for (const seed of TINY_TREATS_SEED_PLACEMENTS) {
+      const key = safeDecodeURI(normalizeModelPath(seed.modelPath)).toLowerCase();
+      if (!existingPaths.has(key)) {
+        placements.push(seed);
+        existingPaths.add(key);
+        seededCount++;
+      }
+    }
+    if (seededCount > 0) {
+      console.info(`[Sunrail Editor] Auto-merged ${seededCount} editable Tiny Treats building(s) onto existing town_layout.json.`);
+    }
+  }
+
+  if (placements.length === 0) {
     console.info('[Sunrail Editor] town_layout.json has 0 starter placements; island ready.');
     return;
   }
@@ -2045,6 +2169,7 @@ function exportTownLayout() {
 
   const payload = {
     ...existing,
+    tinyTreatsSeeded: true,
     terrainOverrides: getTerrainOverrides(),
     terrainSculptData: getTerrainSculptData(),
     builtinOverrides: getBuiltinOverrides(),
@@ -2196,6 +2321,16 @@ function buildEditorUI() {
 
       <!-- ASSETS PANE -->
       <div id="editor-pane-assets" class="editor-pane">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex:0 0 auto;">
+          <span style="font-size:0.72rem;font-weight:700;color:var(--ink-muted);">3D Asset Catalog</span>
+          <button
+            type="button"
+            id="editor-btn-refresh-assets"
+            class="ed-btn ed-btn-soft"
+            style="padding:4px 9px;font-size:0.72rem;"
+            title="Re-fetch ./data/asset_catalog.json without reloading the page"
+          >↻ Refresh Assets</button>
+        </div>
         <div class="editor-filter-row">
           <select id="editor-category-select" class="editor-cat-select" aria-label="Category Filter"></select>
           <input
@@ -2370,6 +2505,7 @@ function buildEditorUI() {
     placedCount: root.querySelector('#editor-placed-count'),
     btnSelect: root.querySelector('#editor-btn-select'),
     btnExport: root.querySelector('#editor-btn-export'),
+    btnRefreshAssets: root.querySelector('#editor-btn-refresh-assets'),
     tabAssets: root.querySelector('#editor-tab-assets'),
     tabTerrain: root.querySelector('#editor-tab-terrain'),
     assetsPane: root.querySelector('#editor-pane-assets'),
@@ -2428,6 +2564,7 @@ function buildEditorUI() {
 
   editorState.ui.btnSelect.addEventListener('click', () => enterSelectMode());
   editorState.ui.btnExport.addEventListener('click', () => exportTownLayout());
+  editorState.ui.btnRefreshAssets?.addEventListener('click', () => refreshAssetCatalog());
   editorState.ui.tabAssets.addEventListener('click', () => switchDrawerTab('assets'));
   editorState.ui.tabTerrain.addEventListener('click', () => switchDrawerTab('terrain'));
 
@@ -2876,7 +3013,8 @@ export function setBuildMode(enabled) {
     thumbQueuedKeys.clear();
   } else {
     // Lazily discover newly pushed assets/landmarks/ (Village Market, Windmill, Tower, etc.) & assets/crops/
-    syncExtraGitHubAssetFolders();
+    syncExtraGitHubAssetFolders,
+    refreshAssetCatalog();
     if (editorState.drawerTab === 'terrain') {
       syncTerrainControlsUI();
       syncSurfaceControlsUI();

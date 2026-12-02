@@ -1,0 +1,142 @@
+{
+  "version": 2,
+  "tinyTreatsSeeded": true,
+  "terrainOverrides": {
+    "northRidge": {
+      "y": 8.5,
+      "tiltX": 0,
+      "tiltZ": 0
+    },
+    "marketTerrace": {
+      "y": 4.5,
+      "tiltX": 0,
+      "tiltZ": 0
+    },
+    "eastHillSlope": {
+      "y": 11.5,
+      "tiltX": 0,
+      "tiltZ": 0
+    },
+    "seHeadland": {
+      "y": 1.2,
+      "tiltX": 0,
+      "tiltZ": 0
+    },
+    "farmValley": {
+      "y": 0,
+      "tiltX": 0,
+      "tiltZ": 0
+    }
+  },
+  "terrainSculptData": {
+    "version": 4,
+    "quant": 100,
+    "meshes": {}
+  },
+  "builtinOverrides": {
+    "landmark_clocktower": {
+      "position": {
+        "x": 6.8,
+        "y": 0.06,
+        "z": -7.8
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "deleted": true
+    }
+  },
+  "surfaceTextures": {
+    "road": "GroundTiles",
+    "roadRepeatScale": 1.0,
+    "plaza": "default",
+    "grass": "default",
+    "sand": "default"
+  },
+  "placements": [
+    {
+      "id": "tt_bell_tower",
+      "modelPath": "./assets/house/bell tower.glb",
+      "position": {
+        "x": 6.8,
+        "y": 0.06,
+        "z": -7.8
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    },
+    {
+      "id": "tt_house_1",
+      "modelPath": "./assets/house/house 1.glb",
+      "position": {
+        "x": 0.4,
+        "y": 0.06,
+        "z": -8.2
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    },
+    {
+      "id": "tt_cafe",
+      "modelPath": "./assets/house/cafe.glb",
+      "position": {
+        "x": 8.39,
+        "y": 0.06,
+        "z": 0.464
+      },
+      "rotation": {
+        "x": 0,
+        "y": -1.571,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    },
+    {
+      "id": "tt_train_station",
+      "modelPath": "./assets/house/train station.glb",
+      "position": {
+        "x": -13.2,
+        "y": 8.5,
+        "z": -19.6
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    }
+  ],
+  "stickers": []
+}
