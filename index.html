@@ -448,6 +448,7 @@
     }
 
     body.focus-active #btn-exit-interior,
+    body.focus-active #btn-house-style,
     body.focus-active #interior-room-badge,
     body.focus-active #interior-action-card {
       display: none !important;
@@ -468,18 +469,10 @@
       z-index: 9999;
       background: #141824;
       pointer-events: none;
-      clip-path: circle(150% at 50% 50%);
-      transition: clip-path 420ms cubic-bezier(0.4, 0, 0.2, 1);
-    }
-
-    .ac-iris-wipe.is-closed {
-      pointer-events: auto;
+      display: none;
+      opacity: 0;
       clip-path: circle(0% at 50% 50%);
-    }
-
-    .ac-iris-wipe.is-open {
-      pointer-events: none;
-      clip-path: circle(150% at 50% 50%);
+      transition: clip-path 360ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease;
     }
 
     @media (max-height: 500px) and (orientation: landscape) {
@@ -529,9 +522,13 @@
     <!-- Center: Build, Follow, Outside & Avatar Tools -->
     <div class="hud-center-tools" role="group" aria-label="World Tools">
       <span id="interior-room-badge" class="hud-pill interior-room-badge" hidden>☕ Cozy Cafe</span>
+      <button type="button" id="btn-house-style" class="hud-pill hud-tool-btn" hidden title="Switch My House interior theme (Modern / Warm Cottage / Grand Bazaar)">
+        <span aria-hidden="true">🏡</span>
+        <span id="house-style-label">Style: Modern</span>
+      </button>
       <button type="button" id="btn-exit-interior" class="hud-pill hud-tool-btn" hidden title="Return outside to Sunrail Town">
         <span aria-hidden="true">🚪</span>
-        <span>Outside</span>
+        <span>Exit</span>
       </button>
       <button type="button" id="btn-build-mode" class="hud-pill hud-build-btn" aria-pressed="false" title="Toggle 3D Map Builder">
         <span aria-hidden="true">🛠️</span>
