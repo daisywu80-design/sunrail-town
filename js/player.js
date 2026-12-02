@@ -17,6 +17,8 @@ const DRAG_THRESHOLD_PX = 7;
 const DOUBLE_TAP_MS = 320;
 const SPAWN_POS = Object.freeze({ x: 0, y: 0.1, z: 4.5 });
 const DEFAULT_SKIN_HEX = '#f2c29b';
+const DEFAULT_EYE_HEX = '#1a1a1a';
+const DEFAULT_MOUTH_HEX = '#d94e4e';
 const AUTO_ZOOM_TRAVEL_DISTANCE = 23.5;
 const BENCH_FOCUS_ZOOM_DISTANCE = 17.5;
 
@@ -28,6 +30,22 @@ const COLOR_SWATCHES = Object.freeze({
     { label: 'Golden Tan', hex: '#d99b66' },
     { label: 'Olive', hex: '#b87d4b' },
     { label: 'Deep Brown', hex: '#6e4228' },
+    { label: 'Original', hex: null }
+  ],
+  eye: [
+    { label: 'Deep Black', hex: '#1a1a1a' },
+    { label: 'Espresso', hex: '#3d281e' },
+    { label: 'Ocean Blue', hex: '#2e6fa3' },
+    { label: 'Forest Green', hex: '#2f7d57' },
+    { label: 'Amber', hex: '#c87d28' },
+    { label: 'Violet', hex: '#6c4b9e' }
+  ],
+  mouth: [
+    { label: 'Warm Red', hex: '#d94e4e' },
+    { label: 'Rose Pink', hex: '#e07284' },
+    { label: 'Coral', hex: '#e26a54' },
+    { label: 'Berry', hex: '#9e3b52' },
+    { label: 'Soft Peach', hex: '#d98a74' },
     { label: 'Original', hex: null }
   ],
   top: [
@@ -65,7 +83,9 @@ const COLOR_SWATCHES = Object.freeze({
 const HEADGEAR_FILE_REGEX = /(hat|hair|helmet|cap|crown|beret|beanie)/i;
 const ANIMAL_FILE_REGEX = /(^|[\s/_-])(pug|cow|dog|cat|sheep|pig|chicken|horse|wolf|fox|bear|deer|duck|bird|bunny|rabbit|frog|bull|alpaca|donkey|goat|llama|stag|husky|shiba|panda|lion|tiger|elephant|monkey|penguin|owl|turtle)([\s/_.-]|$)/i;
 const ACCESSORY_REGEX = /(hat|cap|helmet|beanie|beret|crown|glasses|shades|goggle|backpack|bag|pack|satchel|cape|cloak|scarf|prop|tool|umbrella|wing|bow)/i;
-const SKIN_EXCLUDE_REGEX = /(eye|pupil|iris|sclera|mouth|teeth|tongue|lash|brow|glasses|hair|hat|cap|helmet|hood|shirt|jacket|coat|pant|shoe|boot|glove|armor|armour|metal|belt|bag|pack)/i;
+const EYE_REGEX = /(^|[_:.\-\s])(eye|eyes|pupil|iris|sclera|eyelash|lash)([_:.\-\s0-9]|$)/i;
+const MOUTH_REGEX = /(^|[_:.\-\s])(mouth|lip|lips|tongue)([_:.\-\s0-9]|$)/i;
+const SKIN_EXCLUDE_REGEX = /(eye|eyes|pupil|iris|sclera|mouth|lip|lips|teeth|tongue|lash|eyelash|brow|glasses|hair|hat|cap|helmet|hood|shirt|jacket|coat|pant|shoe|boot|glove|armor|armour|metal|belt|bag|pack)/i;
 
 const SLOT_REGEX = Object.freeze({
   skin: /(skin|flesh|face|hand|hands|neck|ear|ears|head|peach|beige|tan)/i,
@@ -257,7 +277,7 @@ const playerState = {
   walkPhase: 0,
   hasSkeletalWalk: false,
   hasSkeletalSit: false,
-  slotMaterials: { skin: [], top: [], hair: [], accent: [] },
+  slotMaterials: { skin: [], eye: [], mouth: [], top: [], hair: [], accent: [] },
   accessories: [],
 
   // Interactive Landmark & Bench Targets + Hover Highlight
@@ -304,7 +324,14 @@ function createDefaultAvatarConfig() {
   return {
     modelPath: null,
     headgearPath: null,
-    colors: { skin: DEFAULT_SKIN_HEX, top: null, hair: null, accent: null },
+    colors: {
+      skin: DEFAULT_SKIN_HEX,
+      eye: DEFAULT_EYE_HEX,
+      mouth: DEFAULT_MOUTH_HEX,
+      top: null,
+      hair: null,
+      accent: null
+    },
     hiddenAccessories: []
   };
 }
@@ -317,6 +344,8 @@ function loadSavedAvatarConfig() {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return defaults;
     const hasSkinKey = parsed.colors && Object.prototype.hasOwnProperty.call(parsed.colors, 'skin');
+    const hasEyeKey = parsed.colors && Object.prototype.hasOwnProperty.call(parsed.colors, 'eye');
+    const hasMouthKey = parsed.colors && Object.prototype.hasOwnProperty.call(parsed.colors, 'mouth');
     return {
       modelPath: typeof parsed.modelPath === 'string' ? parsed.modelPath : null,
       headgearPath: typeof parsed.headgearPath === 'string' ? parsed.headgearPath : null,
@@ -324,6 +353,12 @@ function loadSavedAvatarConfig() {
         skin: hasSkinKey
           ? (typeof parsed.colors.skin === 'string' ? parsed.colors.skin : null)
           : DEFAULT_SKIN_HEX,
+        eye: hasEyeKey
+          ? (typeof parsed.colors.eye === 'string' ? parsed.colors.eye : null)
+          : DEFAULT_EYE_HEX,
+        mouth: hasMouthKey
+          ? (typeof parsed.colors.mouth === 'string' ? parsed.colors.mouth : null)
+          : DEFAULT_MOUTH_HEX,
         top: typeof parsed.colors?.top === 'string' ? parsed.colors.top : null,
         hair: typeof parsed.colors?.hair === 'string' ? parsed.colors.hair : null,
         accent: typeof parsed.colors?.accent === 'string' ? parsed.colors.accent : null
@@ -797,7 +832,7 @@ function isCurrentCharacterAnimal() {
 }
 
 function indexCharacterSlotsAndAccessories(wrapper) {
-  const slots = { skin: new Set(), top: new Set(), hair: new Set(), accent: new Set() };
+  const slots = { skin: new Set(), eye: new Set(), mouth: new Set(), top: new Set(), hair: new Set(), accent: new Set() };
   const unassigned = [];
   const accMap = new Map();
   const isAnimal = isCurrentCharacterAnimal();
@@ -833,7 +868,18 @@ function indexCharacterSlotsAndAccessories(wrapper) {
       const matName = String(m.name || '');
       const fullName = `${matName} ${meshContextName}`;
 
-      if (/(eye|pupil|iris|sclera|mouth|teeth|tongue|eyelash|black_eye)/i.test(matName)) return;
+      // Separate eyes & mouth/lips strictly from skin so skin tinting never recolors eyes or mouth
+      const isEye = EYE_REGEX.test(matName) || (!matName && EYE_REGEX.test(meshContextName));
+      const isMouth = MOUTH_REGEX.test(matName) || (!matName && MOUTH_REGEX.test(meshContextName));
+      if (isEye) {
+        slots.eye.add(m);
+        return;
+      }
+      if (isMouth) {
+        slots.mouth.add(m);
+        return;
+      }
+      if (/(teeth|eyelash|black_eye)/i.test(fullName)) return;
 
       if (SLOT_REGEX.hair.test(matName) || (!matName && SLOT_REGEX.hair.test(meshContextName))) {
         slots.hair.add(m);
@@ -881,6 +927,8 @@ function indexCharacterSlotsAndAccessories(wrapper) {
 
   playerState.slotMaterials = {
     skin: Array.from(slots.skin),
+    eye: Array.from(slots.eye),
+    mouth: Array.from(slots.mouth),
     top: Array.from(slots.top),
     hair: Array.from(slots.hair),
     accent: Array.from(slots.accent)
@@ -890,7 +938,7 @@ function indexCharacterSlotsAndAccessories(wrapper) {
 
 function applyAvatarColorsToModel() {
   const isAnimal = isCurrentCharacterAnimal();
-  for (const slotKey of ['skin', 'top', 'hair', 'accent']) {
+  for (const slotKey of ['skin', 'eye', 'mouth', 'top', 'hair', 'accent']) {
     const chosenHex = playerState.avatarConfig.colors?.[slotKey] ?? null;
     const mats = slotKey === 'hair'
       ? [...(playerState.slotMaterials.hair || []), ...(playerState.headgearMaterials || [])]
@@ -907,6 +955,22 @@ function applyAvatarColorsToModel() {
           mat.color.setHex(mat.userData.baseColorHex);
         } else {
           mat.color.set(DEFAULT_SKIN_HEX);
+        }
+      } else if (slotKey === 'eye') {
+        if (chosenHex) {
+          mat.color.set(chosenHex);
+        } else if (typeof mat.userData.baseColorHex === 'number') {
+          mat.color.setHex(mat.userData.baseColorHex);
+        } else {
+          mat.color.set(DEFAULT_EYE_HEX);
+        }
+      } else if (slotKey === 'mouth') {
+        if (chosenHex) {
+          mat.color.set(chosenHex);
+        } else if (typeof mat.userData.baseColorHex === 'number') {
+          mat.color.setHex(mat.userData.baseColorHex);
+        } else {
+          mat.color.set(DEFAULT_MOUTH_HEX);
         }
       } else if (chosenHex) {
         mat.color.set(chosenHex);
@@ -1378,14 +1442,14 @@ export function rebuildInteractiveTargets() {
   const libraryEntry = rawBuildings.find((b) => assignedRoles.get(b.item.id) === 'library');
   const libPos = libraryEntry ? libraryEntry.center : new THREE.Vector3(3.5, 0.06, -7.5);
 
-  // 2. Upper-left Plaza building -> NPC House
+  // 2. Upper-left yellow 3-story townhouse (left of main staircase / plaza north-west) -> NPC House
   if (!claimedUnique.has('npcHouse')) {
     let bestNpc = null;
     let bestScore = Infinity;
     for (const b of rawBuildings) {
       if (assignedRoles.has(b.item.id)) continue;
       if (b.center.y < 3.5 && b.center.x < libPos.x - 1.0 && b.center.x > -16 && b.center.z < 1.5) {
-        const sc = Math.abs(b.center.z - libPos.z) * 1.6 + Math.abs(b.center.x - (-7.5));
+        const sc = Math.abs(b.center.z - (-6.5)) * 1.4 + Math.abs(b.center.x - (-8.5));
         if (sc < bestScore) {
           bestScore = sc;
           bestNpc = b;
@@ -1404,8 +1468,8 @@ export function rebuildInteractiveTargets() {
     let bestScore = Infinity;
     for (const b of rawBuildings) {
       if (assignedRoles.has(b.item.id)) continue;
-      if (b.center.y < 3.5 && b.center.x >= -16 && b.center.x <= 14 && b.center.z >= -2 && b.center.z <= 12) {
-        const sc = Math.hypot(b.center.x - (-8.5), b.center.z - 2.0);
+      if (b.center.y < 3.5 && b.center.x >= -16 && b.center.x < 1.5 && b.center.z >= -1.5 && b.center.z <= 12) {
+        const sc = Math.hypot(b.center.x - (-9.0), b.center.z - 5.5);
         if (sc < bestScore) {
           bestScore = sc;
           bestShop = b;
@@ -1418,7 +1482,7 @@ export function rebuildInteractiveTargets() {
     }
   }
 
-  // 4. Ensure ALL 4 buildings around the Central Plaza fountain are active & clickable
+  // 4. Lower-right teal/terracotta cottage (right side of fountain) & any remaining Central Plaza buildings
   for (const b of rawBuildings) {
     if (assignedRoles.has(b.item.id)) continue;
     const inCentralPlaza =
@@ -1426,7 +1490,8 @@ export function rebuildInteractiveTargets() {
       b.center.x >= -16 && b.center.x <= 15 &&
       b.center.z >= -13 && b.center.z <= 13;
     if (inCentralPlaza) {
-      assignedRoles.set(b.item.id, 'plazaBuilding');
+      const isRightCottage = b.center.x > 3.5 && b.center.z >= -2.5 && b.center.z <= 10.0;
+      assignedRoles.set(b.item.id, isRightCottage ? 'cafe' : 'plazaBuilding');
     }
   }
 
@@ -2357,7 +2422,7 @@ function renderAccessoryTogglesUI() {
 function syncCustomizerUI() {
   const {
     catPills, modelSelect, modelList, headgearSelect,
-    swatchesSkin, swatchesTop, swatchesHair, swatchesAccent
+    swatchesSkin, swatchesEye, swatchesMouth, swatchesTop, swatchesHair, swatchesAccent
   } = playerState.ui;
 
   const activeBodyPath = playerState.avatarConfig.modelPath || '';
@@ -2443,6 +2508,8 @@ function syncCustomizerUI() {
   }
 
   renderColorSwatchRow(swatchesSkin, 'skin');
+  renderColorSwatchRow(swatchesEye, 'eye');
+  renderColorSwatchRow(swatchesMouth, 'mouth');
   renderColorSwatchRow(swatchesTop, 'top');
   renderColorSwatchRow(swatchesHair, 'hair');
   renderColorSwatchRow(swatchesAccent, 'accent');
@@ -2473,6 +2540,8 @@ function bindPlayerUI() {
     modelList: document.getElementById('avatar-model-list'),
     headgearSelect: document.getElementById('avatar-headgear-select'),
     swatchesSkin: document.getElementById('avatar-swatches-skin'),
+    swatchesEye: document.getElementById('avatar-swatches-eye'),
+    swatchesMouth: document.getElementById('avatar-swatches-mouth'),
     swatchesTop: document.getElementById('avatar-swatches-top'),
     swatchesHair: document.getElementById('avatar-swatches-hair'),
     swatchesAccent: document.getElementById('avatar-swatches-accent'),
@@ -2507,7 +2576,7 @@ function bindPlayerUI() {
   });
 
   playerState.ui.btnResetAvatar?.addEventListener('click', () => {
-    playerState.avatarConfig.colors = { skin: DEFAULT_SKIN_HEX, top: null, hair: null, accent: null };
+    playerState.avatarConfig.colors = { skin: DEFAULT_SKIN_HEX, eye: DEFAULT_EYE_HEX, mouth: DEFAULT_MOUTH_HEX, top: null, hair: null, accent: null };
     playerState.avatarConfig.hiddenAccessories = [];
     equipHeadgear(null);
     saveAvatarConfig();
