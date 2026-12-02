@@ -75,16 +75,37 @@ const SLOT_REGEX = Object.freeze({
 });
 
 const ROLE_META = Object.freeze({
-  myHouse: { label: 'My House', icon: '🏡', action: 'Enter My House', kind: 'building', interiorId: 'my_house' },
-  npcHouse: { label: 'NPC House', icon: '🏘️', action: 'Visit NPC House', kind: 'building', interiorId: 'npc_house' },
-  shop: { label: 'Shop', icon: '🛍️', action: 'Enter Shop', kind: 'building', interiorId: 'shop' },
-  trainStation: { label: 'Train Station', icon: '🚂', action: 'Enter Train Station', kind: 'building', interiorId: 'train_station' },
-  library: { label: 'Sunrail Library', icon: '📖', action: 'Enter Library', kind: 'building', interiorId: 'library' },
-  cafe: { label: 'Town Cafe', icon: '☕', action: 'Enter Cafe', kind: 'building', interiorId: 'cafe' },
-  bellTower: { label: 'Bell Tower', icon: '🕰️', action: 'Inspect Bell Tower', kind: 'building', interiorId: 'bell_tower' },
-  bench: { label: 'Study Bench', icon: '🪑', action: 'Sit & Focus', kind: 'bench', interiorId: null },
-  building: { label: 'Building', icon: '🏠', action: 'Enter Building', kind: 'building', interiorId: 'building' }
+  myHouse:       { label: 'My House',        icon: '🏡', action: 'Enter My House',      kind: 'building', interiorId: 'my_house' },
+  npcHouse:      { label: 'NPC House',       icon: '🏘️', action: 'Visit NPC House',     kind: 'building', interiorId: 'npc_house' },
+  shop:          { label: 'Shop',            icon: '🛍️', action: 'Enter Shop',          kind: 'building', interiorId: 'shop' },
+  trainStation:  { label: 'Train Station',   icon: '🚂', action: 'Enter Train Station', kind: 'building', interiorId: 'train_station' },
+  villageMarket: { label: 'Village Market',  icon: '🧺', action: 'Explore Market',      kind: 'building', interiorId: 'village_market' },
+  barn:          { label: 'Farm Barn',       icon: '🏚️', action: 'Enter Barn',          kind: 'building', interiorId: 'barn' },
+  library:       { label: 'Sunrail Library', icon: '📖', action: 'Enter Library',       kind: 'building', interiorId: 'library' },
+  cafe:          { label: 'Town Cafe',       icon: '☕', action: 'Enter Cafe',          kind: 'building', interiorId: 'cafe' },
+  bellTower:     { label: 'Bell Tower',      icon: '🕰️', action: 'Inspect Bell Tower',  kind: 'building', interiorId: 'bell_tower' },
+  harborShack:   { label: 'Harbor Shack',    icon: '⚓', action: 'Enter Harbor Shack',  kind: 'building', interiorId: 'harbor_shack' },
+  plazaBuilding: { label: 'Plaza Building',  icon: '🏠', action: 'Enter Building',      kind: 'building', interiorId: 'plaza_building' },
+  bench:         { label: 'Study Bench',     icon: '🪑', action: 'Sit & Focus',         kind: 'bench',    interiorId: null }
 });
+
+// Strict whitelist of approved circled visitable roles (unapproved targets do NOT trigger movement)
+const APPROVED_VISITABLE_ROLES = new Set([
+  'myHouse',
+  'npcHouse',
+  'shop',
+  'trainStation',
+  'villageMarket',
+  'barn',
+  'library',
+  'cafe',
+  'bellTower',
+  'harborShack',
+  'plazaBuilding',
+  'bench'
+]);
+
+const PLAYER_COLLIDER_RADIUS = 0.46;
 
 /* =========================================================
    Clean Scenic Island Waypoint Network (26 Nodes — Zero Stuck!)
@@ -119,7 +140,8 @@ const NAV_NODES = Object.freeze([
 
   // SW Harvest Farm Valley (Y = 0.08)
   { id: 'farm_gate',  zone: 'farm', x: -17.2, y: 0.08, z: 11.2 },
-  { id: 'farm_yard',  zone: 'farm', x: -24.5, y: 0.08, z: 14.5 },
+  { id: 'farm_yard',  zone: 'farm', x: -24.5, y: 0.08, z: 14.8 },
+  { id: 'farm_barn',  zone: 'farm', x: -28.0, y: 0.08, z: 17.6 },
 
   // Upper Arched Wooden River Bridge -> East Sakura Hill Stepping-Stones -> My House (Top-Right)
   { id: 'upper_bridge_w',  zone: 'plaza',     x: 13.8, y: 0.25,  z:  2.6 },
@@ -173,6 +195,7 @@ const NAV_EDGES = Object.freeze([
   // Plaza <-> SW Farm
   ['plaza_sw', 'farm_gate'],
   ['farm_gate', 'farm_yard'],
+  ['farm_yard', 'farm_barn'],
 
   // Plaza <-> Upper Bridge <-> East Sakura Hill <-> My House (Top-Right)
   ['upper_bridge_w', 'upper_bridge_m'],
@@ -242,12 +265,14 @@ const playerState = {
 
   // Interactive Landmark & Bench Targets + Hover Highlight
   interactiveTargets: [], // [{ id, role, kind, label, icon, action, interiorId, object, box, center, size, rotY, entryPos, facePos, seatPos, seatRotY }]
+  solidWallColliders: [], // [{ id, role, cx, cz, halfW, halfD, cosR, sinR, minY, maxY, approxR }]
   hoveredTarget: null,
   hoverHighlightGroup: null,
   navGraph: { nodes: new Map(), adj: new Map() },
 
   // Waypoint Travel & Bench Sitting State
   pathQueue: [],
+  stallTimer: 0,
   pathLine: null,
   targetRings: [],
   activeTravelTarget: null,
@@ -1040,62 +1065,468 @@ function sampleGroundHeight(x, z, fromY = 26) {
    (Respects manual Build Mode re-tags saved in item.role!)
    ========================================================= */
 
+/* =========================================================
+   Strict River/Water Channel & Solid OBB Wall Physics
+   ========================================================= */
+
+const RIVER_CHANNEL_PROFILE = Object.freeze([
+  { z: -26.5, x: 16.0, halfW: 3.1 },
+  { z: -21.0, x: 16.3, halfW: 3.4 },
+  { z: -14.0, x: 17.2, halfW: 3.6 },
+  { z:  -6.0, x: 18.2, halfW: 3.8 },
+  { z:   2.0, x: 18.6, halfW: 3.8 },
+  { z:   9.5, x: 18.2, halfW: 3.7 },
+  { z:  16.2, x: 17.4, halfW: 3.6 },
+  { z:  21.4, x: 16.5, halfW: 3.5 },
+  { z:  24.4, x: 16.0, halfW: 3.6 },
+  { z:  28.4, x: 15.2, halfW: 4.3 }
+]);
+
+const WALKABLE_WATER_DECK_REGEX = /(bridge|harbor|pier|boardwalk|dock|ramp|jetty|plank|quay|apron|viaduct)/i;
+
+function getRiverCenterXAtZ(z) {
+  const prof = RIVER_CHANNEL_PROFILE;
+  if (z <= prof[0].z) return { x: prof[0].x, halfW: prof[0].halfW };
+  const last = prof[prof.length - 1];
+  if (z >= last.z) return { x: last.x, halfW: last.halfW };
+
+  for (let i = 0; i < prof.length - 1; i++) {
+    const a = prof[i];
+    const b = prof[i + 1];
+    if (z >= a.z && z <= b.z) {
+      const t = (z - a.z) / Math.max(0.001, b.z - a.z);
+      return {
+        x: THREE.MathUtils.lerp(a.x, b.x, t),
+        halfW: THREE.MathUtils.lerp(a.halfW, b.halfW, t)
+      };
+    }
+  }
+  return { x: 17.4, halfW: 3.6 };
+}
+
+function isOnRiverBridgeOrViaduct(x, z, y = 0) {
+  // High 3-Arch Stone Viaduct
+  if (y > 6.5 && z >= -28.0 && z <= -22.0) return true;
+  // Upper Arched Wooden River Bridge (x: 18.6, z: 2.8, span: 8.6, width: 2.8)
+  if (z >= 0.7 && z <= 4.9 && x >= 13.0 && x <= 24.2) return true;
+  // Lower Arched Wooden River Bridge (x: 16.9, z: 22.8, span: 10.2, width: 3.8)
+  if (z >= 20.2 && z <= 25.4 && x >= 11.0 && x <= 23.0) return true;
+  return false;
+}
+
+function isPointInRiverChannel(x, z, y = 0) {
+  if (z < -27.5 || z > 30.5) return false;
+  if (isOnRiverBridgeOrViaduct(x, z, y)) return false;
+  const river = getRiverCenterXAtZ(z);
+  return Math.abs(x - river.x) < (river.halfW + 0.35);
+}
+
+function sampleGroundWithMeta(x, z, fromY = 26) {
+  const groundList = townContext.groundMeshes || [];
+  if (groundList.length === 0) return null;
+  raycaster.set(tmpVecA.set(x, fromY, z), downDir);
+  const hits = raycaster.intersectObjects(groundList, true);
+  for (const h of hits) {
+    if (!isObjectVisibleInHierarchy(h.object)) continue;
+    const names = `${h.object.name || ''} ${h.object.parent?.name || ''}`;
+    const isDeck = WALKABLE_WATER_DECK_REGEX.test(names);
+    return { y: h.point.y, isDeck, mesh: h.object };
+  }
+  return null;
+}
+
+function isPointInRiverOrWater(x, z, y = 0) {
+  if (isPointInRiverChannel(x, z, y)) return true;
+  const g = sampleGroundWithMeta(x, z, Math.max(y + 6.0, 26));
+  if (!g) return true;
+  if (g.y < -0.15 && !g.isDeck) return true;
+  return false;
+}
+
+function segmentCrossesRiverOffBridge(a, b) {
+  const dist = Math.hypot(b.x - a.x, b.z - a.z);
+  const steps = Math.max(2, Math.ceil(dist / 0.8));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const x = THREE.MathUtils.lerp(a.x, b.x, t);
+    const y = THREE.MathUtils.lerp(a.y, b.y, t);
+    const z = THREE.MathUtils.lerp(a.z, b.z, t);
+    if (isPointInRiverChannel(x, z, y)) return true;
+  }
+  return false;
+}
+
+function getRiverSide(pos) {
+  const river = getRiverCenterXAtZ(pos.z);
+  if (pos.x < river.x - 1.5) return 'west';
+  if (pos.x > river.x + 1.5) return 'east';
+  return 'mid';
+}
+
+function rebuildSolidWallColliders() {
+  const colliders = [];
+  const placedItems = window.SunrailEditor?.editorState?.placedItems || [];
+
+  // Helper to compute tight local-space OBB half-extents for a rotated 3D object
+  function addOBBCollider(id, role, obj, shrinkFactor = 0.88) {
+    obj.updateMatrixWorld(true);
+    const worldBox = new THREE.Box3().setFromObject(obj);
+    if (worldBox.isEmpty()) return;
+    const worldSize = worldBox.getSize(new THREE.Vector3());
+    const worldCenter = worldBox.getCenter(new THREE.Vector3());
+    if (worldSize.y < 0.7 || Math.max(worldSize.x, worldSize.z) < 0.65) return;
+
+    const rotY = obj.rotation.y || 0;
+    const cosR = Math.cos(rotY);
+    const sinR = Math.sin(rotY);
+
+    // Compute tighter local extents by rotating world bounding vertices back by -rotY
+    let minLX = Infinity, maxLX = -Infinity, minLZ = Infinity, maxLZ = -Infinity;
+    let sampledMeshes = 0;
+    obj.traverse((child) => {
+      if (!child.isMesh || !child.visible) return;
+      const mb = new THREE.Box3().setFromObject(child);
+      if (mb.isEmpty()) return;
+      sampledMeshes++;
+      const corners = [
+        [mb.min.x, mb.min.z], [mb.min.x, mb.max.z],
+        [mb.max.x, mb.min.z], [mb.max.x, mb.max.z]
+      ];
+      for (const [wx, wz] of corners) {
+        const dx = wx - worldCenter.x;
+        const dz = wz - worldCenter.z;
+        const lx = dx * cosR - dz * sinR;
+        const lz = dx * sinR + dz * cosR;
+        if (lx < minLX) minLX = lx;
+        if (lx > maxLX) maxLX = lx;
+        if (lz < minLZ) minLZ = lz;
+        if (lz > maxLZ) maxLZ = lz;
+      }
+    });
+
+    const halfW = sampledMeshes > 0
+      ? Math.max(0.45, ((maxLX - minLX) * 0.5) * shrinkFactor)
+      : Math.max(0.45, worldSize.x * 0.44);
+    const halfD = sampledMeshes > 0
+      ? Math.max(0.45, ((maxLZ - minLZ) * 0.5) * shrinkFactor)
+      : Math.max(0.45, worldSize.z * 0.44);
+
+    colliders.push({
+      id,
+      role,
+      cx: worldCenter.x,
+      cz: worldCenter.z,
+      halfW,
+      halfD,
+      cosR,
+      sinR,
+      minY: worldBox.min.y,
+      maxY: worldBox.max.y,
+      approxR: Math.hypot(halfW, halfD)
+    });
+  }
+
+  for (const item of placedItems) {
+    if (!item?.object || !isObjectVisibleInHierarchy(item.object)) continue;
+    const p = safeDecodeURI(item.modelPath || '').toLowerCase();
+    const role = item.role || item.object.userData?.buildingRole || '';
+
+    // Skip flat ground props, tracks, bridges, benches (benches are sittable targets, not wall blockers)
+    if (/(track|rail|road|path|tile|grass|flower|crop|carpet|rug|pad|bridge|platform|bench|chair|seat|lamp|post)/.test(p)) continue;
+    if (role === 'bench') continue;
+
+    // Open-courtyard Village Market & open-platform Train Station allow walking to their center meet points!
+    if (/(village[\s_-]*market|train[\s_-]*station)/.test(p) || role === 'villageMarket' || role === 'trainStation') {
+      continue;
+    }
+
+    // Solid buildings, walls, barns, houses, windmills, towers, shops, trees with big trunks
+    const isSolidObstacle =
+      /(house|cottage|villa|cabin|home|cafe|coffee|bakery|library|bell[\s_-]*tower|clock[\s_-]*tower|tower|shop|store|barn|windmill|lighthouse|shack|building|inn|tavern|hall|wall|fence|rock|boulder|car|van|truck)/.test(p) ||
+      Boolean(role && role !== 'none');
+
+    if (isSolidObstacle) {
+      addOBBCollider(item.id, role || 'obstacle', item.object, 0.9);
+    }
+  }
+
+  // Solid Hero Landmarks (Fountain, Clocktower, Greenhouse, Lighthouse, Harbor Shack, Seaplane)
+  const SOLID_BUILTIN_IDS = new Set([
+    'landmark_fountain',
+    'landmark_clocktower',
+    'landmark_greenhouse',
+    'landmark_lighthouse',
+    'landmark_harbor_shack',
+    'landmark_seaplane'
+  ]);
+  for (const b of getBuiltinEditables()) {
+    if (!b?.object || b.deleted || !isObjectVisibleInHierarchy(b.object)) continue;
+    if (!SOLID_BUILTIN_IDS.has(b.id)) continue;
+    addOBBCollider(b.id, b.id, b.object, b.id === 'landmark_fountain' ? 0.94 : 0.9);
+  }
+
+  playerState.solidWallColliders = colliders;
+}
+
+function pointInsideOBB(x, z, y, c, extraPad = PLAYER_COLLIDER_RADIUS) {
+  if (y + TARGET_CHAR_HEIGHT < c.minY + 0.15 || y > c.maxY + 0.35) return false;
+  const dx = x - c.cx;
+  const dz = z - c.cz;
+  const lx = dx * c.cosR - dz * c.sinR;
+  const lz = dx * c.sinR + dz * c.cosR;
+  return Math.abs(lx) < (c.halfW + extraPad) && Math.abs(lz) < (c.halfD + extraPad);
+}
+
+function resolveOBBWallCollisions(nextX, nextZ, playerY, ignoreId = null) {
+  let x = nextX;
+  let z = nextZ;
+
+  for (let pass = 0; pass < 3; pass++) {
+    for (const c of playerState.solidWallColliders) {
+      if (ignoreId && c.id === ignoreId) continue;
+      if (playerY + TARGET_CHAR_HEIGHT < c.minY + 0.15 || playerY > c.maxY + 0.35) continue;
+
+      const dx = x - c.cx;
+      const dz = z - c.cz;
+      // Fast circle reject
+      const maxR = c.approxR + PLAYER_COLLIDER_RADIUS + 0.1;
+      if (dx * dx + dz * dz > maxR * maxR) continue;
+
+      // Transform into OBB local frame
+      const lx = dx * c.cosR - dz * c.sinR;
+      const lz = dx * c.sinR + dz * c.cosR;
+      const extX = c.halfW + PLAYER_COLLIDER_RADIUS;
+      const extZ = c.halfD + PLAYER_COLLIDER_RADIUS;
+
+      if (Math.abs(lx) < extX && Math.abs(lz) < extZ) {
+        const penX = extX - Math.abs(lx);
+        const penZ = extZ - Math.abs(lz);
+        let newLX = lx;
+        let newLZ = lz;
+        if (penX < penZ) {
+          newLX = (lx >= 0 ? extX : -extX) + (lx >= 0 ? 0.03 : -0.03);
+        } else {
+          newLZ = (lz >= 0 ? extZ : -extZ) + (lz >= 0 ? 0.03 : -0.03);
+        }
+        // Transform back to world XZ
+        x = c.cx + newLX * c.cosR + newLZ * c.sinR;
+        z = c.cz - newLX * c.sinR + newLZ * c.cosR;
+      }
+    }
+  }
+  return { x, z };
+}
+
+function segmentIntersectsSolidWall(a, b, ignoreId = null) {
+  const dist = Math.hypot(b.x - a.x, b.z - a.z);
+  const steps = Math.max(2, Math.ceil(dist / 0.75));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const x = THREE.MathUtils.lerp(a.x, b.x, t);
+    const y = THREE.MathUtils.lerp(a.y, b.y, t);
+    const z = THREE.MathUtils.lerp(a.z, b.z, t);
+    for (const c of playerState.solidWallColliders) {
+      if (ignoreId && c.id === ignoreId) continue;
+      if (pointInsideOBB(x, z, y, c, PLAYER_COLLIDER_RADIUS * 0.85)) {
+        return c;
+      }
+    }
+  }
+  return null;
+}
+
+/* =========================================================
+   Backrest-Aware Bench Orientation & Seat Alignment
+   ========================================================= */
+
+function detectBenchForwardAndSeat(benchObj, box, center, size) {
+  benchObj.updateMatrixWorld(true);
+  const invMat = new THREE.Matrix4().copy(benchObj.matrixWorld).invert();
+  const vLocal = new THREE.Vector3();
+
+  // Measure bench geometry directly in its own local space to identify:
+  // 1) Local length vs local depth (shorter horizontal axis)
+  // 2) Upper backrest vertex centroid (above 56% height) -> forward faces AWAY from backrest!
+  // 3) Actual seat surface height (middle 25%..60% vertical band)
+  let minX = Infinity, maxX = -Infinity;
+  let minY = Infinity, maxY = -Infinity;
+  let minZ = Infinity, maxZ = -Infinity;
+  const localVerts = [];
+
+  benchObj.traverse((child) => {
+    if (!child.isMesh || !child.visible || !child.geometry?.attributes?.position) return;
+    const pos = child.geometry.attributes.position;
+    const stride = Math.max(1, Math.floor(pos.count / 240));
+    const toLocal = new THREE.Matrix4().multiplyMatrices(invMat, child.matrixWorld);
+    for (let i = 0; i < pos.count; i += stride) {
+      vLocal.fromBufferAttribute(pos, i).applyMatrix4(toLocal);
+      if (vLocal.x < minX) minX = vLocal.x;
+      if (vLocal.x > maxX) maxX = vLocal.x;
+      if (vLocal.y < minY) minY = vLocal.y;
+      if (vLocal.y > maxY) maxY = vLocal.y;
+      if (vLocal.z < minZ) minZ = vLocal.z;
+      if (vLocal.z > maxZ) maxZ = vLocal.z;
+      localVerts.push(vLocal.x, vLocal.y, vLocal.z);
+    }
+  });
+
+  const spanX = Math.max(0.1, maxX - minX);
+  const spanY = Math.max(0.1, maxY - minY);
+  const spanZ = Math.max(0.1, maxZ - minZ);
+  const midX = (minX + maxX) * 0.5;
+  const midZ = (minZ + maxZ) * 0.5;
+
+  // Depth axis is the narrower horizontal axis of the bench
+  const depthIsZ = spanZ <= spanX;
+  const upperThresholdY = minY + spanY * 0.56;
+
+  let upperSum = 0;
+  let upperCount = 0;
+  let seatYSum = 0;
+  let seatYCount = 0;
+
+  for (let i = 0; i < localVerts.length; i += 3) {
+    const vx = localVerts[i];
+    const vy = localVerts[i + 1];
+    const vz = localVerts[i + 2];
+    if (vy >= upperThresholdY) {
+      upperSum += depthIsZ ? (vz - midZ) : (vx - midX);
+      upperCount++;
+    } else if (vy >= minY + spanY * 0.28 && vy <= minY + spanY * 0.58) {
+      seatYSum += vy;
+      seatYCount++;
+    }
+  }
+
+  const worldQuat = new THREE.Quaternion();
+  benchObj.getWorldQuaternion(worldQuat);
+
+  const depthSpan = depthIsZ ? spanZ : spanX;
+  let localForward = depthIsZ ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+  let detectedBackrest = false;
+
+  if (upperCount >= 4) {
+    const backrestOffset = upperSum / upperCount;
+    // Significant asymmetry (> 5% of depth) means we found the exact backrest side!
+    if (Math.abs(backrestOffset) > depthSpan * 0.05) {
+      const sign = backrestOffset > 0 ? -1 : 1; // Face strictly AWAY from backrest
+      localForward = depthIsZ
+        ? new THREE.Vector3(0, 0, sign)
+        : new THREE.Vector3(sign, 0, 0);
+      detectedBackrest = true;
+    }
+  }
+
+  const worldFaceDir = localForward.clone().applyQuaternion(worldQuat);
+  worldFaceDir.y = 0;
+  if (worldFaceDir.lengthSq() < 0.0001) {
+    worldFaceDir.set(0, 0, 1);
+  } else {
+    worldFaceDir.normalize();
+  }
+
+  // Fallback for symmetric backless benches: face outward toward open walkable ground / plaza view
+  if (!detectedBackrest) {
+    const sideA = worldFaceDir.clone();
+    const sideB = worldFaceDir.clone().negate();
+    const scoreSide = (dir) => {
+      const tx = center.x + dir.x * 1.6;
+      const tz = center.z + dir.z * 1.6;
+      let sc = 0;
+      if (isPointInRiverOrWater(tx, tz, box.min.y)) sc -= 100;
+      const g = sampleGroundHeight(tx, tz, box.min.y + 4);
+      if (g === null || Math.abs(g - box.min.y) > 1.2) sc -= 80;
+      // Avoid facing directly into a solid building wall
+      for (const c of playerState.solidWallColliders) {
+        if (pointInsideOBB(tx, tz, box.min.y, c, 0.9)) sc -= 60;
+      }
+      // Prefer facing toward the center plaza / fountain view
+      sc -= Math.hypot(tx - (-1), tz - 2) * 0.08;
+      return sc;
+    };
+    if (scoreSide(sideB) > scoreSide(sideA)) {
+      worldFaceDir.copy(sideB);
+    }
+  }
+
+  // Seat position: shifted slightly forward away from the backrest so the character never clips into the back!
+  const worldDepth = Math.min(size.x, size.z);
+  const forwardSeatOffset = detectedBackrest ? Math.min(0.28, worldDepth * 0.18) : 0.06;
+  const seatWorldX = center.x + worldFaceDir.x * forwardSeatOffset;
+  const seatWorldZ = center.z + worldFaceDir.z * forwardSeatOffset;
+
+  // Compute crisp seat top height in world space
+  const worldScale = new THREE.Vector3();
+  benchObj.getWorldScale(worldScale);
+  const avgScaleY = Math.abs(worldScale.y) || 1;
+  const localSeatH = seatYCount > 0 ? ((seatYSum / seatYCount) - minY) * avgScaleY : size.y * 0.44;
+  const clampedSeatH = THREE.MathUtils.clamp(localSeatH, 0.34, 0.54);
+  const baseFloorY = sampleGroundHeight(center.x, center.z, box.min.y + 3.0) ?? box.min.y;
+
+  const seatPos = new THREE.Vector3(seatWorldX, baseFloorY + clampedSeatH, seatWorldZ);
+  const seatRotY = Math.atan2(worldFaceDir.x, worldFaceDir.z);
+
+  // Approach waypoint cleanly in front of the bench
+  const approachDist = Math.max(0.95, worldDepth * 0.5 + 0.85);
+  const entryX = center.x + worldFaceDir.x * approachDist;
+  const entryZ = center.z + worldFaceDir.z * approachDist;
+  const entryY = sampleGroundHeight(entryX, entryZ, baseFloorY + 4.0) ?? baseFloorY;
+
+  return {
+    entryPos: new THREE.Vector3(entryX, entryY, entryZ),
+    facePos: new THREE.Vector3(center.x, entryY, center.z),
+    seatPos,
+    seatRotY
+  };
+}
+
+/* =========================================================
+   Strict Whitelist of Circled Visitable Landmarks & Benches
+   + Center Meet Points for Train Station & Village Market
+   ========================================================= */
+
 function isBenchCandidate(modelPath, name) {
   const s = `${safeDecodeURI(modelPath || '')} ${name || ''}`.toLowerCase();
-  return /(bench|park[\s_-]*seat|wooden[\s_-]*seat|stool|chair)/.test(s) && !/(table[\s_-]*only|lamp|tree|bush|fence)/.test(s);
+  return /(bench|park[\s_-]*seat|wooden[\s_-]*seat)/.test(s) && !/(table[\s_-]*only|lamp|tree|bush|fence)/.test(s);
+}
+
+function isDisallowedBuildingName(modelPath, name) {
+  const s = `${safeDecodeURI(modelPath || '')} ${name || ''}`.toLowerCase();
+  return /(windmill|tower[\s_-]*windmill|lighthouse|greenhouse|well|tree|pine|oak|sakura|bush|grass|flower|rock|boulder|fence|lamp|post|road|path|track|rail|car|van|truck|train(?!\s*station)|locomotive|carriage|wagon|cart|barrel|crate|sign|crop|wheat|pumpkin|animal|character|tower\s*by\s*anonymous)/.test(s);
 }
 
 function isBuildingCandidate(modelPath, name, size) {
   const s = `${safeDecodeURI(modelPath || '')} ${name || ''}`.toLowerCase();
-  if (/(tree|pine|oak|sakura|bush|grass|flower|rock|boulder|fence|lamp|post|road|path|track|rail|car|van|truck|train(?!\s*station)|locomotive|carriage|wagon|cart|barrel|crate|sign|crop|wheat|pumpkin|well|bench|chair|seat|animal|character)/.test(s)) {
-    return false;
-  }
-  if (/(house|cottage|villa|cabin|home|cafe|coffee|bakery|library|station|bell[\s_-]*tower|clock[\s_-]*tower|tower|shop|store|market|barn|windmill|lighthouse|boathouse|shack|greenhouse|building|inn|tavern|hall|kiosk)/.test(s)) {
+  if (isDisallowedBuildingName(modelPath, name)) return false;
+  if (/(house|cottage|villa|cabin|home|cafe|coffee|bakery|library|train[\s_-]*station|bell[\s_-]*tower|clock[\s_-]*tower|shop|store|village[\s_-]*market|barn|big[\s_-]*barn|boathouse|shack|building|inn|tavern|hall)/.test(s)) {
     return true;
   }
-  // Fallback for generic city/town/house pack buildings by size
-  if (/(assets\/house\/|assets\/town\/|assets\/city builder\/|assets\/landmarks\/)/.test(s)) {
+  if (/(assets\/house\/|assets\/town\/|assets\/city builder\/)/.test(s)) {
     return size.y >= 3.2 && Math.max(size.x, size.z) >= 2.6;
   }
   return false;
 }
 
-function computeInteractionPoints(obj, kind, box, center, size) {
+function computeInteractionPoints(obj, role, kind, box, center, size) {
+  if (kind === 'bench') {
+    return detectBenchForwardAndSeat(obj, box, center, size);
+  }
+
   const rotY = obj.rotation.y || 0;
   const baseFloorY = box.min.y;
 
-  if (kind === 'bench') {
-    // Bench sitting point + front approach point
-    const forward = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
-    // Pick the side facing more toward the island center (0, 0) if unsure
-    const testPosA = new THREE.Vector3(center.x + forward.x * 1.15, baseFloorY, center.z + forward.z * 1.15);
-    const testPosB = new THREE.Vector3(center.x - forward.x * 1.15, baseFloorY, center.z - forward.z * 1.15);
-    const groundA = sampleGroundHeight(testPosA.x, testPosA.z, baseFloorY + 4);
-    const groundB = sampleGroundHeight(testPosB.x, testPosB.z, baseFloorY + 4);
-
-    let approach = testPosA;
-    let faceDir = forward.clone();
-    if (groundB !== null && (groundA === null || Math.hypot(testPosB.x, testPosB.z) < Math.hypot(testPosA.x, testPosA.z))) {
-      approach = testPosB;
-      faceDir = forward.clone().negate();
-    }
-    const ay = sampleGroundHeight(approach.x, approach.z, baseFloorY + 4);
-    approach.y = ay !== null ? ay : baseFloorY;
-
-    const seatHeight = Math.min(Math.max(size.y * 0.48, 0.38), 0.72);
-    const seatPos = new THREE.Vector3(center.x, baseFloorY + seatHeight, center.z);
-    const seatRotY = Math.atan2(faceDir.x, faceDir.z);
-
-    return {
-      entryPos: approach,
-      facePos: new THREE.Vector3(center.x, approach.y, center.z),
-      seatPos,
-      seatRotY
-    };
+  // CENTER MEET POINT for Train Station (platform center) & Village Market (courtyard center)!
+  if (role === 'trainStation' || role === 'villageMarket') {
+    const sampledY = sampleGroundHeight(center.x, center.z, baseFloorY + 2.8);
+    const meetY = sampledY !== null && Math.abs(sampledY - baseFloorY) < 2.2 ? sampledY : (baseFloorY + 0.08);
+    const entryPos = new THREE.Vector3(center.x, meetY, center.z);
+    // Face cleanly outward toward the plaza/viewer (+Z) once arriving at center
+    const facePos = new THREE.Vector3(center.x, meetY, center.z + 4.0);
+    return { entryPos, facePos, seatPos: null, seatRotY: 0 };
   }
 
-  // Building front entrance: test +Z, -Z, +X, -X and pick the cleanest walkable doorstep closest to plaza/road
-  const standOff = Math.max(size.x, size.z) * 0.5 + 1.55;
+  // Standard closed buildings: stand cleanly right outside the front door (never inside walls or river!)
+  const standOff = Math.max(size.x, size.z) * 0.5 + 1.6;
   const dirs = [
     new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY),
     new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY),
@@ -1103,10 +1534,7 @@ function computeInteractionPoints(obj, kind, box, center, size) {
     new THREE.Vector3(-1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY)
   ];
 
-  // For Train Station on NW ridge (Y=8.5), always prefer the south (+Z) platform side clear of tracks
-  const isTopRight = center.x > 18 && center.z < 2;
-  const isTrainStation = center.z < -16 && baseFloorY > 6.5;
-
+  const isTopRight = role === 'myHouse' || (center.x > 18 && center.z < 2);
   let bestDoor = null;
   let bestScore = Infinity;
 
@@ -1114,17 +1542,30 @@ function computeInteractionPoints(obj, kind, box, center, size) {
     const dir = dirs[i];
     const tx = center.x + dir.x * standOff;
     const tz = center.z + dir.z * standOff;
+    if (isPointInRiverOrWater(tx, tz, baseFloorY)) continue;
+
     const gy = sampleGroundHeight(tx, tz, baseFloorY + 4.5);
     if (gy === null || Math.abs(gy - baseFloorY) > 2.2) continue;
 
-    // Score prefers local front (+Z = i===0), south side on train ridge, or facing east_hill_crest on East Hill
-    let score = i * 2.0 + Math.abs(gy - baseFloorY) * 4.0;
-    if (isTrainStation) {
-      score += Math.hypot(tx - (-13.2), tz - (-19.4)) * 0.6;
-    } else if (isTopRight) {
-      score += Math.hypot(tx - 32.5, tz - (-18.5)) * 0.6;
+    // Avoid door spots that clip inside another solid building wall
+    let clipsWall = false;
+    for (const c of playerState.solidWallColliders) {
+      if (pointInsideOBB(tx, tz, gy, c, 0.35)) {
+        clipsWall = true;
+        break;
+      }
+    }
+    if (clipsWall) continue;
+
+    let score = i * 1.8 + Math.abs(gy - baseFloorY) * 4.0;
+    if (isTopRight) {
+      score += Math.hypot(tx - 31.5, tz - (-16.0)) * 0.55;
+    } else if (role === 'harborShack') {
+      score += Math.hypot(tx - 26.5, tz - 24.5) * 0.5;
+    } else if (role === 'barn') {
+      score += Math.hypot(tx - (-25.5), tz - 17.5) * 0.5;
     } else {
-      score += Math.hypot(tx - (-1.0), tz - 2.0) * 0.15;
+      score += Math.hypot(tx - (-1.0), tz - 2.0) * 0.18;
     }
 
     if (score < bestScore) {
@@ -1133,7 +1574,11 @@ function computeInteractionPoints(obj, kind, box, center, size) {
     }
   }
 
-  const doorPos = bestDoor || new THREE.Vector3(center.x + dirs[0].x * standOff, baseFloorY, center.z + dirs[0].z * standOff);
+  const fallbackX = center.x + dirs[0].x * standOff;
+  const fallbackZ = center.z + dirs[0].z * standOff;
+  const fallbackY = sampleGroundHeight(fallbackX, fallbackZ, baseFloorY + 4.5) ?? baseFloorY;
+  const doorPos = bestDoor || new THREE.Vector3(fallbackX, fallbackY, fallbackZ);
+
   return {
     entryPos: doorPos,
     facePos: new THREE.Vector3(center.x, doorPos.y, center.z),
@@ -1143,10 +1588,12 @@ function computeInteractionPoints(obj, kind, box, center, size) {
 }
 
 export function rebuildInteractiveTargets() {
+  // Always rebuild solid wall OBB colliders first so door/bench placement avoids walls
+  rebuildSolidWallColliders();
+
   const targets = [];
   const placedItems = window.SunrailEditor?.editorState?.placedItems || [];
 
-  // First pass: collect raw placed candidates with world bounding boxes
   const rawBuildings = [];
   const rawBenches = [];
 
@@ -1168,20 +1615,14 @@ export function rebuildInteractiveTargets() {
     }
   }
 
-  // Second pass: determine explicit & spatial roles for buildings
-  //   1) Explicit manual role tags take highest priority
-  //   2) Name-based recognition (Train Station, Library, Cafe, Bell Tower)
-  //   3) Spatial auto-tagging:
-  //      - Top-right house (East Sakura Hill: x > 18, z < 4) -> myHouse ("My House")
-  //      - House to the left of the Library -> npcHouse ("NPC House")
-  //      - Shop/building in front of the Library -> shop ("Shop")
-  const assignedRoles = new Map(); // item.id -> role
+  // Assign strict approved roles only (non-circled/unapproved targets remain non-interactive!)
+  const assignedRoles = new Map();
   const claimedUnique = new Set();
 
   for (const b of rawBuildings) {
-    if (b.manualRole) {
+    if (b.manualRole && APPROVED_VISITABLE_ROLES.has(b.manualRole)) {
       assignedRoles.set(b.item.id, b.manualRole);
-      if (['myHouse', 'npcHouse', 'shop', 'library', 'trainStation', 'cafe', 'bellTower'].includes(b.manualRole)) {
+      if (['myHouse', 'npcHouse', 'shop', 'library', 'trainStation', 'villageMarket', 'cafe', 'bellTower'].includes(b.manualRole)) {
         claimedUnique.add(b.manualRole);
       }
       continue;
@@ -1191,6 +1632,11 @@ export function rebuildInteractiveTargets() {
     if (/train[\s_-]*station/.test(p)) {
       assignedRoles.set(b.item.id, 'trainStation');
       claimedUnique.add('trainStation');
+    } else if (/village[\s_-]*market/.test(p)) {
+      assignedRoles.set(b.item.id, 'villageMarket');
+      claimedUnique.add('villageMarket');
+    } else if (/(big[\s_-]*barn|\bbarn\b)/.test(p)) {
+      assignedRoles.set(b.item.id, 'barn');
     } else if (/library/.test(p)) {
       assignedRoles.set(b.item.id, 'library');
       claimedUnique.add('library');
@@ -1203,7 +1649,7 @@ export function rebuildInteractiveTargets() {
     }
   }
 
-  // Spatial Tag A: Top-right house -> My House (highest/most north-east house on East Sakura Hill)
+  // 1. Top-right house on East Sakura Hill -> My House
   if (!claimedUnique.has('myHouse')) {
     let bestMyHouse = null;
     let bestScore = -Infinity;
@@ -1211,7 +1657,8 @@ export function rebuildInteractiveTargets() {
       if (assignedRoles.has(b.item.id)) continue;
       if (b.center.x > 16 && b.center.z < 6) {
         const p = `${safeDecodeURI(b.item.modelPath || '')} ${b.item.name || ''}`.toLowerCase();
-        const isHouseLike = /(house|cottage|home|cabin|villa|building)/.test(p) && !/lighthouse|tower|windmill/.test(p);
+        if (/(lighthouse|tower|windmill)/.test(p)) continue;
+        const isHouseLike = /(house|cottage|home|cabin|villa|building)/.test(p);
         const score = (isHouseLike ? 100 : 0) + b.center.x - b.center.z;
         if (score > bestScore) {
           bestScore = score;
@@ -1225,21 +1672,18 @@ export function rebuildInteractiveTargets() {
     }
   }
 
-  // Locate Library anchor (either explicit library.glb or central north-plaza anchor)
+  // Locate Library anchor in the Center Plaza
   const libraryEntry = rawBuildings.find((b) => assignedRoles.get(b.item.id) === 'library');
   const libPos = libraryEntry ? libraryEntry.center : new THREE.Vector3(3.0, 0.06, -8.0);
 
-  // Spatial Tag B: House to the left of the Library -> NPC House
+  // 2. House to the left of the Library -> NPC House
   if (!claimedUnique.has('npcHouse')) {
     let bestNpcHouse = null;
     let bestDist = Infinity;
     for (const b of rawBuildings) {
       if (assignedRoles.has(b.item.id)) continue;
-      // Must be in the plaza/main-town area and to the left (-X) of the Library
-      if (b.center.y < 3.5 && b.center.x < libPos.x - 1.2 && b.center.x > -18 && b.center.z < 6) {
-        const dz = Math.abs(b.center.z - libPos.z);
-        const dx = libPos.x - b.center.x;
-        const score = dx + dz * 1.4;
+      if (b.center.y < 3.5 && b.center.x < libPos.x - 1.2 && b.center.x > -16 && b.center.z > -13 && b.center.z < 6) {
+        const score = (libPos.x - b.center.x) + Math.abs(b.center.z - libPos.z) * 1.4;
         if (score < bestDist) {
           bestDist = score;
           bestNpcHouse = b;
@@ -1252,17 +1696,19 @@ export function rebuildInteractiveTargets() {
     }
   }
 
-  // Spatial Tag C: Shop / building in front of the Library -> Shop
+  // 3. Shop / building in front of the Library -> Shop
   if (!claimedUnique.has('shop')) {
     let bestShop = null;
     let bestScore = Infinity;
     for (const b of rawBuildings) {
       if (assignedRoles.has(b.item.id)) continue;
       const p = `${safeDecodeURI(b.item.modelPath || '')} ${b.item.name || ''}`.toLowerCase();
-      // In front of Library (+Z toward plaza/fountain) or explicitly named shop/market/store
-      const inFrontOfLib = b.center.y < 3.5 && b.center.z > libPos.z + 1.5 && b.center.z < 14 && Math.abs(b.center.x - libPos.x) < 16;
-      const isNamedShop = /(shop|store|bakery|village[\s_-]*market|market)/.test(p);
-      if (inFrontOfLib || isNamedShop) {
+      const inPlazaFrontOfLib =
+        b.center.y < 3.5 &&
+        b.center.x > -15 && b.center.x < 14 &&
+        b.center.z > libPos.z + 1.5 && b.center.z < 13;
+      const isNamedShop = /(shop|store|bakery)/.test(p);
+      if (inPlazaFrontOfLib || isNamedShop) {
         const dist = Math.hypot(b.center.x - libPos.x, b.center.z - (libPos.z + 7.0)) - (isNamedShop ? 4.0 : 0);
         if (dist < bestScore) {
           bestScore = dist;
@@ -1276,15 +1722,29 @@ export function rebuildInteractiveTargets() {
     }
   }
 
-  // Build final interactive target records for placed buildings
+  // 4. Any remaining buildings strictly inside the Center Plaza square (near Library/Fountain) -> plazaBuilding
   for (const b of rawBuildings) {
-    const role = assignedRoles.get(b.item.id) || 'building';
-    const meta = ROLE_META[role] || ROLE_META.building;
-    const displayLabel = role === 'building'
+    if (assignedRoles.has(b.item.id)) continue;
+    const inCenterPlaza =
+      b.center.y < 3.0 &&
+      b.center.x >= -15 && b.center.x <= 14 &&
+      b.center.z >= -13 && b.center.z <= 13;
+    if (inCenterPlaza) {
+      assignedRoles.set(b.item.id, 'plazaBuilding');
+    }
+  }
+
+  // Build final strictly-whitelisted target list for placed buildings
+  for (const b of rawBuildings) {
+    const role = assignedRoles.get(b.item.id);
+    if (!role || !APPROVED_VISITABLE_ROLES.has(role)) continue;
+
+    const meta = ROLE_META[role] || ROLE_META.plazaBuilding;
+    const displayLabel = role === 'plazaBuilding'
       ? sanitizeCharacterDisplayName(b.item.modelPath, b.item.name)
       : meta.label;
-    const actionText = role === 'building' ? `Enter ${displayLabel}` : meta.action;
-    const pts = computeInteractionPoints(b.item.object, 'building', b.box, b.center, b.size);
+    const actionText = role === 'plazaBuilding' ? `Enter ${displayLabel}` : meta.action;
+    const pts = computeInteractionPoints(b.item.object, role, 'building', b.box, b.center, b.size);
 
     targets.push({
       id: b.item.id,
@@ -1304,9 +1764,9 @@ export function rebuildInteractiveTargets() {
     });
   }
 
-  // Build interactive target records for placed benches
+  // Build final target list for circled benches
   rawBenches.forEach((bn, idx) => {
-    const pts = computeInteractionPoints(bn.item.object, 'bench', bn.box, bn.center, bn.size);
+    const pts = computeInteractionPoints(bn.item.object, 'bench', 'bench', bn.box, bn.center, bn.size);
     const zoneName = classifyZoneLabel(bn.center);
     targets.push({
       id: bn.item.id,
@@ -1327,31 +1787,27 @@ export function rebuildInteractiveTargets() {
     });
   });
 
-  // Also include key active hero landmarks (Greenhouse, Lighthouse, Harbor Boathouse) as visitable landmarks
-  const HERO_VISITABLE = {
-    landmark_greenhouse: { label: 'Glass Greenhouse', icon: '🌿', action: 'Enter Greenhouse', interiorId: 'greenhouse' },
-    landmark_lighthouse: { label: 'Coastal Lighthouse', icon: '🗼', action: 'Visit Lighthouse', interiorId: 'lighthouse' },
-    landmark_harbor_shack: { label: 'Harbor Boathouse', icon: '⚓', action: 'Enter Boathouse', interiorId: 'boathouse' }
-  };
-
+  // Strict Hero Builtin Whitelist: Harbor Shack ONLY (Greenhouse & Lighthouse excluded!)
   for (const b of getBuiltinEditables()) {
     if (!b?.object || b.deleted || !isObjectVisibleInHierarchy(b.object)) continue;
-    const heroMeta = HERO_VISITABLE[b.id];
-    if (!heroMeta) continue;
+    if (b.id !== 'landmark_harbor_shack') continue;
+
     b.object.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(b.object);
     if (box.isEmpty()) continue;
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
-    const pts = computeInteractionPoints(b.object, 'building', box, center, size);
+    const pts = computeInteractionPoints(b.object, 'harborShack', 'building', box, center, size);
+    const meta = ROLE_META.harborShack;
+
     targets.push({
       id: b.id,
-      role: 'building',
+      role: 'harborShack',
       kind: 'building',
-      label: heroMeta.label,
-      icon: heroMeta.icon,
-      action: heroMeta.action,
-      interiorId: heroMeta.interiorId,
+      label: meta.label,
+      icon: meta.icon,
+      action: meta.action,
+      interiorId: meta.interiorId,
       modelPath: '',
       object: b.object,
       box,
@@ -1364,7 +1820,7 @@ export function rebuildInteractiveTargets() {
 
   playerState.interactiveTargets = targets;
   console.info(
-    `[Sunrail Travel] Registered ${targets.length} clickable landmarks & benches (${rawBenches.length} benches, My House: ${claimedUnique.has('myHouse')}, NPC House: ${claimedUnique.has('npcHouse')}, Shop: ${claimedUnique.has('shop')}).`
+    `[Sunrail Travel] Registered ${targets.length} approved visitable targets (${rawBenches.length} benches, ${playerState.solidWallColliders.length} solid wall OBBs).`
   );
 }
 
@@ -1413,23 +1869,60 @@ function detectIslandZone(pos) {
   return 'plaza';
 }
 
-function findNearestNavNodeId(pos, preferredZone = null) {
+function findNearestNavNodeId(pos, preferredZone = null, ignoreColliderId = null) {
   const { nodes } = playerState.navGraph;
+  const posSide = getRiverSide(pos);
   let bestId = null;
   let bestScore = Infinity;
 
   for (const [id, node] of nodes.entries()) {
     const distXZ = Math.hypot(node.pos.x - pos.x, node.pos.z - pos.z);
     const dy = Math.abs(node.pos.y - pos.y);
-    // Strongly prefer nodes in the same elevation zone so we never try to jump off a cliff!
-    const zonePenalty = preferredZone && node.zone !== preferredZone ? 35 : 0;
-    const score = distXZ + dy * 4.5 + zonePenalty;
+    const zonePenalty = preferredZone && node.zone !== preferredZone ? 40 : 0;
+    // Strictly forbid picking a nav node across the river channel without crossing a bridge!
+    const riverPenalty =
+      (posSide !== 'mid' && getRiverSide(node.pos) !== 'mid' && getRiverSide(node.pos) !== posSide) ||
+      segmentCrossesRiverOffBridge(pos, node.pos)
+        ? 500
+        : 0;
+    const wallPenalty = segmentIntersectsSolidWall(pos, node.pos, ignoreColliderId) ? 24 : 0;
+    const score = distXZ + dy * 4.8 + zonePenalty + riverPenalty + wallPenalty;
     if (score < bestScore) {
       bestScore = score;
       bestId = id;
     }
   }
   return bestId;
+}
+
+function buildWallBypassSegment(a, b, ignoreId = null) {
+  const hitWall = segmentIntersectsSolidWall(a, b, ignoreId);
+  if (!hitWall) return [b];
+
+  // Try routing cleanly around the left or right tangent outside the OBB wall
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const perpX = -dz / len;
+  const perpZ = dx / len;
+  const clearance = hitWall.approxR + PLAYER_COLLIDER_RADIUS + 1.05;
+
+  const candA = new THREE.Vector3(hitWall.cx + perpX * clearance, a.y, hitWall.cz + perpZ * clearance);
+  const candB = new THREE.Vector3(hitWall.cx - perpX * clearance, a.y, hitWall.cz - perpZ * clearance);
+
+  const scoreCand = (pt) => {
+    let sc = Math.hypot(pt.x - a.x, pt.z - a.z) + Math.hypot(b.x - pt.x, b.z - pt.z);
+    if (isPointInRiverOrWater(pt.x, pt.z, pt.y)) sc += 500;
+    if (segmentCrossesRiverOffBridge(a, pt) || segmentCrossesRiverOffBridge(pt, b)) sc += 500;
+    if (segmentIntersectsSolidWall(a, pt, ignoreId) || segmentIntersectsSolidWall(pt, b, ignoreId)) sc += 120;
+    return sc;
+  };
+
+  const best = scoreCand(candA) <= scoreCand(candB) ? candA : candB;
+  if (scoreCand(best) >= 400) return [b];
+  const gy = sampleGroundHeight(best.x, best.z, Math.max(a.y, b.y) + 4.0);
+  if (gy !== null) best.y = gy;
+  return [best, b];
 }
 
 function dijkstraNodes(startId, goalId) {
@@ -1492,57 +1985,61 @@ function segmentCrossesFountain(a, b) {
   return Math.hypot(cx - fx, cz - fz) < 4.35;
 }
 
-function computeWaypointRoute(startPos, goalPos) {
+function computeWaypointRoute(startPos, goalPos, target = null) {
   if (playerState.navGraph.nodes.size === 0) buildNavGraph();
 
+  const ignoreId = (target?.role === 'trainStation' || target?.role === 'villageMarket') ? target.id : null;
   const startZone = detectIslandZone(startPos);
   const goalZone = detectIslandZone(goalPos);
   const directDist = Math.hypot(goalPos.x - startPos.x, goalPos.z - startPos.z);
 
-  // Short same-zone walk that stays clear of the central fountain -> direct crisp leg
+  // Short same-zone walk ONLY when strictly clear of walls, fountain, and river!
   if (
     startZone === goalZone &&
     Math.abs(goalPos.y - startPos.y) < 1.8 &&
     directDist < 12.5 &&
-    !(startZone === 'plaza' && segmentCrossesFountain(startPos, goalPos))
+    !segmentCrossesFountain(startPos, goalPos) &&
+    !segmentCrossesRiverOffBridge(startPos, goalPos) &&
+    !segmentIntersectsSolidWall(startPos, goalPos, ignoreId)
   ) {
     return [goalPos.clone()];
   }
 
-  const startNodeId = findNearestNavNodeId(startPos, startZone);
-  const goalNodeId = findNearestNavNodeId(goalPos, goalZone);
+  const startNodeId = findNearestNavNodeId(startPos, startZone, ignoreId);
+  const goalNodeId = findNearestNavNodeId(goalPos, goalZone, ignoreId);
   const graphPts = dijkstraNodes(startNodeId, goalNodeId);
 
-  const route = [...graphPts, goalPos.clone()];
+  let route = [...graphPts, goalPos.clone()];
 
-  // Trim first node if player is already practically standing on it or moving backwards to it
+  // Safe start trim (never shortcuts across river or solid walls!)
   if (route.length >= 2) {
     const dTo0 = Math.hypot(route[0].x - startPos.x, route[0].z - startPos.z);
-    if (dTo0 < 1.2) {
+    if (dTo0 < 1.2 && !segmentCrossesRiverOffBridge(startPos, route[1]) && !segmentIntersectsSolidWall(startPos, route[1], ignoreId)) {
       route.shift();
     } else if (route.length >= 2) {
       const v1x = route[0].x - startPos.x;
       const v1z = route[0].z - startPos.z;
       const v2x = route[1].x - route[0].x;
       const v2z = route[1].z - route[0].z;
-      // Only skip backtracking when still inside same flat zone and clear of fountain
       if (
         v1x * v2x + v1z * v2z < 0 &&
         Math.abs(route[1].y - startPos.y) < 1.2 &&
-        !segmentCrossesFountain(startPos, route[1])
+        !segmentCrossesFountain(startPos, route[1]) &&
+        !segmentCrossesRiverOffBridge(startPos, route[1]) &&
+        !segmentIntersectsSolidWall(startPos, route[1], ignoreId)
       ) {
         route.shift();
       }
     }
   }
 
-  // Trim penultimate node if goal is closer to the previous node and same elevation
+  // Safe end trim (never shortcuts across river or solid walls!)
   if (route.length >= 3) {
     const last = route[route.length - 1];
     const pen = route[route.length - 2];
     const prev = route[route.length - 3];
     const dPenLast = Math.hypot(last.x - pen.x, last.z - pen.z);
-    if (dPenLast < 1.2) {
+    if (dPenLast < 1.2 && !segmentCrossesRiverOffBridge(prev, last) && !segmentIntersectsSolidWall(prev, last, ignoreId)) {
       route.splice(route.length - 2, 1);
     } else {
       const v1x = pen.x - prev.x;
@@ -1552,14 +2049,25 @@ function computeWaypointRoute(startPos, goalPos) {
       if (
         v1x * v2x + v1z * v2z < 0 &&
         Math.abs(last.y - prev.y) < 1.2 &&
-        !segmentCrossesFountain(prev, last)
+        !segmentCrossesFountain(prev, last) &&
+        !segmentCrossesRiverOffBridge(prev, last) &&
+        !segmentIntersectsSolidWall(prev, last, ignoreId)
       ) {
         route.splice(route.length - 2, 1);
       }
     }
   }
 
-  return route.length > 0 ? route : [goalPos.clone()];
+  // Insert tangential wall-bypass waypoints on the entry/exit legs if needed
+  const cleanRoute = [];
+  let cursor = startPos;
+  for (const pt of route) {
+    const segPts = buildWallBypassSegment(cursor, pt, ignoreId);
+    cleanRoute.push(...segPts);
+    cursor = pt;
+  }
+
+  return cleanRoute.length > 0 ? cleanRoute : [goalPos.clone()];
 }
 
 /* =========================================================
@@ -2011,9 +2519,10 @@ export function travelToTarget(target) {
   hideEnterBuildingPill();
   hideBenchFocusCard();
 
-  const route = computeWaypointRoute(playerState.root.position, target.entryPos);
+  const route = computeWaypointRoute(playerState.root.position, target.entryPos, target);
   playerState.activeTravelTarget = target;
   playerState.pathQueue = route;
+  playerState.stallTimer = 0;
 
   // Enable gentle cozy auto zoom-in during travel (immediately yields if user manually zooms/orbits!)
   playerState.userCameraOverride = false;
@@ -2495,22 +3004,62 @@ export function updatePlayer(delta, elapsed) {
       }
     } else {
       const step = Math.min(distXZ, WALK_SPEED * dt);
-      const nextX = root.position.x + (dx / distXZ) * step;
-      const nextZ = root.position.z + (dz / distXZ) * step;
+      const rawX = root.position.x + (dx / distXZ) * step;
+      const rawZ = root.position.z + (dz / distXZ) * step;
 
-      root.position.x = nextX;
-      root.position.z = nextZ;
-
-      // Smooth terrain height following with clean waypoint Y fallback (so stairs/hills never snag)
       const ratio = step / Math.max(distXZ, 0.001);
       const fallbackY = THREE.MathUtils.lerp(root.position.y, wp.y, ratio);
-      const groundY = sampleGroundHeight(nextX, nextZ, Math.max(root.position.y, wp.y) + 5.0);
-      const targetY = (groundY !== null && Math.abs(groundY - fallbackY) < 2.8) ? groundY : fallbackY;
-      root.position.y = THREE.MathUtils.lerp(root.position.y, targetY, Math.min(1, dt * 16));
 
-      const targetAngle = Math.atan2(nextX - prevX, nextZ - prevZ);
-      root.rotation.y += shortestAngleDelta(root.rotation.y, targetAngle) * Math.min(1, dt * 14);
-      isMoving = true;
+      // 1. Strict OBB Solid Wall Collision (exempting open Village Market & Train Station centers)
+      const activeRole = playerState.activeTravelTarget?.role;
+      const ignoreWallId = (activeRole === 'trainStation' || activeRole === 'villageMarket')
+        ? playerState.activeTravelTarget.id
+        : null;
+      const resolved = resolveOBBWallCollisions(rawX, rawZ, fallbackY, ignoreWallId);
+
+      // 2. Strict River & Open Water Protection (never wade through river off-bridge!)
+      let finalX = resolved.x;
+      let finalZ = resolved.z;
+      if (isPointInRiverOrWater(finalX, finalZ, fallbackY)) {
+        // Slide tangentially along safe axis instead of stepping into water
+        if (!isPointInRiverOrWater(finalX, root.position.z, fallbackY)) {
+          finalZ = root.position.z;
+        } else if (!isPointInRiverOrWater(root.position.x, finalZ, fallbackY)) {
+          finalX = root.position.x;
+        } else {
+          finalX = root.position.x;
+          finalZ = root.position.z;
+        }
+      }
+
+      const movedDist = Math.hypot(finalX - prevX, finalZ - prevZ);
+      if (movedDist > 0.002) {
+        root.position.x = finalX;
+        root.position.z = finalZ;
+
+        const groundY = sampleGroundHeight(finalX, finalZ, Math.max(root.position.y, wp.y) + 5.0);
+        const targetY = (groundY !== null && Math.abs(groundY - fallbackY) < 2.8) ? groundY : fallbackY;
+        root.position.y = THREE.MathUtils.lerp(root.position.y, targetY, Math.min(1, dt * 16));
+
+        const targetAngle = Math.atan2(finalX - prevX, finalZ - prevZ);
+        root.rotation.y += shortestAngleDelta(root.rotation.y, targetAngle) * Math.min(1, dt * 14);
+        isMoving = true;
+        playerState.stallTimer = 0;
+      } else {
+        // Gentle anti-stall advance past intermediate waypoint if pressed against a wall corner
+        playerState.stallTimer += dt;
+        if (playerState.stallTimer > 0.25) {
+          playerState.stallTimer = 0;
+          if (playerState.pathQueue.length > 1) {
+            playerState.pathQueue.shift();
+            updatePathPreviewVisual();
+          } else {
+            playerState.pathQueue = [];
+            clearPathPreview();
+            playerState.autoZoomActive = false;
+          }
+        }
+      }
     }
   }
 
@@ -2539,8 +3088,8 @@ export function updatePlayer(delta, elapsed) {
       playerState.visualPivot.rotation.z = Math.sin(playerState.walkPhase) * 0.055;
       playerState.visualPivot.rotation.x = THREE.MathUtils.lerp(playerState.visualPivot.rotation.x, 0, Math.min(1, dt * 12));
     } else if (playerState.isSitting) {
-      const targetSitOffsetY = playerState.hasSkeletalSit ? -0.05 : -0.22;
-      const targetSitLeanX = playerState.hasSkeletalSit ? 0 : -0.06;
+      const targetSitOffsetY = playerState.hasSkeletalSit ? -0.06 : -0.18;
+      const targetSitLeanX = playerState.hasSkeletalSit ? 0 : -0.04;
       playerState.visualPivot.position.y = THREE.MathUtils.lerp(playerState.visualPivot.position.y, targetSitOffsetY, Math.min(1, dt * 10));
       playerState.visualPivot.rotation.x = THREE.MathUtils.lerp(playerState.visualPivot.rotation.x, targetSitLeanX, Math.min(1, dt * 10));
       playerState.visualPivot.rotation.z = THREE.MathUtils.lerp(playerState.visualPivot.rotation.z, 0, Math.min(1, dt * 10));

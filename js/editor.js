@@ -52,12 +52,14 @@ const INTERACTIVE_ROLE_OPTIONS = Object.freeze([
   { value: 'npcHouse', label: '🏘️ NPC House' },
   { value: 'shop', label: '🛍️ Shop' },
   { value: 'trainStation', label: '🚂 Train Station' },
+  { value: 'villageMarket', label: '🧺 Village Market' },
+  { value: 'barn', label: '🏚️ Barn' },
   { value: 'library', label: '📖 Library' },
   { value: 'cafe', label: '☕ Cafe' },
   { value: 'bellTower', label: '🕰️ Bell Tower' },
+  { value: 'harborShack', label: '⚓ Harbor Shack' },
   { value: 'bench', label: '🪑 Bench (Focus)' },
-  { value: 'building', label: '🏠 Building' },
-  { value: 'none', label: '⛔ Not Interactive' }
+  { value: 'none', label: '⛔ Not Visitable' }
 ]);
 const EXTRA_FOLDERS_CACHE_KEY = 'sunrail_town_extra_folders_v3';
 const DEFAULT_GITHUB_REPO = 'daisywu80-design/sunrail-town';
@@ -2890,7 +2892,7 @@ function buildEditorUI() {
       if (!item || item.isBuiltinEditable) return;
       const nextRole = e.target.value || '';
       // Keep unique singleton tags (myHouse, npcHouse, shop) cleanly assigned to one building at a time
-      if (['myHouse', 'npcHouse', 'shop'].includes(nextRole)) {
+      if (['myHouse', 'npcHouse', 'shop', 'trainStation', 'villageMarket'].includes(nextRole)) {
         for (const other of editorState.placedItems) {
           if (other !== item && other.role === nextRole) {
             other.role = '';
