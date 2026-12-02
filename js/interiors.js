@@ -505,7 +505,7 @@ function ensureVerifiedCatalogIndex() {
       verifiedCatalogExact = new Set();
       verifiedCatalogByFile = new Map();
       for (const entry of editorCatalog) {
-        const p = String(entry?.path || '').trim().replace(/\/g, '/');
+        const p = String(entry?.path || '').trim().replace(/\\/g, '/');
         if (!p) continue;
         const norm = p.startsWith('./') ? p : (p.startsWith('/') ? `.${p}` : `./${p}`);
         const decodedLower = safeDecodeURI(norm).toLowerCase();
@@ -535,7 +535,7 @@ function resolveVerifiedCandidates(rawPath, fallbackPaths = []) {
   const verified = [];
   const seen = new Set();
   for (const cand of rawList) {
-    const str = String(cand).trim().replace(/\/g, '/');
+    const str = String(cand).trim().replace(/\\/g, '/');
     const norm = str.startsWith('./') ? str : (str.startsWith('/') ? `.${str}` : `./${str}`);
     const lower = safeDecodeURI(norm).toLowerCase();
 
