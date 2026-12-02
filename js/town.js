@@ -153,12 +153,12 @@ export const townContext = {
 };
 
 const PALETTE = Object.freeze({
-  skyZenith: 0x4ca2e3,
-  skyHorizon: 0xffe9ca,
-  fog: 0xfff1db,
-  sunLight: 0xffe6bd,
-  hemiSky: 0xfff7e8,
-  hemiGround: 0x8b6b5c,
+  skyZenith: 0x2c7ec2,
+  skyHorizon: 0xaed2e4,
+  fog: 0xcbe0ea,
+  sunLight: 0xffdfaa,
+  hemiSky: 0xfff4e0,
+  hemiGround: 0x7a5c4b,
 
   emeraldGrass: 0x83c251,
   lushGrass: 0x94d15d,
@@ -1370,11 +1370,11 @@ function createOcean() {
       uShallowColor: { value: new THREE.Color(0x63e8ef) },  // Luminous shallow anime aqua
       uMidColor: { value: new THREE.Color(0x36b8e3) },      // Bright sunny anime turquoise-cerulean
       uDeepColor: { value: new THREE.Color(0x389fd9) },     // Clear vibrant daytime azure (never dark navy!)
-      uHorizonColor: { value: new THREE.Color(0x88d7f7) },  // Airy sunlit sky-sea horizon
-      uCausticColor: { value: new THREE.Color(0x9ff5fa) },  // Soft bright anime caustic tint
-      uFoamColor: { value: new THREE.Color(0xf6feff) },
-      uFogColor: { value: new THREE.Color(0xfff1db) },
-      uFogDensity: { value: 0.0045 }
+      uHorizonColor: { value: new THREE.Color(0x6ab8db) },  // Rich coastal sky-sea horizon (no white washout)
+      uCausticColor: { value: new THREE.Color(0x88e3ec) },  // Soft matte-friendly caustic tint
+      uFoamColor: { value: new THREE.Color(0xedf8fc) },
+      uFogColor: { value: new THREE.Color(PALETTE.fog) },
+      uFogDensity: { value: 0.0021 }
     },
     vertexShader: `
       uniform float uTime;
@@ -3533,7 +3533,7 @@ function createLighting(scene, renderer) {
     const envRT = pmrem.fromScene(roomEnv, 0.04);
     scene.environment = envRT.texture;
     if ('environmentIntensity' in scene) {
-      scene.environmentIntensity = 0.36;
+      scene.environmentIntensity = 0.14;
     }
     roomEnv.dispose();
     pmrem.dispose();
@@ -3541,11 +3541,11 @@ function createLighting(scene, renderer) {
     console.warn('[Sunrail] Subtle environment map skipped:', err?.message || err);
   }
 
-  const hemiLight = new THREE.HemisphereLight(0xfff7e8, 0x8b6b5c, 1.15);
+  const hemiLight = new THREE.HemisphereLight(0xfff4e0, 0x7a5c4b, 0.95);
   hemiLight.position.set(0, 68, 0);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xffe6bd, 1.55);
+  const sunLight = new THREE.DirectionalLight(0xffdfaa, 1.35);
   sunLight.position.set(-32, 42, 24);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.width = 2048;
@@ -3568,6 +3568,28 @@ function frameCameraForViewport(camera) {
   camera.updateProjectionMatrix();
 }
 
+export function enforceMatteDioramaMaterials(root) {
+  if (!root) return;
+  const skipRegex = /(water|ocean|river|waterfall|foam|glass|window|sparkle|beam|glint|halo|bulb|sky)/i;
+  root.traverse((child) => {
+    if (!child.isMesh || !child.material) return;
+    const objName = `${child.name || ''} ${child.parent?.name || ''}`;
+    if (skipRegex.test(objName)) return;
+
+    const mats = Array.isArray(child.material) ? child.material : [child.material];
+    for (const mat of mats) {
+      if (!mat || !mat.isMeshStandardMaterial) continue;
+      if (skipRegex.test(mat.name || '')) continue;
+      if (mat.transparent && mat.opacity < 0.72) continue;
+
+      mat.roughness = Math.max(mat.roughness ?? 0.9, 0.88);
+      mat.metalness = Math.min(mat.metalness ?? 0, 0.05);
+      if ('envMapIntensity' in mat) mat.envMapIntensity = 0.12;
+      mat.needsUpdate = true;
+    }
+  });
+}
+
 export function initTown(containerId = 'canvas-container') {
   if (townContext.initialized) return townContext;
 
@@ -3579,7 +3601,7 @@ export function initTown(containerId = 'canvas-container') {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PALETTE.skyHorizon);
-  scene.fog = new THREE.FogExp2(0xfff1db, 0.0045);
+  scene.fog = new THREE.FogExp2(PALETTE.fog, 0.0021);
 
   const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.4, 650);
   camera.position.set(0, 58, 72);
@@ -3593,7 +3615,7 @@ export function initTown(containerId = 'canvas-container') {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 0.96;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -3657,6 +3679,9 @@ export function initTown(containerId = 'canvas-container') {
   townContext.islandGroup = islandGroup;
   townContext.groundMeshes = groundMeshes;
   townContext.zones = TOWN_ZONES;
+  // Enforce velvety matte diorama finish on all non-water / non-glass island & landmark meshes
+  enforceMatteDioramaMaterials(islandGroup);
+  townContext.enforceMatteDioramaMaterials = enforceMatteDioramaMaterials;
   townContext.initialized = true;
 
   townContext.applySurfaceTextures = applySurfaceTextures;

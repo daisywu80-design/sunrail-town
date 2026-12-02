@@ -8,7 +8,7 @@
  *     - Click any glowing floor spot, seat, desk, bed, or stairs to smoothly glide there
  *     - WASD / Arrow keys for gentle first-person walking with room wall collision bounds
  *  2. Full 4 Walls (y = 0..3.4, or 0..6.2 in Library) + Solid Enclosed Ceiling Roof + Beams +
- *     Hanging Pendant Lamps (lampSquareCeiling.glb) — zero dollhouse void!
+ *     Warm Brass Hanging Pendant Lamps — zero dollhouse void!
  *  3. Live ACTUAL Sunrail Town Vista outside wide floor-to-ceiling panoramic glass windows
  *     (opacity: 0.14) using 0 extra VRAM (hides only the single exterior building shell entered)
  *  4. Fully Furnished My House (10x10) with live Modern / Warm Cottage / Grand Bazaar switcher,
@@ -216,7 +216,8 @@ function safeDecodeURI(str) {
 }
 
 function normalizeAssetUrl(rawPath) {
-  const str = String(rawPath || '').trim().replace(/\\/g, '/');
+  const val = (rawPath && typeof rawPath === 'object' && 'path' in rawPath) ? rawPath.path : rawPath;
+  const str = String(val || '').trim().replace(/\\/g, '/');
   const prefixed = str.startsWith('./') ? str : (str.startsWith('/') ? `.${str}` : `./${str}`);
   return encodeURI(safeDecodeURI(prefixed));
 }
@@ -258,8 +259,9 @@ function fixTemplateMaterials(root) {
     const fixMat = (mat) => {
       if (!mat) return mat;
       if (hasVertColors && 'vertexColors' in mat) mat.vertexColors = true;
-      if ('metalness' in mat) mat.metalness = 0.05;
-      if ('roughness' in mat) mat.roughness = Math.max(0.62, mat.roughness ?? 0.8);
+      if ('metalness' in mat) mat.metalness = Math.min(mat.metalness ?? 0, 0.05);
+      if ('roughness' in mat) mat.roughness = Math.max(mat.roughness ?? 0.9, 0.88);
+      if ('envMapIntensity' in mat) mat.envMapIntensity = 0.12;
       if ('metalnessMap' in mat && mat.metalnessMap) mat.metalnessMap = null;
       if (mat.map) {
         downscaleTextureIfNeeded(mat.map);
@@ -391,6 +393,8 @@ function restoreExteriorAfterInterior() {
     renderer.autoClear = true;
     renderer.shadowMap.enabled = interiorState.savedExteriorShadowEnabled;
     renderer.shadowMap.needsUpdate = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.96;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.renderLists?.dispose?.();
@@ -402,31 +406,27 @@ function restoreExteriorAfterInterior() {
    ========================================================= */
 
 /**
- * Places each interior's panoramic window vista at a curated ELEVATED hillside/terrace
- * vantage (y ≈ 9.6–12.5) angled gently downward over the heart of Sunrail Town
- * (central fountain plaza, red-roofed cottages, cherry blossom grove, bridges & ocean)
- * so ground-level bushes, crates, or walls NEVER obstruct the panoramic glass!
+ * Keeps every interior room 100% FLAT & LEVEL (rotation.x = 0, rotation.z = 0 — ZERO tilt/roll!).
+ * Positions each room's panoramic window high in the air using pure horizontal rotation.y ONLY,
+ * aiming straight across Sunrail Town's exact best angles while the seated FPP look pitch (-12° to -16°)
+ * gazes comfortably down through the level panoramic glass!
  */
 function computeVistaAnchorForRoom(roomId, _buildingTarget, halfD) {
   let anchorPos;
   let lookTarget;
-  let pitchOffsetRad;
 
   if (roomId === 'my_house') {
-    // Elevated East Sakura Hill terrace sweeping across cherry trees, wooden bridges, fountain plaza & ocean
-    anchorPos = new THREE.Vector3(31.5, 12.5, -20.5);
-    lookTarget = new THREE.Vector3(0.0, 1.2, 4.5);
-    pitchOffsetRad = THREE.MathUtils.degToRad(-15.5);
+    // Level hilltop terrace (y = 13.5): pink cherry trees, twin river bridges, red-roofed cottage, windmill & ocean
+    anchorPos = new THREE.Vector3(29.5, 13.5, -10.5);
+    lookTarget = new THREE.Vector3(-6.0, 2.0, 14.0);
   } else if (roomId === 'cafe') {
-    // Elevated plaza-overlook terrace framing the Central Fountain square, cobblestone paths & town cottages
-    anchorPos = new THREE.Vector3(11.8, 9.6, -10.5);
-    lookTarget = new THREE.Vector3(-2.5, 0.5, 4.0);
-    pitchOffsetRad = THREE.MathUtils.degToRad(-19.5);
+    // Level sky-terrace cafe (y = 16.5): central fountain plaza, cobblestone square, blue train on bridge & waterfall
+    anchorPos = new THREE.Vector3(2.0, 16.5, 32.0);
+    lookTarget = new THREE.Vector3(0.0, 2.0, -6.0);
   } else {
-    // High mezzanine glass gallery overlooking the entire town plaza, fountain, red roofs & sea horizon
-    anchorPos = new THREE.Vector3(10.5, 11.8, -16.5);
-    lookTarget = new THREE.Vector3(-1.5, 0.5, 6.5);
-    pitchOffsetRad = THREE.MathUtils.degToRad(-18.5);
+    // Level high observatory gallery (y = 20.5): entire island town, clocktower, plaza & sea horizon
+    anchorPos = new THREE.Vector3(-14.0, 20.5, 36.0);
+    lookTarget = new THREE.Vector3(3.0, 2.0, -8.0);
   }
 
   const dx = lookTarget.x - anchorPos.x;
@@ -434,15 +434,14 @@ function computeVistaAnchorForRoom(roomId, _buildingTarget, halfD) {
   const len = Math.hypot(dx, dz) || 1;
   const yaw = Math.atan2(-(dx / len), -(dz / len));
 
+  // Pure horizontal Y-rotation ONLY (rotation.x = 0, rotation.z = 0) -> zero horizon slant or camera roll!
   const yawQuat = new THREE.Quaternion().setFromAxisAngle(yAxis, yaw);
-  const pitchQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitchOffsetRad);
-  const vistaQuat = yawQuat.clone().multiply(pitchQuat);
 
   interiorState.vistaAnchor = {
     pos: anchorPos,
     yaw,
     yawQuat,
-    quat: vistaQuat,
+    quat: yawQuat,
     windowHalfD: halfD
   };
 }
@@ -457,14 +456,15 @@ function syncVistaCameraFromFPP() {
   vc.aspect = ic.aspect;
   vc.updateProjectionMatrix();
 
-  // Gentle parallax along the elevated terrace plane while keeping clear of roofs & foliage
-  const relX = THREE.MathUtils.clamp(ic.position.x * 0.32, -2.4, 2.4);
-  const relY = THREE.MathUtils.clamp((ic.position.y - STAND_EYE_Y) * 0.75, -0.4, 4.2);
+  // Strict level parallax along the high-altitude terrace plane
+  const relX = THREE.MathUtils.clamp(ic.position.x * 0.30, -2.2, 2.2);
+  const relY = THREE.MathUtils.clamp((ic.position.y - STAND_EYE_Y) * 0.85, -0.5, 4.2);
   const relZ = THREE.MathUtils.clamp((ic.position.z + anc.windowHalfD) * 0.06, -0.1, 0.5);
 
-  tmpVec.set(relX, relY, relZ).applyQuaternion(anc.yawQuat || anc.quat);
+  tmpVec.set(relX, relY, relZ).applyQuaternion(anc.yawQuat);
   vc.position.copy(anc.pos).add(tmpVec);
-  vc.quaternion.copy(anc.quat).multiply(ic.quaternion);
+  // Pure horizontal anchor yaw * YXZ head rotation => strictly level horizon with zero roll!
+  vc.quaternion.copy(anc.yawQuat).multiply(ic.quaternion);
   vc.updateMatrixWorld(true);
 }
 
@@ -492,8 +492,75 @@ function renderTwoPassInteriorFrame() {
 }
 
 /* =========================================================
-   Sequential Meshopt GLB Loader + In-Memory modelCache
+   Zero-404 Verified Catalog Resolver + Sequential Meshopt GLB Loader
    ========================================================= */
+
+let verifiedCatalogExact = null;   // Set<normalizedLowerPath>
+let verifiedCatalogByFile = null;  // Map<lowercaseFilename, exactPath>
+
+function ensureVerifiedCatalogIndex() {
+  const editorCatalog = window.SunrailEditor?.editorState?.catalog;
+  if (Array.isArray(editorCatalog) && editorCatalog.length > 0) {
+    if (!verifiedCatalogExact || verifiedCatalogExact.size !== editorCatalog.length) {
+      verifiedCatalogExact = new Set();
+      verifiedCatalogByFile = new Map();
+      for (const entry of editorCatalog) {
+        const p = String(entry?.path || '').trim().replace(/\/g, '/');
+        if (!p) continue;
+        const norm = p.startsWith('./') ? p : (p.startsWith('/') ? `.${p}` : `./${p}`);
+        const decodedLower = safeDecodeURI(norm).toLowerCase();
+        verifiedCatalogExact.add(decodedLower);
+        const fname = decodedLower.split('/').pop();
+        if (fname && !verifiedCatalogByFile.has(fname)) {
+          verifiedCatalogByFile.set(fname, norm);
+        }
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Resolves a requested interior .glb path against the live repo catalog BEFORE issuing
+ * any network request so missing/misnamed paths NEVER produce 404 errors in DevTools!
+ */
+function resolveVerifiedCandidates(rawPath, fallbackPaths = []) {
+  const rawList = [rawPath, ...fallbackPaths].filter(Boolean);
+  if (!ensureVerifiedCatalogIndex()) {
+    // Catalog not loaded yet: return provided candidates directly
+    return rawList;
+  }
+
+  const verified = [];
+  const seen = new Set();
+  for (const cand of rawList) {
+    const str = String(cand).trim().replace(/\/g, '/');
+    const norm = str.startsWith('./') ? str : (str.startsWith('/') ? `.${str}` : `./${str}`);
+    const lower = safeDecodeURI(norm).toLowerCase();
+
+    if (verifiedCatalogExact.has(lower)) {
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        verified.push(norm);
+      }
+      continue;
+    }
+
+    // Check if the exact filename exists in another folder (e.g. assets/shop interior/floor-wood.glb)
+    const fname = lower.split('/').pop();
+    if (fname && verifiedCatalogByFile.has(fname)) {
+      const realPath = verifiedCatalogByFile.get(fname);
+      const realLower = safeDecodeURI(realPath).toLowerCase();
+      if (!seen.has(realLower)) {
+        seen.add(realLower);
+        verified.push(realPath);
+      }
+    }
+  }
+
+  return verified;
+}
 
 async function loadSingleGLB(rawPath, fallbackPaths = []) {
   const primaryUrl = normalizeAssetUrl(rawPath);
@@ -505,7 +572,7 @@ async function loadSingleGLB(rawPath, fallbackPaths = []) {
     console.warn('[Interior] MeshoptDecoder.ready warning:', err?.message || err);
   }
 
-  const candidates = [rawPath, ...fallbackPaths].filter(Boolean);
+  const candidates = resolveVerifiedCandidates(rawPath, fallbackPaths);
   for (const cand of candidates) {
     const candUrl = normalizeAssetUrl(cand);
     if (modelCache.has(candUrl)) {
@@ -743,8 +810,8 @@ function buildPanoramicGlassWall(parent, {
   const group = new THREE.Group();
   group.name = 'panoramic-glass-wall';
 
-  const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.62, metalness: 0.14 });
-  const pillarMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.82, metalness: 0.05 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.88, metalness: 0.05, envMapIntensity: 0.12 });
+  const pillarMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0xdff4ff,
     roughness: 0.08,
@@ -795,7 +862,7 @@ function buildPanoramicGlassWall(parent, {
 
 /**
  * Full 4-Wall Enclosed Room Shell + Solid Ceiling Roof + Recessed Timber Beams +
- * Hanging Pendant Lamps (lampSquareCeiling.glb) + Architectural Baseboards & Wall Art.
+ * Warm Brass Hanging Pendant Lamps + Architectural Baseboards & Wall Art.
  * ZERO open dollhouse void in any direction!
  */
 function buildEnclosedRoomShell(parent, {
@@ -872,26 +939,30 @@ function buildEnclosedRoomShell(parent, {
     bays: gridCols >= 6 ? 4 : 3
   });
 
-  // 3. Front Wall (+Z): FULL 4th ENCLOSED WALL with Exit Doorway centered at x = 0 (y = 0..3.4)
+  // 3. Front Wall (+Z): FULL 4th ENCLOSED WALL (100% verified wall.glb + crisp carved timber door frame)
   const centerCol = Math.floor(gridCols / 2);
   for (let c = 0; c < gridCols; c++) {
     const wx = -halfW + (c + 0.5) * 2.0;
-    const isDoor = c === centerCol;
-    placeWallPanel(shell, isDoor ? './assets/interior/wallDoorway.glb' : './assets/interior/wall.glb', {
+    placeWallPanel(shell, './assets/interior/wall.glb', {
       x: wx, y: 0, z: halfD, rotY: Math.PI, width: 2.0, height: WALL_HEIGHT, tint: wallTint
     });
   }
 
-  // Warm solid wooden door panel inside the front exit doorway so looking behind you never shows void!
-  const doorMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.72, metalness: 0.08 });
-  const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.38, 2.35, 0.1), doorMat);
-  doorLeaf.position.set(-halfW + (centerCol + 0.5) * 2.0, 1.175, halfD + 0.08);
+  // Matte carved wooden exit door + trim frame flush on the inside of the front wall
+  const doorX = -halfW + (centerCol + 0.5) * 2.0;
+  const doorMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
+  const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.38, 2.35, 0.08), doorMat);
+  doorLeaf.position.set(doorX, 1.175, halfD - 0.16);
   doorLeaf.userData.isRoomProcedural = true;
-  const knobMat = new THREE.MeshStandardMaterial({ color: 0xe6be63, roughness: 0.35, metalness: 0.35 });
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), knobMat);
-  knob.position.set(-halfW + (centerCol + 0.5) * 2.0 + 0.48, 1.12, halfD - 0.01);
+  const frameMat = new THREE.MeshStandardMaterial({ color: baseboardColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
+  const doorTopFrame = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.12, 0.12), frameMat);
+  doorTopFrame.position.set(doorX, 2.4, halfD - 0.16);
+  doorTopFrame.userData.isRoomProcedural = true;
+  const knobMat = new THREE.MeshStandardMaterial({ color: 0xd9b25f, roughness: 0.55, metalness: 0.15, envMapIntensity: 0.15 });
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), knobMat);
+  knob.position.set(doorX + 0.46, 1.12, halfD - 0.22);
   knob.userData.isRoomProcedural = true;
-  shell.add(doorLeaf, knob);
+  shell.add(doorLeaf, doorTopFrame, knob);
 
   // 4. Left (-X) & Right (+X) Full-Height Enclosed Walls (y = 0..3.4)
   for (let r = 0; r < gridRows; r++) {
@@ -905,7 +976,7 @@ function buildEnclosedRoomShell(parent, {
   }
 
   // 5. Optional 2nd-Floor Mezzanine Balcony & Upper 4 Walls (Two-Story Library)
-  const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.74, metalness: 0.06 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
   if (hasMezzanine) {
     const mezzY = LIBRARY_MEZZ_Y;
     const mezzRows = 3;
@@ -990,8 +1061,9 @@ function buildEnclosedRoomShell(parent, {
   // 6. SOLID ENCLOSED CEILING ROOF (y = 3.4 or y = 6.2) + Recessed Ceiling Beams + Hanging Pendants!
   const ceilMat = new THREE.MeshStandardMaterial({
     color: ceilingColor,
-    roughness: 0.88,
-    metalness: 0.04,
+    roughness: 0.92,
+    metalness: 0.03,
+    envMapIntensity: 0.12,
     side: THREE.DoubleSide
   });
   const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(width + 0.45, 0.22, depth + 0.45), ceilMat);
@@ -1023,25 +1095,46 @@ function buildEnclosedRoomShell(parent, {
     shell.add(m);
   });
 
-  // Hanging warm ceiling pendant lamps (`lampSquareCeiling.glb`)
-  const pendantPositions = hasMezzanine
-    ? [[-2.4, -2.0], [2.4, -2.0], [0, 2.5]]
-    : [[-2.0, -0.6], [2.0, 1.0]];
-  for (const [px, pz] of pendantPositions) {
-    placeFurniture(shell, './assets/interior/lampSquareCeiling.glb', {
-      x: px,
-      y: totalCeilingY - 0.62,
-      z: pz,
-      height: 0.56,
-      emissive: 0xffe2a8,
-      emissiveIntensity: 0.45,
-      lampGlow: true,
-      isCeilingPendant: true
+  // Hanging warm matte-brass ceiling pendant lamps (zero external GLB 404 risk, soft amber glow)
+  const addWarmPendant = (px, py, pz, scale = 1.0) => {
+    const pGroup = new THREE.Group();
+    pGroup.position.set(px, py, pz);
+    const cordMat = new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.9, metalness: 0.05, envMapIntensity: 0.12 });
+    const shadeMat = new THREE.MeshStandardMaterial({
+      color: 0xf4dcac, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.12,
+      emissive: 0xffcf7a, emissiveIntensity: 0.45
     });
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.48 * scale, 6), cordMat);
+    cord.position.y = -0.24 * scale;
+    cord.userData.isRoomProcedural = true;
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.34 * scale, 0.24 * scale, 12), shadeMat);
+    shade.position.y = -0.52 * scale;
+    shade.userData.isRoomProcedural = true;
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11 * scale, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfff0c4 })
+    );
+    bulb.position.y = -0.60 * scale;
+    bulb.userData.isRoomProcedural = true;
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32 * scale, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffcc70, transparent: true, opacity: 0.2, depthWrite: false })
+    );
+    halo.position.y = -0.60 * scale;
+    halo.userData.isRoomProcedural = true;
+    pGroup.add(cord, shade, bulb, halo);
+    shell.add(pGroup);
+  };
+
+  const pendantPositions = hasMezzanine
+    ? [[-2.4, -2.0, 1.1], [2.4, -2.0, 1.1], [0, 1.8, 1.35]]
+    : [[-2.0, -0.6, 1.0], [2.0, 1.0, 1.0]];
+  for (const [px, pz, sc] of pendantPositions) {
+    addWarmPendant(px, totalCeilingY, pz, sc);
   }
 
   // 7. Baseboards on Left, Right & Front walls + Optional Modern Wood Slats + Framed Art
-  const baseMat = new THREE.MeshStandardMaterial({ color: baseboardColor, roughness: 0.72, metalness: 0.06 });
+  const baseMat = new THREE.MeshStandardMaterial({ color: baseboardColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
   const addBox = (w, h, d, mat, x, y, z) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
@@ -1054,7 +1147,7 @@ function buildEnclosedRoomShell(parent, {
   addBox(halfW - 1.1, 0.22, 0.08, baseMat, halfW * 0.5 + 0.45, 0.11, halfD - 0.15);
 
   if (includeWoodSlats) {
-    const slatMat = new THREE.MeshStandardMaterial({ color: 0xc99663, roughness: 0.66, metalness: 0.06 });
+    const slatMat = new THREE.MeshStandardMaterial({ color: 0xc99663, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.12 });
     const slatBack = new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.85, metalness: 0.05 });
     addBox(0.04, 2.85, 3.3, slatBack, -halfW + 0.15, 1.62, 0.9);
     for (let i = 0; i < 14; i++) {
@@ -1217,13 +1310,13 @@ function ensureInteriorRendererScene() {
 }
 
 function addBrightCozyRoomLights(parent, {
-  hemiSky = 0xfff7e8,
-  hemiGround = 0x8b6b5c,
-  hemiIntensity = 1.15,
-  sunColor = 0xffe6bd,
-  sunIntensity = 1.55,
-  windowBounceColor = 0xffdfa8,
-  windowBounceIntensity = 0.55
+  hemiSky = 0xfff4e0,
+  hemiGround = 0x7a5c4b,
+  hemiIntensity = 0.95,
+  sunColor = 0xffdfaa,
+  sunIntensity = 1.35,
+  windowBounceColor = 0xffdba4,
+  windowBounceIntensity = 0.42
 } = {}) {
   // Golden-hour miniature lighting matching the warm exterior sun + cozy window bounce (0 shadow lights)
   const hemi = new THREE.HemisphereLight(hemiSky, hemiGround, hemiIntensity);
@@ -1346,24 +1439,22 @@ async function buildMyHouseRoom(parent) {
 
   addBrightCozyRoomLights(parent, {
     hemiSky: theme.hemiSky,
-    hemiGround: 0x8b6b5c,
-    hemiIntensity: 1.15,
-    sunColor: theme.sunColor,
-    sunIntensity: 1.55
+    hemiGround: 0x7a5c4b,
+    hemiIntensity: 0.95,
+    sunColor: 0xffdfaa,
+    sunIntensity: 1.35
   });
 
   const assetsToLoad = [
-    { path: './assets/interior/floor-wood.glb', fallbackPaths: ['./assets/interior/floorFull.glb'] },
+    { path: './assets/shop interior/floor-wood.glb', fallbackPaths: ['./assets/interior/floor-wood.glb', './assets/interior/floorFull.glb'] },
     './assets/interior/wall.glb',
-    './assets/interior/wallDoorway.glb',
-    './assets/interior/lampSquareCeiling.glb',
     // Panoramic Window Study Nook
     './assets/interior/desk.glb',
     './assets/interior/chairDesk.glb',
     './assets/interior/laptop.glb',
     './assets/interior/books.glb',
     './assets/interior/lampSquareTable.glb',
-    './assets/interior/plantSmall1.glb',
+    { path: './assets/interior/plantSmall1.glb', fallbackPaths: ['./assets/interior/pottedPlant.glb'] },
     // Cozy Bedroom Corner
     './assets/interior/bedDouble.glb',
     './assets/interior/pillow.glb',
@@ -1383,18 +1474,18 @@ async function buildMyHouseRoom(parent) {
     './assets/interior/kitchenCabinet.glb',
     './assets/interior/kitchenMicrowave.glb',
     './assets/interior/toaster.glb',
-    './assets/interior/table.glb',
-    './assets/interior/chair.glb',
+    { path: './assets/interior/table.glb', fallbackPaths: ['./assets/interior/tableCross.glb'] },
+    { path: './assets/interior/chair.glb', fallbackPaths: ['./assets/interior/chairCushion.glb'] },
     './assets/interior/coatRackStanding.glb',
     './assets/interior/pottedPlant.glb',
-    './assets/interior/rugDoormat.glb'
+    { path: './assets/interior/rugDoormat.glb', fallbackPaths: ['./assets/interior/rugRectangle.glb'] }
   ];
 
   if (theme.showBear) assetsToLoad.push('./assets/interior/bear.glb');
   if (styleKey === 'bazaar') {
     assetsToLoad.push({
       path: './assets/dungeon pack/chest.glb',
-      fallbackPaths: ['./assets/interior/chest.glb', './assets/interior/cardboardBoxClosed.glb']
+      fallbackPaths: ['./assets/interior/chest.glb', './assets/interior/sideTableDrawers.glb']
     });
   }
 
@@ -1403,7 +1494,7 @@ async function buildMyHouseRoom(parent) {
   buildEnclosedRoomShell(parent, {
     gridCols: 5,
     gridRows: 5,
-    floorPath: './assets/interior/floor-wood.glb',
+    floorPath: './assets/shop interior/floor-wood.glb',
     floorTint: theme.floorTint,
     wallTint: theme.wallTint,
     ceilingColor: theme.ceilingColor,
@@ -1554,8 +1645,8 @@ async function buildMyHouseRoom(parent) {
     floor: 1,
     walkPts: [{ x: 0.0, y: STAND_EYE_Y, z: -2.35 }],
     seatEyePos: new THREE.Vector3(0.0, SIT_EYE_Y + 0.06, -3.12),
-    seatYaw: 0,       // Unobstructed center view between laptop (-0.55) & books (+0.55) out the panoramic glass!
-    seatPitch: -0.03
+    seatYaw: 0,       // Unobstructed level view out the panoramic glass (-13° gentle downward gaze over town!)
+    seatPitch: -0.23
   };
   registerInteriorSpot({ id: 'house_study_chair', object: studyChair, ...studySpotSpec });
   registerInteriorSpot({ id: 'house_study_desk', object: studyDesk, ...studySpotSpec });
@@ -1631,7 +1722,7 @@ async function buildMyHouseRoom(parent) {
     halfD: 5.0,
     spawnEyePos: new THREE.Vector3(0, STAND_EYE_Y, 3.15),
     spawnYaw: 0,
-    spawnPitch: -0.04
+    spawnPitch: -0.21
   };
 }
 
@@ -1641,45 +1732,43 @@ async function buildMyHouseRoom(parent) {
 
 async function buildGrandLibraryRoom(parent) {
   addBrightCozyRoomLights(parent, {
-    hemiSky: 0xfff7e8,
-    hemiGround: 0x8b6b5c,
-    hemiIntensity: 1.15,
-    sunColor: 0xffe6bd,
-    sunIntensity: 1.55,
+    hemiSky: 0xfff4e0,
+    hemiGround: 0x7a5c4b,
+    hemiIntensity: 0.95,
+    sunColor: 0xffdfaa,
+    sunIntensity: 1.35,
     windowBounceColor: 0xffd794,
     windowBounceIntensity: 0.62
   });
 
   await preloadRoomAssets([
-    { path: './assets/interior/floor-wood.glb', fallbackPaths: ['./assets/interior/floorFull.glb'] },
+    { path: './assets/shop interior/floor-wood.glb', fallbackPaths: ['./assets/interior/floor-wood.glb', './assets/interior/floorFull.glb'] },
     './assets/interior/wall.glb',
-    './assets/interior/wallDoorway.glb',
-    './assets/interior/lampSquareCeiling.glb',
     './assets/interior/stairs.glb',
     './assets/interior/desk.glb',
     './assets/interior/books.glb',
     './assets/interior/bookcaseClosedWide.glb',
     './assets/interior/bookcaseOpen.glb',
-    './assets/interior/bookcaseClosed.glb',
+    { path: './assets/interior/bookcaseClosed.glb', fallbackPaths: ['./assets/interior/bookcaseClosedWide.glb'] },
     './assets/interior/bookcaseOpenLow.glb',
     './assets/interior/tableCross.glb',
     './assets/interior/chairCushion.glb',
     './assets/interior/chairModernCushion.glb',
     './assets/interior/loungeChair.glb',
-    './assets/interior/deskCorner.glb',
+    { path: './assets/interior/deskCorner.glb', fallbackPaths: ['./assets/interior/desk.glb'] },
     './assets/interior/chairDesk.glb',
     './assets/interior/lampRoundFloor.glb',
     './assets/interior/lampSquareTable.glb',
     './assets/interior/rugRectangle.glb',
     './assets/interior/rugRounded.glb',
-    './assets/interior/rugDoormat.glb'
+    { path: './assets/interior/rugDoormat.glb', fallbackPaths: ['./assets/interior/rugRectangle.glb'] }
   ]);
 
   // Luxurious Dark Walnut & Espresso Mahogany Aesthetic (sculpted by golden-hour sun & amber chandeliers)
   buildEnclosedRoomShell(parent, {
     gridCols: 6,
     gridRows: 6,
-    floorPath: './assets/interior/floor-wood.glb',
+    floorPath: './assets/shop interior/floor-wood.glb',
     floorTint: 0x8a6445,          // Deep rich walnut planks
     wallTint: 0x694a35,           // Espresso mahogany paneling
     ceilingColor: 0x543a28,
@@ -1696,11 +1785,7 @@ async function buildGrandLibraryRoom(parent) {
   const espressoTint = 0x9c6e4b;
   const mezzY = LIBRARY_MEZZ_Y;
 
-  // Extra grand warm brass chandelier cluster hanging over the double-height reading atrium
-  placeFurniture(parent, './assets/interior/lampSquareCeiling.glb', {
-    x: 0, y: mezzY + WALL_HEIGHT - 0.95, z: 1.5, height: 0.72, scaleMul: 1.2,
-    emissive: 0xffd78c, emissiveIntensity: 0.65, lampGlow: true, isCeilingPendant: true
-  });
+
 
   // Walkable Grand Staircase leading up to the 2nd-floor Mezzanine Balcony (y = 2.8)
   const grandStairs = placeFurniture(parent, './assets/interior/stairs.glb', {
@@ -1832,7 +1917,7 @@ async function buildGrandLibraryRoom(parent) {
     walkPts: [{ x: -1.9, y: mezzY + STAND_EYE_Y, z: -2.5 }],
     seatEyePos: new THREE.Vector3(-1.9, mezzY + SIT_EYE_Y + 0.06, -3.88),
     seatYaw: 0,
-    seatPitch: -0.03
+    seatPitch: -0.28
   };
   registerInteriorSpot({ id: 'lib_f2_chair_west', object: deskChair2W, ...f2WestSpec });
   registerInteriorSpot({ id: 'lib_f2_desk_west', object: desk2W, ...f2WestSpec });
@@ -1846,7 +1931,7 @@ async function buildGrandLibraryRoom(parent) {
     walkPts: [{ x: 1.9, y: mezzY + STAND_EYE_Y, z: -2.5 }],
     seatEyePos: new THREE.Vector3(1.9, mezzY + SIT_EYE_Y + 0.06, -3.88),
     seatYaw: 0,
-    seatPitch: -0.03
+    seatPitch: -0.28
   };
   registerInteriorSpot({ id: 'lib_f2_chair_east', object: deskChair2E, ...f2EastSpec });
   registerInteriorSpot({ id: 'lib_f2_desk_east', object: desk2E, ...f2EastSpec });
@@ -1867,7 +1952,7 @@ async function buildGrandLibraryRoom(parent) {
     halfD: 6.0,
     spawnEyePos: new THREE.Vector3(0.4, STAND_EYE_Y, 4.1),
     spawnYaw: 0,
-    spawnPitch: -0.02,
+    spawnPitch: -0.20,
     stairClimbPts: [
       new THREE.Vector3(-4.75, STAND_EYE_Y, 2.6),
       new THREE.Vector3(-4.75, mezzY * 0.5 + STAND_EYE_Y, 0.85),
@@ -1882,40 +1967,38 @@ async function buildGrandLibraryRoom(parent) {
 
 async function buildCozyCafeRoom(parent) {
   addBrightCozyRoomLights(parent, {
-    hemiSky: 0xfff7e8,
-    hemiGround: 0x8b6b5c,
-    hemiIntensity: 1.15,
-    sunColor: 0xffe6bd,
-    sunIntensity: 1.55,
+    hemiSky: 0xfff4e0,
+    hemiGround: 0x7a5c4b,
+    hemiIntensity: 0.95,
+    sunColor: 0xffdfaa,
+    sunIntensity: 1.35,
     windowBounceColor: 0xffe0ac,
     windowBounceIntensity: 0.6
   });
 
   await preloadRoomAssets([
-    { path: './assets/interior/floor-wood.glb', fallbackPaths: ['./assets/interior/floorFull.glb'] },
+    { path: './assets/shop interior/floor-wood.glb', fallbackPaths: ['./assets/interior/floor-wood.glb', './assets/interior/floorFull.glb'] },
     './assets/interior/wall.glb',
-    './assets/interior/wallDoorway.glb',
-    './assets/interior/lampSquareCeiling.glb',
     './assets/interior/kitchenBar.glb',
     './assets/interior/kitchenCoffeeMachine.glb',
     './assets/shop interior/display-bread.glb',
     { path: './assets/shop interior/display-cake.glb', fallbackPaths: ['./assets/shop interior/display-bread.glb'] },
     './assets/shop interior/cash-register.glb',
-    './assets/interior/stoolBar.glb',
+    { path: './assets/interior/stoolBar.glb', fallbackPaths: ['./assets/interior/chairCushion.glb'] },
     './assets/interior/tableRound.glb',
-    './assets/interior/chair.glb',
+    { path: './assets/interior/chair.glb', fallbackPaths: ['./assets/interior/chairCushion.glb'] },
     './assets/interior/benchCushion.glb',
     './assets/interior/lampRoundTable.glb',
     './assets/interior/pottedPlant.glb',
-    './assets/interior/plantSmall1.glb',
+    { path: './assets/interior/plantSmall1.glb', fallbackPaths: ['./assets/interior/pottedPlant.glb'] },
     './assets/interior/rugRounded.glb',
-    './assets/interior/rugDoormat.glb'
+    { path: './assets/interior/rugDoormat.glb', fallbackPaths: ['./assets/interior/rugRectangle.glb'] }
   ]);
 
   buildEnclosedRoomShell(parent, {
     gridCols: 5,
     gridRows: 5,
-    floorPath: './assets/interior/floor-wood.glb',
+    floorPath: './assets/shop interior/floor-wood.glb',
     floorTint: 0xebc99c,
     wallTint: 0xfef4e4,
     ceilingColor: 0xfcf3e4,
@@ -1969,7 +2052,7 @@ async function buildCozyCafeRoom(parent) {
       walkPts: [{ x: cfg.x, y: STAND_EYE_Y, z: -1.85 }],
       seatEyePos: new THREE.Vector3(cfg.x, SIT_EYE_Y + 0.05, -2.95),
       seatYaw: 0,
-      seatPitch: -0.03
+      seatPitch: -0.26
     };
     registerInteriorSpot({ id: cfg.id, object: booth, ...boothSpot });
     registerInteriorSpot({ id: `${cfg.id}_tbl`, object: tbl, ...boothSpot });
@@ -2055,7 +2138,7 @@ async function buildCozyCafeRoom(parent) {
     halfD: 5.0,
     spawnEyePos: new THREE.Vector3(0, STAND_EYE_Y, 3.15),
     spawnYaw: 0,
-    spawnPitch: -0.04
+    spawnPitch: -0.21
   };
 }
 
@@ -2140,6 +2223,16 @@ export async function enterInterior(buildingTarget) {
     setHoveredInteriorSpot(null);
     hideInteriorActionCard();
     interiorState.pressedKeys.clear();
+    const extEnterPill = document.getElementById('enter-building-pill');
+    if (extEnterPill) {
+      extEnterPill.classList.remove('is-visible');
+      extEnterPill.hidden = true;
+    }
+    const extBenchCard = document.getElementById('bench-focus-card');
+    if (extBenchCard) {
+      extBenchCard.classList.remove('is-visible');
+      extBenchCard.hidden = true;
+    }
 
     await playIrisClose();
 

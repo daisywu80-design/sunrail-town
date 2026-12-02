@@ -1,13 +1,12 @@
 /**
  * Sunrail Town — Modular Application Bootstrap
- * Orchestrates 3D Town, Game State, Map Builder Editor, Player Travel & First-Person Interiors.
- * Guards town.js's exterior camera render while indoors so interiors.js can render the
- * live Sunrail Town vista + enclosed first-person room cleanly in two passes (0 extra VRAM).
+ * Orchestrates 3D Town, Game State, Map Builder Editor, Player Travel & Level First-Person Interiors.
+ * Enforces velvety matte miniature materials & ACESFilmic exposure (0.96) across exterior & interior scenes.
  */
 
 import * as THREE from 'three';
 import { initState } from './state.js';
-import { initTown, townContext } from './town.js';
+import { initTown, townContext, enforceMatteDioramaMaterials } from './town.js';
 import { initEditor } from './editor.js';
 import { initPlayer, updatePlayer } from './player.js';
 import { initInteriors, updateInterior, isInteriorActive } from './interiors.js';
@@ -18,16 +17,16 @@ function installExteriorRenderGuard() {
   const renderer = townContext.renderer;
   if (!renderer || renderer.__sunrailGuarded) return;
 
-  // Enforce golden-hour ACESFilmic tone mapping across both exterior town & interior rooms
+  // Soft, warm miniature tone mapping (prevents bright washed-out glare)
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 0.96;
 
   const rawRender = renderer.render.bind(renderer);
   townContext.renderRaw = rawRender;
 
   renderer.render = (sceneArg, cameraArg) => {
     // Pause town.js's exterior-camera draw pass while indoors, while letting
-    // interiors.js render townContext.scene via its synced FPP vistaCamera!
+    // interiors.js render townContext.scene via its level high-altitude vistaCamera!
     if (isInteriorActive() && sceneArg === townContext.scene && cameraArg === townContext.camera) {
       return;
     }
@@ -43,6 +42,12 @@ function installExteriorRenderGuard() {
   canvas.addEventListener('webglcontextrestored', () => {
     console.info('[WebGL] Context RESTORED.');
   }, false);
+}
+
+function applyMattePassToLoadedTown() {
+  if (townContext.scene) {
+    enforceMatteDioramaMaterials(townContext.scene);
+  }
 }
 
 function startMainLoop() {
@@ -62,7 +67,7 @@ function startMainLoop() {
 }
 
 async function bootstrap() {
-  // 1. Initialize 3D Miyazaki Island, Lighting, Water & OrbitControls
+  // 1. Initialize 3D Miyazaki Island, Matte Lighting, Water & OrbitControls
   initTown('canvas-container');
   installExteriorRenderGuard();
 
@@ -71,11 +76,17 @@ async function bootstrap() {
 
   // 3. Initialize Map Builder & Auto-Load town_layout.json (strict lazy-loading preserved)
   await initEditor();
+  applyMattePassToLoadedTown();
+
+  // Re-apply velvety matte finish whenever new buildings/props are placed or swapped
+  window.addEventListener('sunrail:layout-changed', () => {
+    window.setTimeout(applyMattePassToLoadedTown, 150);
+  });
 
   // 4. Spawn Player Character on Central Plaza + Waypoint Travel & Avatar Customizer
   await initPlayer();
 
-  // 5. Initialize First-Person Enclosed Pocket-World Interiors (My House, Cafe, Library)
+  // 5. Initialize Level High-Altitude First-Person Enclosed Interiors (My House, Cafe, Library)
   initInteriors();
 
   // 6. Run lightweight 60 FPS Exterior/Interior Loop
