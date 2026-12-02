@@ -194,11 +194,16 @@ const PALETTE = Object.freeze({
 });
 
 let waterMesh = null;
-let waterBasePositions = null;
+let oceanMaterial = null;
+let riverShaderMaterial = null;
+let waterfallShaderMaterial = null;
+let shorelineFoamMeshes = [];
 let sparkleInstanced = null;
 let sparkleSeeds = [];
 let animatedWaterEffects = [];
-let waterfallSplashGroup = null;
+let waterfallSprayInst = null;
+let waterfallSpraySeeds = [];
+let waterfallSplashRings = [];
 let cloudInstanced = null;
 let cloudSeeds = [];
 const clock = new THREE.Clock();
@@ -1316,70 +1321,160 @@ function createSkyDome() {
 }
 
 function createOcean() {
-  const geo = new THREE.PlaneGeometry(600, 600, 52, 52);
+  // 96x96 GPU-displaced ocean plane: zero CPU vertex loop cost, silky 60 FPS on mobile & PC
+  const geo = new THREE.PlaneGeometry(600, 600, 96, 96);
   geo.rotateX(-Math.PI / 2);
 
-  const pos = geo.attributes.position;
-  waterBasePositions = new Float32Array(pos.array.length);
-  waterBasePositions.set(pos.array);
-
-  const mat = new THREE.MeshStandardMaterial({
-    color: PALETTE.oceanDeep,
-    roughness: 0.24,
-    metalness: 0.08,
-    flatShading: true,
+  oceanMaterial = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: 0.94
+    uniforms: {
+      uTime: { value: 0 },
+      uShallowColor: { value: new THREE.Color(0x37c3d6) },
+      uMidColor: { value: new THREE.Color(0x1e8fb5) },
+      uDeepColor: { value: new THREE.Color(0x166d98) },
+      uFoamColor: { value: new THREE.Color(0xebfbff) },
+      uSunHighlight: { value: new THREE.Color(0xfff7dc) },
+      uFogColor: { value: new THREE.Color(PALETTE.fog) },
+      uFogNear: { value: 145.0 },
+      uFogFar: { value: 360.0 }
+    },
+    vertexShader: `
+      uniform float uTime;
+      varying vec3 vWorldPos;
+      varying float vWaveH;
+      varying float vCamDist;
+
+      void main() {
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        float w1 = sin(worldPos.x * 0.095 + worldPos.z * 0.045 + uTime * 1.35) * 0.22;
+        float w2 = cos(worldPos.z * 0.11 - worldPos.x * 0.055 + uTime * 1.05) * 0.16;
+        float w3 = sin((worldPos.x - worldPos.z) * 0.17 + uTime * 1.85) * 0.08;
+        float wave = w1 + w2 + w3;
+
+        worldPos.y += wave;
+        vWorldPos = worldPos.xyz;
+        vWaveH = wave;
+
+        vec4 mvPos = viewMatrix * worldPos;
+        vCamDist = -mvPos.z;
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uShallowColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uDeepColor;
+      uniform vec3 uFoamColor;
+      uniform vec3 uSunHighlight;
+      uniform vec3 uFogColor;
+      uniform float uFogNear;
+      uniform float uFogFar;
+
+      varying vec3 vWorldPos;
+      varying float vWaveH;
+      varying float vCamDist;
+
+      float wavePattern(vec2 p, float t) {
+        float a = sin(p.x * 0.24 + t * 1.2 + sin(p.y * 0.16 - t * 0.8));
+        float b = cos(p.y * 0.22 - t * 1.05 + cos(p.x * 0.15 + t * 0.7));
+        float c = sin((p.x + p.y) * 0.19 + t * 1.5);
+        return (a + b + c) / 3.0;
+      }
+
+      void main() {
+        vec2 p = vWorldPos.xz;
+
+        // Shallow turquoise glow hugging the 96x84 island & waterfall cove
+        float islandNorm = length(vec2(p.x / 49.0, (p.y - 2.0) / 45.0));
+        float coveDist = length(p - vec2(14.5, 28.0));
+        float shallowMask = clamp(1.0 - smoothstep(0.75, 1.48, islandNorm), 0.0, 1.0);
+        shallowMask = max(shallowMask, 1.0 - smoothstep(4.5, 16.5, coveDist));
+
+        float deepMask = smoothstep(1.15, 2.8, islandNorm);
+        vec3 col = mix(uMidColor, uDeepColor, deepMask);
+        col = mix(col, uShallowColor, shallowMask * 0.85);
+
+        // Animated scrolling water ripples & Miyazaki stylized caustic ribbons
+        float r1 = wavePattern(p * 1.05, uTime);
+        float r2 = wavePattern(p * 1.75 + vec2(12.0, -8.0), -uTime * 1.15);
+        float caustic = smoothstep(0.46, 0.78, (r1 + r2) * 0.5 + 0.15);
+        col = mix(col, uShallowColor * 1.22, caustic * 0.32);
+
+        // Stylized white wave-crest lines gliding across swells
+        float crest = smoothstep(0.24, 0.42, vWaveH + r1 * 0.18);
+        col = mix(col, uFoamColor, crest * 0.34);
+
+        // Dancing sunlit ocean glints
+        float glint = pow(max(0.0, sin(p.x * 0.55 + uTime * 2.4) * cos(p.y * 0.52 - uTime * 2.1 + r2 * 2.0)), 10.0);
+        col += uSunHighlight * glint * 0.45;
+
+        // Soft animated coastal surf rings near the island edge
+        float surfWave = sin(islandNorm * 28.0 - uTime * 2.4);
+        float surfBand = smoothstep(0.84, 1.08, islandNorm) * (1.0 - smoothstep(1.08, 1.32, islandNorm));
+        float surfFoam = smoothstep(0.62, 0.92, surfWave) * surfBand;
+        col = mix(col, uFoamColor, surfFoam * 0.48);
+
+        // Match scene horizon fog seamlessly
+        float fogFactor = smoothstep(uFogNear, uFogFar, vCamDist);
+        col = mix(col, uFogColor, fogFactor);
+
+        gl_FragColor = vec4(col, 0.96);
+      }
+    `
   });
 
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(geo, oceanMaterial);
   mesh.position.y = -0.68;
-  mesh.receiveShadow = true;
   mesh.name = 'ocean-water';
   return mesh;
 }
 
 function createOceanSparkles() {
   sparkleSeeds = [];
-  for (let i = 0; i < 64; i++) {
-    const angle = (i / 64) * Math.PI * 2 + (i % 7) * 0.17;
-    const radius = 52 + (i % 11) * 10.5;
+  for (let i = 0; i < 84; i++) {
+    const angle = (i / 84) * Math.PI * 2 + (i % 7) * 0.19;
+    const radius = 48 + (i % 12) * 9.5;
     sparkleSeeds.push({
       x: Math.cos(angle) * radius,
       z: Math.sin(angle) * radius * 0.9,
-      phase: i * 0.67,
-      speed: 1.5 + (i % 5) * 0.3
+      phase: i * 0.71,
+      speed: 1.9 + (i % 5) * 0.35
     });
   }
 
-  const geo = new THREE.OctahedronGeometry(0.45, 0);
-  geo.scale(1.8, 0.2, 1.0);
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 });
+  const geo = new THREE.OctahedronGeometry(0.48, 0);
+  geo.scale(2.1, 0.18, 0.9);
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 });
   const inst = new THREE.InstancedMesh(geo, mat, sparkleSeeds.length);
   inst.name = 'ocean-sparkles';
   return inst;
 }
 
 function updateOceanAndSparkles(elapsed) {
-  if (waterMesh && waterBasePositions) {
-    const pos = waterMesh.geometry.attributes.position;
-    const arr = pos.array;
-    for (let i = 0; i < arr.length; i += 3) {
-      const x = waterBasePositions[i];
-      const z = waterBasePositions[i + 2];
-      arr[i + 1] =
-        Math.sin(x * 0.055 + elapsed * 1.05) * 0.14 +
-        Math.cos(z * 0.05 + elapsed * 0.85) * 0.11;
-    }
-    pos.needsUpdate = true;
+  if (oceanMaterial) {
+    oceanMaterial.uniforms.uTime.value = elapsed;
   }
+
+  // Gentle breathing shoreline surf animation around cliffs
+  shorelineFoamMeshes.forEach((mesh, idx) => {
+    const wave = Math.sin(elapsed * 2.1 + idx * 1.4);
+    const s = 1.0 + wave * 0.014;
+    mesh.scale.set(s, 1, s);
+    mesh.position.y = wave * 0.04;
+    if (mesh.material) {
+      mesh.material.opacity = 0.46 + (wave * 0.5 + 0.5) * 0.2;
+    }
+  });
 
   if (sparkleInstanced) {
     sparkleSeeds.forEach((s, idx) => {
       const pulse = Math.max(0, Math.sin(elapsed * s.speed + s.phase));
-      const scale = pulse * pulse * 1.15;
-      dummy.position.set(s.x, -0.56, s.z);
-      dummy.rotation.set(0, s.phase, 0);
+      const scale = pulse * pulse * 1.25;
+      const driftX = s.x + Math.sin(elapsed * 0.45 + s.phase) * 0.9;
+      const driftZ = s.z + Math.cos(elapsed * 0.4 + s.phase) * 0.7;
+      dummy.position.set(driftX, -0.46, driftZ);
+      dummy.rotation.set(0, s.phase + elapsed * 0.25, 0);
       dummy.scale.set(scale, scale, scale);
       dummy.updateMatrix();
       sparkleInstanced.setMatrixAt(idx, dummy.matrix);
@@ -1595,7 +1690,7 @@ function createIslandGeography(groundMeshes) {
   const mainWestPoly = [
     [-38.5, -36.5], [-24, -39.5], [-6, -38.5], [7, -36],
     [10, -24], [11, -15], [14.5, -8], [15.2, 4],
-    [14.2, 16], [12.8, 22.8], [7.2, 23.8], [0.5, 25.4],
+    [14.0, 15.8], [12.0, 21.4], [7.2, 23.8], [0.5, 25.6],
     [-7.5, 26.8], [-12.5, 31.2], [-15.8, 39.2], [-21.5, 41.2],
     [-29.5, 41.6], [-37.0, 40.8], [-40.2, 37.2], [-40.4, 28.0],
     [-40.4, 17.5], [-39.6, 8.2], [-39.4, -3.5], [-39.4, -15.5],
@@ -2549,10 +2644,123 @@ function buildWoodenFarmGate(parent, mats, { x, y, z }) {
    Smooth Continuous Turquoise River & Foamy Waterfall (Y = 3.2 -> Y = -0.6)
    ========================================================= */
 
+function createFlowingRiverMaterial() {
+  riverShaderMaterial = new THREE.ShaderMaterial({
+    transparent: true,
+    uniforms: {
+      uTime: { value: 0 },
+      uWaterDeep: { value: new THREE.Color(0x28b6cb) },
+      uWaterBright: { value: new THREE.Color(0x5ae2ee) },
+      uFoamColor: { value: new THREE.Color(0xf0fdff) }
+    },
+    vertexShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+      varying float vFlowY;
+
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        // Subtle animated surface ripple waves flowing downstream
+        float ripple = sin(uv.y * 22.0 - uTime * 4.2 + uv.x * 5.0) * 0.04;
+        p.y += ripple;
+        vFlowY = p.y;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uWaterDeep;
+      uniform vec3 uWaterBright;
+      uniform vec3 uFoamColor;
+      varying vec2 vUv;
+      varying float vFlowY;
+
+      void main() {
+        // vUv.y runs 0 (spring) -> 1 (waterfall cove); subtract uTime so current flows downstream
+        float flow = vUv.y * 11.0 - uTime * 2.15;
+        float streak1 = sin(vUv.x * 13.0 + sin(flow * 1.4) * 1.3) * sin(flow * 2.2);
+        float streak2 = cos(vUv.x * 21.0 - flow * 3.1 + sin(vUv.y * 16.0));
+        float current = smoothstep(0.25, 0.82, (streak1 + streak2) * 0.5 + 0.35);
+
+        vec3 col = mix(uWaterDeep, uWaterBright, current * 0.72);
+
+        // Soft frothy edge foam along both riverbanks
+        float edgeDist = min(vUv.x, 1.0 - vUv.x);
+        float bankFoam = (1.0 - smoothstep(0.0, 0.16, edgeDist)) * (0.65 + 0.35 * sin(flow * 3.5 + vUv.x * 8.0));
+
+        // Accelerated white rapids foam approaching & tumbling over the expanded waterfall (vUv.y > 0.72)
+        float cascadeZone = smoothstep(0.70, 0.96, vUv.y);
+        float rapidStreaks = smoothstep(0.15, 0.78, sin(vUv.x * 18.0 + sin(flow * 2.0)) * 0.5 + 0.5 + cascadeZone * 0.45);
+        float centerFoam = smoothstep(0.62, 0.92, streak1) * 0.38;
+
+        float totalFoam = clamp(bankFoam * 0.7 + centerFoam + cascadeZone * rapidStreaks * 0.62, 0.0, 0.92);
+        col = mix(col, uFoamColor, totalFoam);
+
+        gl_FragColor = vec4(col, 0.93);
+      }
+    `
+  });
+  return riverShaderMaterial;
+}
+
+function createWaterfallSheetMaterial() {
+  waterfallShaderMaterial = new THREE.ShaderMaterial({
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uWaterColor: { value: new THREE.Color(0x45d3e6) },
+      uFoamColor: { value: new THREE.Color(0xf4feff) }
+    },
+    vertexShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        float sway = sin(uv.x * 10.0 + uTime * 4.5) * 0.06 * uv.y;
+        p.z += sway;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uWaterColor;
+      uniform vec3 uFoamColor;
+      varying vec2 vUv;
+
+      void main() {
+        // Continuous downward rush (zero jerky resets)
+        float fall = vUv.y * 5.0 - uTime * 4.6;
+        float bands = sin(vUv.x * 18.0 + sin(fall) * 0.6) * 0.5 + 0.5;
+        float drops = sin(fall * 3.8 + vUv.x * 11.0) * 0.5 + 0.5;
+        float foam = smoothstep(0.35, 0.8, bands * 0.65 + drops * 0.55);
+
+        // Extra bright white foam at the top lip & ocean splash foot
+        float lipFoam = 1.0 - smoothstep(0.0, 0.22, vUv.y);
+        float footFoam = smoothstep(0.74, 1.0, vUv.y);
+        float whiteMix = clamp(foam * 0.65 + lipFoam * 0.75 + footFoam * 0.85, 0.0, 0.96);
+
+        vec3 col = mix(uWaterColor, uFoamColor, whiteMix);
+        float alpha = 0.88 * (1.0 - smoothstep(0.92, 1.0, vUv.y) * 0.35);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `
+  });
+  return waterfallShaderMaterial;
+}
+
 function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
   const river = new THREE.Group();
   river.name = 'smooth-turquoise-river-waterfall';
   animatedWaterEffects = [];
+  waterfallSplashRings = [];
+  waterfallSpraySeeds = [];
+
+  const flowingMat = createFlowingRiverMaterial();
+  const sheetMat = createWaterfallSheetMaterial();
 
   // 1. Elevated rocky spring basin behind the viaduct (Y = 3.2 at x = 16, z = -30)
   const basinRock = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.8, 4.2, 11), mats.cliffLight);
@@ -2565,29 +2773,30 @@ function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
   springPool.position.set(16, 3.25, -30);
   river.add(springPool);
 
-  // 2. Smoothly sloped continuous turquoise river ribbon cascading from Y = 3.2 down to Y = -0.6
+  // 2. Smoothly sloped continuous turquoise river & EXPANDED curved waterfall cascade
+  //    Flows from upper bridge -> beneath lower bridge -> sweeps gracefully SW into the ocean cove!
   const riverWaypoints = [
     { x: 16.0, y: 3.18, z: -26.5, w: 5.4 },
     { x: 16.3, y: 2.35, z: -21.0, w: 6.0 },
     { x: 17.2, y: 1.55, z: -14.0, w: 6.6 },
     { x: 18.2, y: 0.95, z: -6.0, w: 7.0 },
     { x: 18.6, y: 0.55, z: 2.0, w: 7.0 },
-    { x: 18.2, y: 0.25, z: 9.5, w: 6.8 },
-    { x: 17.3, y: 0.12, z: 16.5, w: 6.5 },
-    { x: 16.2, y: 0.05, z: 21.2, w: 6.1 },
-    { x: 15.8, y: 0.02, z: 24.4, w: 5.8 }, // Waterfall lip right beneath lower arched wooden bridge
-    { x: 15.8, y: -0.66, z: 26.4, w: 5.6 } // Smooth plunge into turquoise harbor cove (Y = -0.6)
+    { x: 18.2, y: 0.25, z: 9.5, w: 6.9 },
+    { x: 17.4, y: 0.14, z: 16.2, w: 6.8 },
+    { x: 16.6, y: 0.08, z: 21.0, w: 6.9 }, // Upper cascade pool approaching lower bridge
+    { x: 15.6, y: 0.04, z: 24.4, w: 7.6 }, // Broad waterfall crest right below lower bridge
+    { x: 14.1, y: -0.26, z: 27.2, w: 8.6 }, // Sweeping mid-cascade curving south-west
+    { x: 12.6, y: -0.60, z: 30.2, w: 9.6 }  // Broad turquoise plunge lagoon meeting open sea
   ];
 
-  const stepsPerSeg = 5;
+  const stepsPerSeg = 6;
   const samples = [];
   for (let i = 0; i < riverWaypoints.length - 1; i++) {
     const a = riverWaypoints[i];
     const b = riverWaypoints[i + 1];
-    const count = i === riverWaypoints.length - 2 ? 6 : stepsPerSeg;
+    const count = i >= riverWaypoints.length - 3 ? 8 : stepsPerSeg;
     for (let s = 0; s < count; s++) {
       const t = s / count;
-      // Smooth hermite blend for Y so slope transitions naturally without boxy stair edges
       const smoothT = t * t * (3 - 2 * t);
       samples.push({
         x: THREE.MathUtils.lerp(a.x, b.x, t),
@@ -2599,27 +2808,33 @@ function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
   }
   samples.push(riverWaypoints[riverWaypoints.length - 1]);
 
-  // Build continuous 3D water ribbon + rocky river bed underneath
+  // Build continuous 3D water ribbon with clean UVs (u: bank-to-bank, v: 0..1 downstream) + rocky bed
   const waterVerts = [];
+  const waterUVs = [];
   const bedVerts = [];
   const thickness = 0.36;
+  const totalSegs = samples.length - 1;
 
-  for (let i = 0; i < samples.length - 1; i++) {
+  for (let i = 0; i < totalSegs; i++) {
     const p0 = samples[i];
     const p1 = samples[i + 1];
+    const v0 = i / totalSegs;
+    const v1 = (i + 1) / totalSegs;
 
     const l0x = p0.x - p0.w * 0.5;
     const r0x = p0.x + p0.w * 0.5;
     const l1x = p1.x - p1.w * 0.5;
     const r1x = p1.x + p1.w * 0.5;
 
-    // Top smooth turquoise surface
     waterVerts.push(
       l0x, p0.y, p0.z, l1x, p1.y, p1.z, r0x, p0.y, p0.z,
       r0x, p0.y, p0.z, l1x, p1.y, p1.z, r1x, p1.y, p1.z
     );
+    waterUVs.push(
+      0, v0, 0, v1, 1, v0,
+      1, v0, 0, v1, 1, v1
+    );
 
-    // Sloped stone riverbed right beneath the water ribbon
     const by0 = p0.y - thickness;
     const by1 = p1.y - thickness;
     bedVerts.push(
@@ -2630,9 +2845,10 @@ function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
 
   const riverWaterGeo = new THREE.BufferGeometry();
   riverWaterGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(waterVerts), 3));
+  riverWaterGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(waterUVs), 2));
   riverWaterGeo.computeVertexNormals();
-  const riverWaterMesh = new THREE.Mesh(riverWaterGeo, mats.riverTurquoise);
-  riverWaterMesh.receiveShadow = true;
+  const riverWaterMesh = new THREE.Mesh(riverWaterGeo, flowingMat);
+  riverWaterMesh.name = 'animated-turquoise-river';
   river.add(riverWaterMesh);
 
   const riverBedGeo = new THREE.BufferGeometry();
@@ -2641,25 +2857,6 @@ function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
   const riverBedMesh = new THREE.Mesh(riverBedGeo, mats.cliffLight);
   riverBedMesh.receiveShadow = true;
   river.add(riverBedMesh);
-
-  // Flowing surface foam ribbons spaced along the sloped river
-  for (let i = 2; i < samples.length - 6; i += 4) {
-    const s0 = samples[i];
-    const s1 = samples[i + 2];
-    const mx = (s0.x + s1.x) * 0.5;
-    const my = (s0.y + s1.y) * 0.5 + 0.04;
-    const mz = (s0.z + s1.z) * 0.5;
-    const dz = s1.z - s0.z;
-    const dy = s1.y - s0.y;
-    const slopeAngle = Math.atan2(-dy, dz);
-
-    const ripple = new THREE.Mesh(new THREE.PlaneGeometry(s0.w * 0.55, Math.hypot(dz, dy) * 0.9), mats.foam);
-    ripple.rotation.x = -Math.PI / 2 + slopeAngle;
-    ripple.position.set(mx, my, mz);
-    ripple.userData.phase = i * 0.65;
-    river.add(ripple);
-    animatedWaterEffects.push({ mesh: ripple, kind: 'river' });
-  }
 
   // Reusable arched wooden footbridge spanning the turquoise river
   function addArchedFootbridge({ name, x, y, z, span, width, archHeight, rotY }) {
@@ -2727,7 +2924,7 @@ function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
   });
   registerBuiltinEditable('struct_bridge_upper', 'Upper Wooden River Bridge', upperBridge);
 
-  // Cobblestone walkway linking SE Plaza corner (z=14) cleanly to the lower harbor bridge west abutment (z=22.8)
+  // Cobblestone walkway linking SE Plaza corner cleanly to lower bridge west abutment
   const sePlazaWalkway = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 9.6), mats.plazaMid);
   sePlazaWalkway.position.set(11.5, 0.01, 18.6);
   sePlazaWalkway.rotation.y = 0.06;
@@ -2749,44 +2946,123 @@ function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
   });
   registerBuiltinEditable('struct_bridge_lower', 'Lower Wooden River Bridge', lowerBridge);
 
-  // 3. Foamy Animated Waterfall plunging right below the lower wooden bridge into the turquoise harbor cove
-  [-1.75, -0.58, 0.58, 1.75].forEach((ox, idx) => {
-    const streak = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.08, 0.28), mats.foam);
-    streak.position.set(15.8 + ox, -0.22, 25.4);
-    streak.rotation.x = -0.58;
-    streak.userData.phase = idx * 1.65;
-    river.add(streak);
-    animatedWaterEffects.push({ mesh: streak, kind: 'fall' });
+  // 3. Expanded Multi-Tier Animated Waterfall Cascade Sheets (curving SW into the turquoise lagoon)
+  const cascadeTiers = [
+    { x: 15.3, y: -0.14, z: 25.4, w: 7.4, h: 2.6, rotX: -0.92, rotY: 0.24 },
+    { x: 13.7, y: -0.38, z: 28.0, w: 8.6, h: 3.2, rotX: -1.12, rotY: 0.34 }
+  ];
+  cascadeTiers.forEach((tier, idx) => {
+    const sheetGeo = new THREE.PlaneGeometry(tier.w, tier.h, 12, 8);
+    const sheetMesh = new THREE.Mesh(sheetGeo, sheetMat);
+    sheetMesh.position.set(tier.x, tier.y, tier.z);
+    sheetMesh.rotation.set(tier.rotX, tier.rotY, 0);
+    sheetMesh.name = `waterfall-cascade-tier-${idx + 1}`;
+    river.add(sheetMesh);
   });
 
-  waterfallSplashGroup = new THREE.Group();
-  waterfallSplashGroup.position.set(15.8, -0.6, 26.6);
+  // 4. Expanding Concentric Foam Splash Rings in the expanded turquoise plunge cove
+  const splashCenters = [
+    { x: 14.6, z: 26.8, baseR: 3.6, phase: 0.0 },
+    { x: 12.6, z: 29.8, baseR: 4.8, phase: 0.35 },
+    { x: 11.4, z: 31.4, baseR: 3.4, phase: 0.68 }
+  ];
+  splashCenters.forEach((sc) => {
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: PALETTE.foam,
+      transparent: true,
+      opacity: 0.62,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(sc.baseR * 0.45, sc.baseR, 20), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(sc.x, -0.54, sc.z);
+    ring.userData = { phase: sc.phase };
+    river.add(ring);
+    waterfallSplashRings.push(ring);
+  });
 
-  const outerSplash = new THREE.Mesh(new THREE.CylinderGeometry(4.0, 4.6, 0.12, 14), mats.foam);
-  const innerSplash = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.9, 0.16, 12), mats.foam);
-  innerSplash.position.y = 0.05;
-  waterfallSplashGroup.add(outerSplash, innerSplash);
-  river.add(waterfallSplashGroup);
+  // Soft glowing foam cushion where waterfall plunges into ocean
+  const poolFoam = new THREE.Mesh(
+    new THREE.CircleGeometry(4.4, 18),
+    new THREE.MeshBasicMaterial({ color: PALETTE.foam, transparent: true, opacity: 0.42, depthWrite: false })
+  );
+  poolFoam.rotation.x = -Math.PI / 2;
+  poolFoam.position.set(13.2, -0.56, 29.0);
+  river.add(poolFoam);
+
+  // 5. 64 Instanced Animated Waterfall Spray & Rising Mist Particles (60 FPS)
+  const sprayCount = 64;
+  const sprayGeo = new THREE.IcosahedronGeometry(0.28, 0);
+  const sprayMat = new THREE.MeshBasicMaterial({
+    color: 0xf4feff,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false
+  });
+  waterfallSprayInst = new THREE.InstancedMesh(sprayGeo, sprayMat, sprayCount);
+  waterfallSprayInst.name = 'waterfall-spray-mist';
+
+  for (let i = 0; i < sprayCount; i++) {
+    const isMist = i >= 36;
+    const u = ((i * 0.6180339) % 1) * 2 - 1; // [-1..1] across waterfall width
+    waterfallSpraySeeds.push({
+      isMist,
+      u,
+      phase: (i / sprayCount) * 1.0,
+      speed: isMist ? (0.45 + (i % 5) * 0.08) : (0.95 + (i % 4) * 0.15),
+      size: isMist ? (0.8 + (i % 4) * 0.28) : (0.45 + (i % 3) * 0.16)
+    });
+  }
+  river.add(waterfallSprayInst);
 
   parent.add(river);
 }
 
 function updateWaterfall(elapsed) {
-  for (const entry of animatedWaterEffects) {
-    if (entry.kind === 'river') {
-      entry.mesh.scale.x = 0.86 + 0.16 * Math.sin(elapsed * 2.0 + entry.mesh.userData.phase);
-      entry.mesh.material.opacity = 0.34 + 0.2 * Math.sin(elapsed * 2.3 + entry.mesh.userData.phase);
-    } else if (entry.kind === 'fall') {
-      const t = (elapsed * 2.1 + entry.mesh.userData.phase) % 1;
-      entry.mesh.position.y = -0.02 - t * 0.58;
-      entry.mesh.position.z = 24.8 + t * 1.15;
-      entry.mesh.scale.y = 0.55 + Math.sin(t * Math.PI) * 0.55;
-    }
+  if (riverShaderMaterial) {
+    riverShaderMaterial.uniforms.uTime.value = elapsed;
+  }
+  if (waterfallShaderMaterial) {
+    waterfallShaderMaterial.uniforms.uTime.value = elapsed;
   }
 
-  if (waterfallSplashGroup) {
-    const s = 0.92 + Math.sin(elapsed * 3.8) * 0.11;
-    waterfallSplashGroup.scale.set(s, 1, s);
+  for (const ring of waterfallSplashRings) {
+    const t = (elapsed * 0.62 + ring.userData.phase) % 1;
+    const scale = 0.68 + t * 0.72;
+    ring.scale.set(scale, scale, 1);
+    ring.material.opacity = Math.sin(t * Math.PI) * 0.68;
+  }
+
+  if (waterfallSprayInst && waterfallSpraySeeds.length > 0) {
+    for (let i = 0; i < waterfallSpraySeeds.length; i++) {
+      const s = waterfallSpraySeeds[i];
+      const t = (elapsed * s.speed + s.phase) % 1;
+
+      if (!s.isMist) {
+        // Tumbling white water spray droplets cascading from the broad crest into the curved cove
+        const x = THREE.MathUtils.lerp(15.6 + s.u * 3.1, 12.6 + s.u * 4.0, t);
+        const z = THREE.MathUtils.lerp(24.4, 30.0, t);
+        const y = THREE.MathUtils.lerp(0.12, -0.52, t) + Math.sin(t * Math.PI) * 0.32;
+        const sc = s.size * (0.65 + Math.sin(t * Math.PI) * 0.55);
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(elapsed * 3.0 + i, elapsed * 2.0, i);
+        dummy.scale.setScalar(sc);
+      } else {
+        // Soft billowing mist puffs rising gently from the plunge cove
+        const x = 13.0 + s.u * 4.2 + Math.sin(elapsed * 1.1 + i) * 0.65;
+        const z = 28.8 + (s.u * -1.4) + Math.cos(elapsed * 0.9 + i) * 0.65;
+        const y = -0.45 + t * 1.65;
+        const sc = s.size * Math.sin(t * Math.PI) * 1.35;
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(0, elapsed * 0.8 + i, 0);
+        dummy.scale.set(sc * 1.2, sc * 0.85, sc * 1.2);
+      }
+
+      dummy.updateMatrix();
+      waterfallSprayInst.setMatrixAt(i, dummy.matrix);
+    }
+    waterfallSprayInst.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -2947,7 +3223,9 @@ function addShorelineFoam(parent, foamMat, westPoly, eastPoly) {
       foamMat
     );
     ring.name = `shoreline-${id}`;
+    ring.material = foamMat.clone();
     parent.add(ring);
+    shorelineFoamMeshes.push(ring);
     registerSculptableMesh(id, ring, { yLocked: true });
   });
 }
@@ -2961,9 +3239,9 @@ function addInstancedShoreBoulders(parent, cliffMat) {
     [-36.2, -0.45, 43.8, 3.1, 1.8, 2.6, 0.8],
     [-25.5, -0.45, 44.2, 3.0, 1.7, 2.5, 2.2],
     [-13.2, -0.45, 38.5, 2.8, 1.7, 2.4, 1.9],
-    [-4.5, -0.45, 28.0, 2.5, 1.6, 2.3, 0.7],
-    [11.8, -0.35, 25.4, 2.7, 2.1, 2.4, 0.5],
-    [19.8, -0.35, 25.6, 2.5, 1.9, 2.2, 1.2],
+    [-4.5, -0.45, 28.4, 2.5, 1.6, 2.3, 0.7],
+    [5.8, -0.45, 29.6, 2.4, 1.6, 2.2, 0.5],
+    [21.4, -0.45, 31.8, 2.2, 1.5, 2.0, 1.2],
     [46.8, -0.45, -24, 3.4, 2.2, 2.9, 0.7],
     [47.0, -0.45, -2, 3.0, 1.9, 2.8, 2.5],
     [41.5, -0.45, 16, 2.5, 1.6, 2.4, 1.4],
@@ -3043,13 +3321,13 @@ function addInstancedPerimeterTrees(island, northParent, eastSlopeParent) {
 
 function createInstancedClouds() {
   cloudSeeds = [
-    { x: -105, y: 34, z: -118, sx: 13.5, sy: 4.2, sz: 7.2, speed: 0.45 },
-    { x: 46, y: 38, z: -135, sx: 16.0, sy: 4.8, sz: 8.4, speed: 0.36 },
-    { x: 132, y: 31, z: -48, sx: 12.2, sy: 3.8, sz: 6.5, speed: 0.32 },
-    { x: -128, y: 35, z: 38, sx: 14.2, sy: 4.4, sz: 7.4, speed: 0.42 },
-    { x: 24, y: 39, z: 126, sx: 15.0, sy: 4.5, sz: 7.8, speed: 0.34 },
-    { x: -62, y: 30, z: -84, sx: 9.8, sy: 3.2, sz: 5.5, speed: 0.5 },
-    { x: 92, y: 36, z: 74, sx: 12.8, sy: 3.9, sz: 6.8, speed: 0.38 }
+    { x: -110, y: 38, z: -122, sx: 13.5, sy: 4.2, sz: 7.2, speed: 0.42 },
+    { x: 46, y: 42, z: -138, sx: 16.0, sy: 4.8, sz: 8.4, speed: 0.34 },
+    { x: 132, y: 36, z: -96, sx: 12.2, sy: 3.8, sz: 6.5, speed: 0.30 },
+    { x: -128, y: 40, z: -92, sx: 14.2, sy: 4.4, sz: 7.4, speed: 0.38 },
+    { x: 24, y: 44, z: 138, sx: 15.0, sy: 4.5, sz: 7.8, speed: 0.32 },
+    { x: -62, y: 36, z: -108, sx: 10.2, sy: 3.2, sz: 5.6, speed: 0.46 },
+    { x: 96, y: 40, z: -118, sx: 12.8, sy: 3.9, sz: 6.8, speed: 0.36 }
   ];
 
   const geo = new THREE.IcosahedronGeometry(1.0, 1);

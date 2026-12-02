@@ -942,11 +942,25 @@ function persistTerrainOverridesLocal() {
   }
 }
 
+function ensureFountainRestored(overridesObj) {
+  if (!overridesObj || typeof overridesObj !== 'object') return overridesObj;
+  if (overridesObj.landmark_fountain?.deleted) {
+    const cleaned = { ...overridesObj };
+    delete cleaned.landmark_fountain;
+    console.info('[Sunrail Editor] Restored accidentally deleted Town Fountain at Center Plaza (-1, 0.06, 2).');
+    return cleaned;
+  }
+  return overridesObj;
+}
+
 function loadSavedBuiltinOverrides(layoutObj) {
   const hasBuiltin = layoutObj?.builtinOverrides && typeof layoutObj.builtinOverrides === 'object';
   const hasLegacy = layoutObj?.landmarkOverrides && typeof layoutObj.landmarkOverrides === 'object';
   if (hasBuiltin || hasLegacy) {
-    applyBuiltinOverrides(layoutObj.builtinOverrides || {}, layoutObj.landmarkOverrides || null);
+    const cleanBuiltin = ensureFountainRestored(layoutObj.builtinOverrides || {});
+    const cleanLegacy = ensureFountainRestored(layoutObj.landmarkOverrides || null);
+    applyBuiltinOverrides(cleanBuiltin, cleanLegacy);
+    persistBuiltinOverridesLocal();
     return;
   }
   try {
@@ -954,7 +968,8 @@ function loadSavedBuiltinOverrides(layoutObj) {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
-        applyBuiltinOverrides(parsed);
+        applyBuiltinOverrides(ensureFountainRestored(parsed));
+        persistBuiltinOverridesLocal();
       }
     }
   } catch {
@@ -1063,11 +1078,19 @@ async function autoloadTownLayout() {
     const rawPath = entry?.modelPath || entry?.path;
     if (!rawPath) return null;
 
+    const pos = parseVec3(entry.position, 0);
     const modelPath = normalizeModelPath(rawPath);
+    const distToFountain = Math.hypot(pos.x - (-1.0), pos.z - 2.0);
+    const isMonkeyModel = /(monkey|ape|chimp|gorilla)/i.test(`${modelPath} ${entry.name || ''}`);
+
+    // Remove the monkey / stray prop occupying the center plaza Fountain spot (-1, 2)
+    if (isMonkeyModel || (distToFountain < 2.8 && pos.y < 2.5)) {
+      console.info(`[Sunrail Editor] Removed "${cleanDisplayName(modelPath, entry.name)}" from Center Plaza Fountain spot.`);
+      return null;
+    }
+
     const template = await loadModelTemplate(modelPath);
     const placedObj = instantiateFromTemplate(template);
-
-    const pos = parseVec3(entry.position, 0);
     const rot = parseVec3(entry.rotation, 0);
     const scl = parseVec3(entry.scale, 1);
 
@@ -2297,6 +2320,7 @@ function buildEditorUI() {
 
           <div class="terrain-actions">
             <button type="button" id="surface-btn-reset" class="ed-btn ed-btn-soft">Reset Surfaces</button>
+            <button type="button" id="fountain-btn-restore" class="ed-btn ed-btn-soft">Restore Fountain</button>
             <button type="button" id="landmarks-btn-reset" class="ed-btn ed-btn-soft">Reset Builtins</button>
           </div>
         </div>
@@ -2378,6 +2402,7 @@ function buildEditorUI() {
     surfacePlazaSelect: root.querySelector('#surface-plaza-select'),
     surfaceGrassSandSelect: root.querySelector('#surface-grass-sand-select'),
     surfaceResetBtn: root.querySelector('#surface-btn-reset'),
+    fountainRestoreBtn: root.querySelector('#fountain-btn-restore'),
     landmarksResetBtn: root.querySelector('#landmarks-btn-reset'),
     status: root.querySelector('#editor-status'),
     inspector: root.querySelector('#editor-inspector'),
@@ -2500,6 +2525,14 @@ function buildEditorUI() {
     syncSurfaceControlsUI();
     persistSurfaceTexturesLocal();
     updateStatusBanner('Reset surface & road textures to defaults');
+  });
+
+  editorState.ui.fountainRestoreBtn.addEventListener('click', () => {
+    const current = getBuiltinOverrides();
+    delete current.landmark_fountain;
+    applyBuiltinOverrides(current);
+    persistBuiltinOverridesLocal();
+    updateStatusBanner('Town Fountain restored to Center Plaza!');
   });
 
   editorState.ui.landmarksResetBtn.addEventListener('click', () => {
