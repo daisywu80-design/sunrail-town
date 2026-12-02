@@ -146,6 +146,8 @@ export const townContext = {
   terrainGroups: {},
   terrainOverrides: {},
   surfaceTextures: { ...DEFAULT_SURFACE_TEXTURES },
+  builtinEditables: [],
+  sculptMeshes: [],
   initialized: false
 };
 
@@ -547,6 +549,702 @@ function buildSlopedHillsideMesh(pointsXZ, evalTopY, bottomY, grassMat, cliffMat
   return { group, grassMesh };
 }
 
+
+/* =========================================================
+   Unified Builtin Editable Registry (Landmarks + Structural Pieces)
+   Allows EVERY hero landmark & structural piece to be selected,
+   moved, raised/lowered, rotated, scaled, or deleted in Map Builder.
+   ========================================================= */
+
+function round3(n) {
+  return Math.round(n * 1000) / 1000;
+}
+
+function parseOverrideVec3(val, fallback) {
+  if (Array.isArray(val)) {
+    return {
+      x: Number.isFinite(Number(val[0])) ? Number(val[0]) : fallback.x,
+      y: Number.isFinite(Number(val[1])) ? Number(val[1]) : fallback.y,
+      z: Number.isFinite(Number(val[2])) ? Number(val[2]) : fallback.z
+    };
+  }
+  if (val && typeof val === 'object') {
+    return {
+      x: Number.isFinite(Number(val.x)) ? Number(val.x) : fallback.x,
+      y: Number.isFinite(Number(val.y)) ? Number(val.y) : fallback.y,
+      z: Number.isFinite(Number(val.z)) ? Number(val.z) : fallback.z
+    };
+  }
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    return { x: val, y: val, z: val };
+  }
+  return { ...fallback };
+}
+
+export function registerBuiltinEditable(builtinId, name, object, { category = 'structure' } = {}) {
+  if (!builtinId || !object) return null;
+  object.userData.builtinId = builtinId;
+  object.userData.isBuiltinEditable = true;
+  object.userData.builtinName = name;
+  object.userData.builtinCategory = category;
+
+  const defaultTransform = {
+    position: { x: round3(object.position.x), y: round3(object.position.y), z: round3(object.position.z) },
+    rotation: { x: round3(object.rotation.x), y: round3(object.rotation.y), z: round3(object.rotation.z) },
+    scale: { x: round3(object.scale.x), y: round3(object.scale.y), z: round3(object.scale.z) }
+  };
+
+  const record = {
+    id: builtinId,
+    builtinId,
+    name,
+    category,
+    object,
+    defaultTransform,
+    deleted: false,
+    isBuiltinEditable: true
+  };
+
+  const idx = townContext.builtinEditables.findIndex((b) => b.id === builtinId);
+  if (idx >= 0) {
+    townContext.builtinEditables[idx] = record;
+  } else {
+    townContext.builtinEditables.push(record);
+  }
+  return record;
+}
+
+/**
+ * Wraps a world-authored structural group into a clean bottom-center pivot group
+ * so Move, Rotate (Q/E), and Scale (+/-) pivot naturally around its own center.
+ */
+function wrapAsPivotBuiltin(parent, builtinId, name, contentGroup, opts = {}) {
+  contentGroup.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(contentGroup);
+  if (box.isEmpty()) {
+    parent.add(contentGroup);
+    return registerBuiltinEditable(builtinId, name, contentGroup, opts);
+  }
+
+  const center = box.getCenter(new THREE.Vector3());
+  const pivotX = round3(center.x);
+  const pivotY = round3(box.min.y);
+  const pivotZ = round3(center.z);
+
+  const pivotGroup = new THREE.Group();
+  pivotGroup.name = `builtin-pivot-${builtinId}`;
+  pivotGroup.position.set(pivotX, pivotY, pivotZ);
+
+  contentGroup.position.set(-pivotX, -pivotY, -pivotZ);
+  pivotGroup.add(contentGroup);
+  parent.add(pivotGroup);
+
+  return registerBuiltinEditable(builtinId, name, pivotGroup, opts);
+}
+
+export function getBuiltinEditables() {
+  return townContext.builtinEditables;
+}
+
+export function setBuiltinDeleted(builtinId, deleted = true) {
+  const rec = townContext.builtinEditables.find((b) => b.id === builtinId);
+  if (!rec) return false;
+  rec.deleted = Boolean(deleted);
+  rec.object.visible = !rec.deleted;
+  return true;
+}
+
+export function applyBuiltinOverrides(overrides = {}, legacyLandmarkOverrides = null) {
+  const merged = {
+    ...(legacyLandmarkOverrides && typeof legacyLandmarkOverrides === 'object' ? legacyLandmarkOverrides : {}),
+    ...(overrides && typeof overrides === 'object' ? overrides : {})
+  };
+
+  for (const rec of townContext.builtinEditables) {
+    const def = rec.defaultTransform;
+    const cfg = merged[rec.id];
+
+    if (!cfg || typeof cfg !== 'object') {
+      rec.object.position.set(def.position.x, def.position.y, def.position.z);
+      rec.object.rotation.set(def.rotation.x, def.rotation.y, def.rotation.z);
+      rec.object.scale.set(def.scale.x, def.scale.y, def.scale.z);
+      rec.deleted = false;
+      rec.object.visible = true;
+      rec.object.updateMatrixWorld(true);
+      continue;
+    }
+
+    const pos = parseOverrideVec3(cfg.position, def.position);
+    const rot = parseOverrideVec3(cfg.rotation, def.rotation);
+    const scl = parseOverrideVec3(cfg.scale, def.scale);
+
+    rec.object.position.set(round3(pos.x), round3(pos.y), round3(pos.z));
+    rec.object.rotation.set(round3(rot.x), round3(rot.y), round3(rot.z));
+    rec.object.scale.set(
+      THREE.MathUtils.clamp(round3(scl.x), 0.05, 20),
+      THREE.MathUtils.clamp(round3(scl.y), 0.05, 20),
+      THREE.MathUtils.clamp(round3(scl.z), 0.05, 20)
+    );
+    rec.deleted = Boolean(cfg.deleted);
+    rec.object.visible = !rec.deleted;
+    rec.object.updateMatrixWorld(true);
+  }
+}
+
+export function getBuiltinOverrides() {
+  const out = {};
+  const eps = 0.002;
+  const vecChanged = (cur, def) =>
+    Math.abs(cur.x - def.x) > eps ||
+    Math.abs(cur.y - def.y) > eps ||
+    Math.abs(cur.z - def.z) > eps;
+
+  for (const rec of townContext.builtinEditables) {
+    const obj = rec.object;
+    const def = rec.defaultTransform;
+    const pos = { x: round3(obj.position.x), y: round3(obj.position.y), z: round3(obj.position.z) };
+    const rot = { x: round3(obj.rotation.x), y: round3(obj.rotation.y), z: round3(obj.rotation.z) };
+    const scl = { x: round3(obj.scale.x), y: round3(obj.scale.y), z: round3(obj.scale.z) };
+
+    const modified =
+      rec.deleted ||
+      vecChanged(pos, def.position) ||
+      vecChanged(rot, def.rotation) ||
+      vecChanged(scl, def.scale);
+
+    if (modified) {
+      out[rec.id] = {
+        position: pos,
+        rotation: rot,
+        scale: scl,
+        ...(rec.deleted ? { deleted: true } : {})
+      };
+    }
+  }
+  return out;
+}
+
+export function resetAllBuiltins() {
+  applyBuiltinOverrides({});
+}
+
+/* =========================================================
+   Subdivided Watertight Sculptable Plateau Builder +
+   Cities: Skylines-Style 3D Drag-to-Bend Terrain Sculptor
+   ========================================================= */
+
+function ensureClockwiseXZ(points) {
+  let area2 = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [x0, z0] = points[i];
+    const [x1, z1] = points[(i + 1) % points.length];
+    area2 += x0 * z1 - x1 * z0;
+  }
+  return area2 < 0 ? [...points].reverse() : points;
+}
+
+function pointInPolyXZ(px, pz, pts) {
+  let inside = false;
+  const n = pts.length;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const [xi, zi] = pts[i];
+    const [xj, zj] = pts[j];
+    const intersect =
+      (zi > pz) !== (zj > pz) &&
+      px < ((xj - xi) * (pz - zi)) / ((zj - zi) || 1e-6) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function closestPointOnPolyXZ(px, pz, pts) {
+  let bestD2 = Infinity;
+  let bestX = px;
+  let bestZ = pz;
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[(i + 1) % n];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const l2 = dx * dx + dz * dz;
+    const t = l2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
+    const cx = ax + t * dx;
+    const cz = az + t * dz;
+    const d2 = (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bestX = cx;
+      bestZ = cz;
+    }
+  }
+  return [bestX, bestZ];
+}
+
+function registerSculptableMesh(id, mesh, { yWeights = null, yLocked = false, planarUVTile = 0 } = {}) {
+  const posAttr = mesh.geometry?.attributes?.position;
+  if (!posAttr) return null;
+
+  const basePositions = new Float32Array(posAttr.array.length);
+  basePositions.set(posAttr.array);
+
+  const entry = {
+    id,
+    mesh,
+    basePositions,
+    yWeights, // Optional Float32Array [0..1] per vertex so deep cliff bottoms stay anchored underwater
+    yLocked,  // True for shoreline foam so Bend Coast shifts XZ while keeping foam on ocean surface
+    planarUVTile,
+    dirty: false
+  };
+
+  const idx = townContext.sculptMeshes.findIndex((s) => s.id === id);
+  if (idx >= 0) {
+    townContext.sculptMeshes[idx] = entry;
+  } else {
+    townContext.sculptMeshes.push(entry);
+  }
+  return entry;
+}
+
+/**
+ * Builds an indexed, watertight, subdivided plateau (top grass grid + overhanging lip +
+ * multi-tier faceted rock cliff wall) supporting smooth Cities: Skylines sculpting at 60 FPS.
+ */
+function buildSculptablePlateauMeshes(pointsXZ, evalTopY, bottomY, grassMat, cliffMat, {
+  id = 'plateau',
+  name = 'sculptable-plateau',
+  gridStep = 3.0,
+  segLen = 3.0,
+  capThickness = 0.68,
+  overhang = 0.55,
+  flare = 0.085,
+  seed = 1
+} = {}) {
+  const ordered = ensureClockwiseXZ(pointsXZ);
+  const pts = subdividePolygon(ordered, segLen);
+  const n = pts.length;
+
+  let cx = 0;
+  let cz = 0;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  pts.forEach(([x, z]) => {
+    cx += x;
+    cz += z;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  });
+  cx /= n;
+  cz /= n;
+
+  // --- 1. Indexed Subdivided Top Grass Surface + Overhanging Grass Rim ---
+  const cols = Math.max(4, Math.ceil((maxX - minX) / gridStep));
+  const rows = Math.max(4, Math.ceil((maxZ - minZ) / gridStep));
+  const dxGrid = (maxX - minX) / cols;
+  const dzGrid = (maxZ - minZ) / rows;
+
+  const grassVerts = [];
+  const grassIndices = [];
+  const vertIndexMap = new Map();
+
+  function getGridVertex(r, c) {
+    const key = `${r},${c}`;
+    if (vertIndexMap.has(key)) return vertIndexMap.get(key);
+    let gx = minX + c * dxGrid;
+    let gz = minZ + r * dzGrid;
+    if (!pointInPolyXZ(gx, gz, pts)) {
+      [gx, gz] = closestPointOnPolyXZ(gx, gz, pts);
+    }
+    const gy = evalTopY(gx, gz);
+    const vIdx = grassVerts.length / 3;
+    grassVerts.push(gx, gy, gz);
+    vertIndexMap.set(key, vIdx);
+    return vIdx;
+  }
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x0 = minX + c * dxGrid;
+      const x1 = x0 + dxGrid;
+      const z0 = minZ + r * dzGrid;
+      const z1 = z0 + dzGrid;
+      const mx = (x0 + x1) * 0.5;
+      const mz = (z0 + z1) * 0.5;
+      if (
+        pointInPolyXZ(mx, mz, pts) ||
+        pointInPolyXZ(x0, z0, pts) ||
+        pointInPolyXZ(x1, z0, pts) ||
+        pointInPolyXZ(x0, z1, pts) ||
+        pointInPolyXZ(x1, z1, pts)
+      ) {
+        const i00 = getGridVertex(r, c);
+        const i10 = getGridVertex(r, c + 1);
+        const i01 = getGridVertex(r + 1, c);
+        const i11 = getGridVertex(r + 1, c + 1);
+        grassIndices.push(i00, i01, i10, i10, i01, i11);
+      }
+    }
+  }
+
+  // Add indexed overhanging grass lip rings (inner perimeter, outer overhang top, outer lip bottom)
+  const rimInnerStart = grassVerts.length / 3;
+  const ringMeta = pts.map(([x, z]) => {
+    const dx = x - cx;
+    const dz = z - cz;
+    const dist = Math.hypot(dx, dz) || 1;
+    const ox = x + (dx / dist) * overhang;
+    const oz = z + (dz / dist) * overhang;
+    const ty = evalTopY(x, z);
+    return { x, z, ox, oz, ty, botY: ty - capThickness };
+  });
+
+  ringMeta.forEach((p) => grassVerts.push(p.x, p.ty, p.z));
+  const rimOuterTopStart = grassVerts.length / 3;
+  ringMeta.forEach((p) => grassVerts.push(p.ox, p.ty, p.oz));
+  const rimOuterBotStart = grassVerts.length / 3;
+  ringMeta.forEach((p) => grassVerts.push(p.ox, p.botY, p.oz));
+
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n;
+    const aIn = rimInnerStart + i;
+    const bIn = rimInnerStart + next;
+    const aTop = rimOuterTopStart + i;
+    const bTop = rimOuterTopStart + next;
+    const aBot = rimOuterBotStart + i;
+    const bBot = rimOuterBotStart + next;
+
+    // Top overhanging grass bevel (+Y normal)
+    grassIndices.push(aIn, bIn, aTop, bIn, bTop, aTop);
+    // Vertical grass lip fascia (outward normal)
+    grassIndices.push(aTop, bTop, aBot, bTop, bBot, aBot);
+  }
+
+  const grassGeo = new THREE.BufferGeometry();
+  grassGeo.setAttribute('position', new THREE.Float32BufferAttribute(grassVerts, 3));
+  grassGeo.setIndex(grassIndices);
+  grassGeo.computeVertexNormals();
+  applyWorldPlanarUVs(grassGeo, 7.5);
+
+  const grassMesh = new THREE.Mesh(grassGeo, grassMat);
+  grassMesh.castShadow = true;
+  grassMesh.receiveShadow = true;
+  grassMesh.name = name;
+
+  registerSculptableMesh(`${id}_grass`, grassMesh, { planarUVTile: 7.5 });
+
+  // --- 2. Indexed Multi-Tier Faceted Rock Cliff Wall ---
+  const vLevels = 4; // 5 rings (lv = 0..4)
+  const cliffVerts = [];
+  const cliffYWeights = [];
+  const cliffIndices = [];
+
+  for (let lv = 0; lv <= vLevels; lv++) {
+    const tDepth = lv / vLevels; // 0 at top under grass, 1 at deep ocean floor
+    const yWeight = Math.max(0, 1 - tDepth); // Anchors underwater floor at bottomY during vertical sculpt
+    for (let i = 0; i < n; i++) {
+      const p = ringMeta[i];
+      const py = THREE.MathUtils.lerp(p.botY + 0.14, bottomY, tDepth);
+      const dx = p.x - cx;
+      const dz = p.z - cz;
+      const dist = Math.hypot(dx, dz) || 1;
+      const flareMul = 1 + tDepth * flare;
+      const crag =
+        (Math.sin(p.x * 0.24 + py * 0.62 + seed * 3.1) * 0.52 +
+          Math.cos(p.z * 0.22 - py * 0.52 + seed * 1.8) * 0.52) *
+        (0.28 + tDepth * 0.72);
+      const nx = cx + dx * flareMul + (dx / dist) * crag;
+      const nz = cz + dz * flareMul + (dz / dist) * crag;
+      cliffVerts.push(nx, py, nz);
+      cliffYWeights.push(yWeight);
+    }
+  }
+
+  for (let lv = 0; lv < vLevels; lv++) {
+    const rowA = lv * n;
+    const rowB = (lv + 1) * n;
+    for (let i = 0; i < n; i++) {
+      const next = (i + 1) % n;
+      const a0 = rowA + i;
+      const b0 = rowA + next;
+      const a1 = rowB + i;
+      const b1 = rowB + next;
+      cliffIndices.push(a0, b0, a1, b0, b1, a1);
+    }
+  }
+
+  const cliffGeo = new THREE.BufferGeometry();
+  cliffGeo.setAttribute('position', new THREE.Float32BufferAttribute(cliffVerts, 3));
+  cliffGeo.setIndex(cliffIndices);
+  cliffGeo.computeVertexNormals();
+
+  const cliffMesh = new THREE.Mesh(cliffGeo, cliffMat);
+  cliffMesh.castShadow = true;
+  cliffMesh.receiveShadow = true;
+  cliffMesh.name = `${name}-cliff`;
+
+  registerSculptableMesh(`${id}_cliff`, cliffMesh, {
+    yWeights: new Float32Array(cliffYWeights)
+  });
+
+  return { grassMesh, cliffMesh };
+}
+
+const _sculptWorldPt = new THREE.Vector3();
+const _sculptLocalPt = new THREE.Vector3();
+const _sculptLocalDrag = new THREE.Vector3();
+const _sculptInvMat = new THREE.Matrix4();
+const _sculptWorldCenter = new THREE.Vector3();
+const _sculptTestBox = new THREE.Box3();
+const _sculptTestSphere = new THREE.Sphere();
+
+/**
+ * Applies a live 3D brush sculpt step across all overlapping terrain meshes.
+ * Supports: 'raise', 'lower', 'smooth', 'flatten', 'bend' (Coast / Expand).
+ */
+export function sculptTerrainAt({
+  mode = 'raise',
+  worldPoint,
+  dragDeltaXZ = null,
+  radius = 7.0,
+  strength = 0.6,
+  flattenTargetY = null
+} = {}) {
+  if (!worldPoint || mode === 'off') return false;
+
+  const r = THREE.MathUtils.clamp(Number(radius) || 7.0, 1.5, 24.0);
+  const str = THREE.MathUtils.clamp(Number(strength) || 0.6, 0.05, 2.0);
+  const rSq = r * r;
+  let anyModified = false;
+
+  _sculptWorldPt.set(worldPoint.x, worldPoint.y, worldPoint.z);
+
+  // For Smooth mode, compute one shared average world Y inside the brush across all grass caps
+  let smoothAvgWorldY = worldPoint.y;
+  if (mode === 'smooth') {
+    let sumY = 0;
+    let sumW = 0;
+    const tmpV = new THREE.Vector3();
+    for (const entry of townContext.sculptMeshes) {
+      if (entry.yLocked || entry.yWeights) continue; // Sample top grass surfaces for clean smoothing
+      const mesh = entry.mesh;
+      if (!mesh.visible) continue;
+      mesh.updateMatrixWorld(true);
+      const pos = mesh.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        tmpV.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+        const dx = tmpV.x - _sculptWorldPt.x;
+        const dz = tmpV.z - _sculptWorldPt.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < rSq) {
+          const w = 1 - Math.sqrt(dSq) / r;
+          sumY += tmpV.y * w;
+          sumW += w;
+        }
+      }
+    }
+    if (sumW > 0.0001) {
+      smoothAvgWorldY = sumY / sumW;
+    }
+  }
+
+  for (const entry of townContext.sculptMeshes) {
+    const mesh = entry.mesh;
+    if (!mesh.visible) continue;
+    if (entry.yLocked && mode !== 'bend') continue;
+
+    mesh.updateMatrixWorld(true);
+
+    // Quick bounding-sphere reject in world space
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    _sculptTestBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+    _sculptTestBox.getBoundingSphere(_sculptTestSphere);
+    const centerDistXZ = Math.hypot(
+      _sculptTestSphere.center.x - _sculptWorldPt.x,
+      _sculptTestSphere.center.z - _sculptWorldPt.z
+    );
+    if (centerDistXZ > _sculptTestSphere.radius + r + 2.0) continue;
+
+    _sculptInvMat.copy(mesh.matrixWorld).invert();
+    _sculptLocalPt.copy(_sculptWorldPt).applyMatrix4(_sculptInvMat);
+
+    // Compute local flatten / smooth target Y
+    let localTargetY = _sculptLocalPt.y;
+    if (mode === 'flatten' && Number.isFinite(flattenTargetY)) {
+      const targetWorld = new THREE.Vector3(_sculptWorldPt.x, flattenTargetY, _sculptWorldPt.z);
+      localTargetY = targetWorld.applyMatrix4(_sculptInvMat).y;
+    } else if (mode === 'smooth') {
+      const targetWorld = new THREE.Vector3(_sculptWorldPt.x, smoothAvgWorldY, _sculptWorldPt.z);
+      localTargetY = targetWorld.applyMatrix4(_sculptInvMat).y;
+    }
+
+    // Compute local drag vector for Bend Coast / Expand
+    if (mode === 'bend') {
+      const dLen = dragDeltaXZ ? Math.hypot(dragDeltaXZ.x, dragDeltaXZ.z) : 0;
+      let wx = 0;
+      let wz = 0;
+      if (dLen > 0.005) {
+        wx = dragDeltaXZ.x;
+        wz = dragDeltaXZ.z;
+      } else {
+        // Gentle radial outward expansion from island center when clicking/holding without moving
+        const outLen = Math.hypot(_sculptWorldPt.x, _sculptWorldPt.z) || 1;
+        wx = (_sculptWorldPt.x / outLen) * 0.25 * str;
+        wz = (_sculptWorldPt.z / outLen) * 0.25 * str;
+      }
+      _sculptLocalDrag.set(wx, 0, wz).transformDirection(_sculptInvMat);
+      const dragMag = Math.hypot(wx, wz);
+      _sculptLocalDrag.multiplyScalar(dragMag);
+    }
+
+    const pos = mesh.geometry.attributes.position;
+    const uv = entry.planarUVTile > 0 ? mesh.geometry.attributes.uv : null;
+    let meshChanged = false;
+
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+
+      const dx = vx - _sculptLocalPt.x;
+      const dz = vz - _sculptLocalPt.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq >= rSq) continue;
+
+      const dist = Math.sqrt(dSq);
+      // Smooth cosine bell falloff (1 at brush center -> 0 at edge)
+      const falloff = 0.5 * (1 + Math.cos((Math.PI * dist) / r));
+
+      if (mode === 'bend') {
+        const bendFactor = THREE.MathUtils.clamp(str * 0.95, 0.15, 1.6);
+        const nx = vx + _sculptLocalDrag.x * falloff * bendFactor;
+        const nz = vz + _sculptLocalDrag.z * falloff * bendFactor;
+        pos.setX(i, nx);
+        pos.setZ(i, nz);
+        if (uv) {
+          uv.setXY(i, nx / entry.planarUVTile, nz / entry.planarUVTile);
+        }
+        meshChanged = true;
+      } else {
+        const yW = entry.yWeights ? entry.yWeights[i] : 1.0;
+        if (yW <= 0.001) continue;
+
+        let ny = vy;
+        if (mode === 'raise') {
+          ny = vy + str * 0.26 * falloff * yW;
+        } else if (mode === 'lower') {
+          ny = vy - str * 0.26 * falloff * yW;
+        } else if (mode === 'flatten') {
+          const blend = THREE.MathUtils.clamp(str * 0.34 * falloff * yW, 0, 1);
+          ny = THREE.MathUtils.lerp(vy, localTargetY, blend);
+        } else if (mode === 'smooth') {
+          const blend = THREE.MathUtils.clamp(str * 0.28 * falloff * yW, 0, 1);
+          ny = THREE.MathUtils.lerp(vy, localTargetY, blend);
+        }
+
+        // Clamp vertical height to safe playable range
+        ny = THREE.MathUtils.clamp(ny, -5.5, 24.0);
+        if (Math.abs(ny - vy) > 0.0001) {
+          pos.setY(i, ny);
+          meshChanged = true;
+        }
+      }
+    }
+
+    if (meshChanged) {
+      pos.needsUpdate = true;
+      if (uv) uv.needsUpdate = true;
+      entry.dirty = true;
+      anyModified = true;
+    }
+  }
+
+  return anyModified;
+}
+
+export function finalizeSculptStroke() {
+  for (const entry of townContext.sculptMeshes) {
+    if (!entry.dirty) continue;
+    entry.mesh.geometry.computeVertexNormals();
+    entry.mesh.geometry.computeBoundingBox();
+    entry.mesh.geometry.computeBoundingSphere();
+    entry.dirty = false;
+  }
+}
+
+export function getTerrainSculptData() {
+  const QUANT = 100; // 0.01 world-unit quantization
+  const meshes = {};
+
+  for (const entry of townContext.sculptMeshes) {
+    const pos = entry.mesh.geometry.attributes.position.array;
+    const base = entry.basePositions;
+    const deltas = [];
+
+    for (let v = 0; v < pos.length / 3; v++) {
+      const i3 = v * 3;
+      const qx = Math.round((pos[i3] - base[i3]) * QUANT);
+      const qy = Math.round((pos[i3 + 1] - base[i3 + 1]) * QUANT);
+      const qz = Math.round((pos[i3 + 2] - base[i3 + 2]) * QUANT);
+      if (qx !== 0 || qy !== 0 || qz !== 0) {
+        deltas.push(v, qx, qy, qz);
+      }
+    }
+
+    if (deltas.length > 0) {
+      meshes[entry.id] = deltas;
+    }
+  }
+
+  return { version: 1, quant: QUANT, meshes };
+}
+
+export function applyTerrainSculptData(data) {
+  const quant = Number(data?.quant) > 0 ? Number(data.quant) : 100;
+  const map = data?.meshes && typeof data.meshes === 'object' ? data.meshes : {};
+
+  for (const entry of townContext.sculptMeshes) {
+    const posAttr = entry.mesh.geometry.attributes.position;
+    const pos = posAttr.array;
+    const base = entry.basePositions;
+    const uv = entry.planarUVTile > 0 ? entry.mesh.geometry.attributes.uv : null;
+
+    // Reset to clean base positions first
+    pos.set(base);
+
+    const deltas = map[entry.id];
+    if (Array.isArray(deltas) && deltas.length >= 4) {
+      for (let k = 0; k <= deltas.length - 4; k += 4) {
+        const vIdx = deltas[k];
+        const i3 = vIdx * 3;
+        if (i3 < 0 || i3 + 2 >= pos.length) continue;
+        pos[i3] = base[i3] + deltas[k + 1] / quant;
+        pos[i3 + 1] = base[i3 + 1] + deltas[k + 2] / quant;
+        pos[i3 + 2] = base[i3 + 2] + deltas[k + 3] / quant;
+      }
+    }
+
+    if (uv) {
+      for (let v = 0; v < posAttr.count; v++) {
+        const i3 = v * 3;
+        uv.setXY(v, pos[i3] / entry.planarUVTile, pos[i3 + 2] / entry.planarUVTile);
+      }
+      uv.needsUpdate = true;
+    }
+
+    posAttr.needsUpdate = true;
+    entry.mesh.geometry.computeVertexNormals();
+    entry.mesh.geometry.computeBoundingBox();
+    entry.mesh.geometry.computeBoundingSphere();
+    entry.dirty = false;
+  }
+}
+
+export function resetTerrainSculpt() {
+  applyTerrainSculptData({ version: 1, quant: 100, meshes: {} });
+}
+
 /* =========================================================
    Saturated Azure Sky Dome & Sparkling 600x600 Ocean
    ========================================================= */
@@ -794,26 +1492,32 @@ function createIslandGeography(groundMeshes) {
     overhang = 0.55,
     capThickness = 0.65,
     flare = 0.085,
+    gridStep = 3.0,
+    segLen = 3.0,
     isGround = true
   } = {}) {
-    const cliff = new THREE.Mesh(
-      createOrganicCliffGeometry(pointsXZ, topY - capThickness * 0.72, bottomY, seed, flare),
-      cliffMat
+    const sculptId = (name || `plateau_${seed}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const { grassMesh, cliffMesh } = buildSculptablePlateauMeshes(
+      pointsXZ,
+      () => topY,
+      bottomY,
+      grassMat,
+      cliffMat,
+      {
+        id: sculptId,
+        name: name || sculptId,
+        gridStep,
+        segLen,
+        capThickness,
+        overhang,
+        flare,
+        seed
+      }
     );
-    cliff.castShadow = true;
-    cliff.receiveShadow = true;
-    targetParent.add(cliff);
-
-    const cap = new THREE.Mesh(
-      createOverhangingGrassCap(pointsXZ, topY, capThickness, overhang),
-      grassMat
-    );
-    cap.castShadow = true;
-    cap.receiveShadow = true;
-    if (name) cap.name = name;
-    targetParent.add(cap);
-    if (isGround) groundMeshes.push(cap);
-    return cap;
+    targetParent.add(cliffMesh);
+    targetParent.add(grassMesh);
+    if (isGround) groundMeshes.push(grassMesh);
+    return grassMesh;
   }
 
   // Save references to terrain materials so live surface texture swaps update every zone immediately
@@ -937,7 +1641,8 @@ function createIslandGeography(groundMeshes) {
   });
 
   // Recessed West Stone Tunnel Portal at (-32, 8.5, -25) opening East (+X)
-  buildTunnelPortal(northParent, mats, { x: -32, y: 8.5, z: -25, facing: 1 });
+  const westTunnel = buildTunnelPortal(northParent, mats, { x: -32, y: 8.5, z: -25, facing: 1 });
+  registerBuiltinEditable('struct_tunnel_west', 'West Stone Tunnel Portal', westTunnel);
 
   // Stone ballast bed along z = -25 from West Tunnel (-32) to Viaduct Start (6)
   addBox(northParent, 38.4, 0.14, 3.8, -13, 8.58, -25, mats.viaductTrim, {
@@ -946,17 +1651,18 @@ function createIslandGeography(groundMeshes) {
     castShadow: false
   });
 
-  // Platform safety railing south of tracks
-  buildSafetyRailing(northParent, mats.woodBeam, {
+  // Platform safety railing south of tracks [Editable Structure]
+  const stationRailing = buildSafetyRailing(null, mats.woodBeam, {
     startX: -27,
     endX: 4.5,
     y: 8.5,
     z: -21.8,
     posts: 11
   });
+  wrapAsPivotBuiltin(northParent, 'struct_station_railing', 'Station Safety Railing', stationRailing);
 
-  // Grand 3-Arch Stone Viaduct at Y = 8.5 spanning river gorge (x: 6..26.5, z: -25)
-  buildGrandThreeArchViaduct(northParent, groundMeshes, mats, {
+  // Grand 3-Arch Stone Viaduct at Y = 8.5 spanning river gorge [Editable Structure]
+  const viaductGroup = buildGrandThreeArchViaduct(null, groundMeshes, mats, {
     startX: 6.0,
     endX: 26.5,
     z: -25.0,
@@ -964,6 +1670,7 @@ function createIslandGeography(groundMeshes) {
     baseY: -0.75,
     width: 4.8
   });
+  wrapAsPivotBuiltin(northParent, 'struct_stone_viaduct', '3-Arch Stone Viaduct', viaductGroup);
 
   /* -------------------------------------------------------
      ZONE 2 — East Side Coherent Smooth Slope:
@@ -981,27 +1688,34 @@ function createIslandGeography(groundMeshes) {
     [40.5, 2.0], [36.5, 13.0], [27.0, 14.5], [22.2, 10.5],
     [22.5, -2.0], [23.8, -16.5], [26.3, -22.0], [26.3, -28.0]
   ];
-  const { group: slopedHillGroup, grassMesh: slopedHillGrass } = buildSlopedHillsideMesh(
+  const { grassMesh: slopedHillGrass, cliffMesh: slopedHillCliff } = buildSculptablePlateauMeshes(
     eastHillSlopePoly,
     evaluateEastSlopeY,
     -5.0,
     mats.lushGrass,
     mats.cliffLight,
     {
+      id: 'east_sakura_sloped_hill',
       name: 'east-sakura-sloped-hill',
-      segLen: 2.8,
+      gridStep: 2.6,
+      segLen: 2.6,
       capThickness: 0.72,
       overhang: 0.55,
+      flare: 0.085,
       seed: 6
     }
   );
-  eastSlopeParent.add(slopedHillGroup);
+  eastSlopeParent.add(slopedHillCliff);
+  eastSlopeParent.add(slopedHillGrass);
   groundMeshes.push(slopedHillGrass);
 
   // Matching East Stone Tunnel Portal at (26.5, 8.5, -25) opening West (-X) under the Y = 11.5 East Hill crest
-  buildTunnelPortal(eastSlopeParent, mats, { x: 26.5, y: 8.5, z: -25, facing: -1 });
+  const eastTunnel = buildTunnelPortal(eastSlopeParent, mats, { x: 26.5, y: 8.5, z: -25, facing: -1 });
+  registerBuiltinEditable('struct_tunnel_east', 'East Stone Tunnel Portal', eastTunnel);
 
-  // Stone stepping-stones embedded directly into the smooth sloped hillside (Y = 11.5 -> Y = 1.2)
+  // Stone stepping-stones embedded directly into the smooth sloped hillside [Editable Structure]
+  const eastStepsGroup = new THREE.Group();
+  eastStepsGroup.name = 'east-slope-stepping-stones';
   const steppingStoneCount = 18;
   for (let i = 0; i < steppingStoneCount; i++) {
     const t = (i + 0.5) / steppingStoneCount;
@@ -1019,9 +1733,10 @@ function createIslandGeography(groundMeshes) {
     stone.castShadow = true;
     stone.receiveShadow = true;
     stone.name = `east-slope-stepping-stone-${i + 1}`;
-    eastSlopeParent.add(stone);
+    eastStepsGroup.add(stone);
     groundMeshes.push(stone);
   }
+  wrapAsPivotBuiltin(eastSlopeParent, 'struct_east_stepping_stones', 'East Hill Stepping-Stones', eastStepsGroup);
 
   // South-East Harbor Headland Terrace (Y = 1.2) [Editable Zone: seHeadland]
   const seHeadlandZone = createEditableZoneGroup('seHeadland');
@@ -1040,15 +1755,18 @@ function createIslandGeography(groundMeshes) {
     flare: 0.085
   });
 
-  // Gentle stone steps descending from SE Headland (Y = 1.2) down to the River Footbridge bank (Y = 0.0)
+  // Gentle stone steps descending from SE Headland (Y = 1.2) down to River Footbridge bank [Editable Structure]
+  const headlandStepsGroup = new THREE.Group();
+  headlandStepsGroup.name = 'headland-bridge-stairs';
   for (let i = 0; i < 4; i++) {
     const stepTop = 1.2 * (1 - (i + 1) / 4);
     if (stepTop <= 0.05) continue;
-    addBox(seHeadlandParent, 3.0, stepTop, 0.95, 22.8, stepTop, 11.2 - i * 0.65, mats.plazaMid, {
+    addBox(headlandStepsGroup, 3.0, stepTop, 0.95, 22.8, stepTop, 11.2 - i * 0.65, mats.plazaMid, {
       name: `headland-bridge-step-${i + 1}`,
       isGround: true
     });
   }
+  wrapAsPivotBuiltin(seHeadlandParent, 'struct_stairs_headland', 'Headland Stone Steps', headlandStepsGroup);
 
   /* -------------------------------------------------------
      ZONE 3 — Mid-Left Market Terrace (Y = 4.5) [Editable Zone: marketTerrace]
@@ -1080,56 +1798,60 @@ function createIslandGeography(groundMeshes) {
     uvTileSize: 4.0
   });
 
-  // Multi-flight walled stone staircase descending East from Market Terrace (Y = 4.5 -> Y = 0) to Center Plaza
-  // Upper flight (Y = 4.5 -> 2.25), mid-landing (Y = 2.25), lower flight (Y = 2.25 -> 0)
+  // Multi-flight walled stone staircase descending East from Market Terrace to Center Plaza [Editable Structure]
+  const marketPlazaStairs = new THREE.Group();
+  marketPlazaStairs.name = 'stairs-market-to-plaza';
   const upperFlightSteps = 5;
   for (let i = 0; i < upperFlightSteps; i++) {
     const stepTop = 4.5 - ((i + 1) / upperFlightSteps) * 2.25;
     const sx = -19.6 + i * 0.52;
-    addBox(island, 0.58, stepTop, 4.4, sx, stepTop, -5.0, mats.plazaLight, {
+    addBox(marketPlazaStairs, 0.58, stepTop, 4.4, sx, stepTop, -5.0, mats.plazaLight, {
       name: `market-plaza-upper-step-${i + 1}`,
       isGround: true
     });
     const wallTop = stepTop + 0.68;
-    addBox(island, 0.62, wallTop, 0.45, sx, wallTop, -7.45, mats.viaductStone);
-    addBox(island, 0.62, wallTop, 0.45, sx, wallTop, -2.55, mats.viaductStone);
+    addBox(marketPlazaStairs, 0.62, wallTop, 0.45, sx, wallTop, -7.45, mats.viaductStone);
+    addBox(marketPlazaStairs, 0.62, wallTop, 0.45, sx, wallTop, -2.55, mats.viaductStone);
   }
 
-  // Mid-flight stone landing at Y = 2.25
-  addBox(island, 2.2, 2.25, 4.4, -16.1, 2.25, -5.0, mats.plazaWarm, {
+  addBox(marketPlazaStairs, 2.2, 2.25, 4.4, -16.1, 2.25, -5.0, mats.plazaWarm, {
     name: 'market-plaza-landing',
     isGround: true
   });
-  addBox(island, 2.25, 2.93, 0.45, -16.1, 2.93, -7.45, mats.viaductStone);
-  addBox(island, 2.25, 2.93, 0.45, -16.1, 2.93, -2.55, mats.viaductStone);
+  addBox(marketPlazaStairs, 2.25, 2.93, 0.45, -16.1, 2.93, -7.45, mats.viaductStone);
+  addBox(marketPlazaStairs, 2.25, 2.93, 0.45, -16.1, 2.93, -2.55, mats.viaductStone);
 
   const lowerFlightSteps = 5;
   for (let i = 0; i < lowerFlightSteps; i++) {
     const stepTop = 2.25 * (1 - (i + 1) / lowerFlightSteps);
     const sx = -14.7 + i * 0.52;
     if (stepTop > 0.05) {
-      addBox(island, 0.58, stepTop, 4.4, sx, stepTop, -5.0, mats.plazaLight, {
+      addBox(marketPlazaStairs, 0.58, stepTop, 4.4, sx, stepTop, -5.0, mats.plazaLight, {
         name: `market-plaza-lower-step-${i + 1}`,
         isGround: true
       });
     }
     const wallTop = Math.max(0.68, stepTop + 0.68);
-    addBox(island, 0.62, wallTop, 0.45, sx, wallTop, -7.45, mats.viaductStone);
-    addBox(island, 0.62, wallTop, 0.45, sx, wallTop, -2.55, mats.viaductStone);
+    addBox(marketPlazaStairs, 0.62, wallTop, 0.45, sx, wallTop, -7.45, mats.viaductStone);
+    addBox(marketPlazaStairs, 0.62, wallTop, 0.45, sx, wallTop, -2.55, mats.viaductStone);
   }
+  wrapAsPivotBuiltin(island, 'struct_stairs_market_plaza', 'Market-to-Plaza Stone Stairs', marketPlazaStairs);
 
-  // Safe stone stairs + wooden railing climbing North from Market Terrace (Y = 4.5 -> Y = 8.5) to Station Terrace
+  // Safe stone stairs + wooden railing climbing North from Market Terrace to Station Terrace [Editable Structure]
+  const marketStationStairs = new THREE.Group();
+  marketStationStairs.name = 'stairs-market-to-station';
   const marketStationSteps = 9;
   for (let i = 0; i < marketStationSteps; i++) {
     const stepTop = 4.5 + ((i + 1) / marketStationSteps) * 4.0;
     const sz = -15.1 - i * 0.42;
-    addBox(island, 3.4, stepTop, 0.48, -24.5, stepTop, sz, mats.plazaLight, {
+    addBox(marketStationStairs, 3.4, stepTop, 0.48, -24.5, stepTop, sz, mats.plazaLight, {
       name: `market-station-step-${i + 1}`,
       isGround: true
     });
-    addBox(island, 0.22, 0.85, 0.22, -26.1, stepTop + 0.85, sz, mats.woodBeam);
-    addBox(island, 0.22, 0.85, 0.22, -22.9, stepTop + 0.85, sz, mats.woodBeam);
+    addBox(marketStationStairs, 0.22, 0.85, 0.22, -26.1, stepTop + 0.85, sz, mats.woodBeam);
+    addBox(marketStationStairs, 0.22, 0.85, 0.22, -22.9, stepTop + 0.85, sz, mats.woodBeam);
   }
+  wrapAsPivotBuiltin(island, 'struct_stairs_market_station', 'Market-to-Station Stone Stairs', marketStationStairs);
 
   /* -------------------------------------------------------
      ZONE 4 — Grand Center Cobblestone Plaza (Y = 0) & SW Farm Valley [Editable Zone: farmValley]
@@ -1166,19 +1888,22 @@ function createIslandGeography(groundMeshes) {
   // Textured stone/cobblestone road network at Y = 0.075 (cleanly above plaza inlays, zero z-fighting)
   buildTexturedTownRoads(island, groundMeshes);
 
-  // Grand multi-flight walled staircase climbing North from Center Plaza (Y = 0 -> Y = 8.5) to NW Station Ridge
+  // Grand multi-flight walled staircase climbing North from Center Plaza to NW Station Ridge [Editable Structure]
+  const plazaStationStairs = new THREE.Group();
+  plazaStationStairs.name = 'stairs-plaza-to-station';
   const plazaStationSteps = 16;
   for (let i = 0; i < plazaStationSteps; i++) {
     const stepTop = ((i + 1) / plazaStationSteps) * 8.5;
     const sz = -11.8 - i * 0.42;
-    addBox(island, 4.8, stepTop, 0.5, -6.0, stepTop, sz, mats.plazaLight, {
+    addBox(plazaStationStairs, 4.8, stepTop, 0.5, -6.0, stepTop, sz, mats.plazaLight, {
       name: `plaza-station-step-${i + 1}`,
       isGround: true
     });
     const wallTop = stepTop + 0.68;
-    addBox(island, 0.45, wallTop, 0.54, -8.65, wallTop, sz, mats.viaductStone);
-    addBox(island, 0.45, wallTop, 0.54, -3.35, wallTop, sz, mats.viaductStone);
+    addBox(plazaStationStairs, 0.45, wallTop, 0.54, -8.65, wallTop, sz, mats.viaductStone);
+    addBox(plazaStationStairs, 0.45, wallTop, 0.54, -3.35, wallTop, sz, mats.viaductStone);
   }
+  wrapAsPivotBuiltin(island, 'struct_stairs_plaza_station', 'Plaza-to-Station Stone Stairs', plazaStationStairs);
 
   // South-West Farm Valley (Y = 0) [Editable Zone: farmValley]
   const farmZone = createEditableZoneGroup('farmValley');
@@ -1205,7 +1930,8 @@ function createIslandGeography(groundMeshes) {
     isGround: true,
     castShadow: false
   });
-  buildWoodenFarmGate(island, mats, { x: -17.2, y: 0.0, z: 11.2 });
+  const farmGate = buildWoodenFarmGate(island, mats, { x: -17.2, y: 0.0, z: 11.2 });
+  registerBuiltinEditable('struct_farm_gate', 'Wooden Farm Gate', farmGate);
 
   // Exposed tree roots clinging along South-West farm cliff edge
   addExposedCliffRoots(island, mats.rootWood);
@@ -1700,7 +2426,7 @@ function buildGrandThreeArchViaduct(parent, groundMeshes, mats, { startX, endX, 
     }
   }
 
-  parent.add(viaduct);
+  if (parent) parent.add(viaduct);
   return viaduct;
 }
 
@@ -1725,7 +2451,8 @@ function buildSafetyRailing(parent, woodMat, { startX, endX, y, z, posts = 10 })
     post.castShadow = true;
     group.add(post);
   }
-  parent.add(group);
+  if (parent) parent.add(group);
+  return group;
 }
 
 function buildWoodenFarmGate(parent, mats, { x, y, z }) {
@@ -1761,6 +2488,7 @@ function buildWoodenFarmGate(parent, mats, { x, y, z }) {
   });
 
   parent.add(gate);
+  return gate;
 }
 
 /* =========================================================
@@ -1929,10 +2657,11 @@ function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
     }
 
     river.add(bridge);
+    return bridge;
   }
 
-  // Bridge 1 (Upper North Arched Wooden Footbridge): connects Plaza east edge to East Hill stepping stones
-  addArchedFootbridge({
+  // Bridge 1 (Upper North Arched Wooden Footbridge) [Editable Structure]
+  const upperBridge = addArchedFootbridge({
     name: 'river-footbridge-upper',
     x: 18.6,
     y: 0.55,
@@ -1942,6 +2671,7 @@ function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
     archHeight: 0.72,
     rotY: -0.05
   });
+  registerBuiltinEditable('struct_bridge_upper', 'Upper Wooden River Bridge', upperBridge);
 
   // Cobblestone walkway linking SE Plaza corner (z=14) cleanly to the lower harbor bridge west abutment (z=23.5)
   const sePlazaWalkway = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 10.6), mats.plazaMid);
@@ -1952,9 +2682,8 @@ function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
   river.add(sePlazaWalkway);
   groundMeshes.push(sePlazaWalkway);
 
-  // Bridge 2 (Lower Grand Arched Wooden Bridge): spans from SE Plaza bank across the river waterfall mouth
-  // straight into the wooden harbor boardwalk ramp (zero gap, no cliff climb)
-  addArchedFootbridge({
+  // Bridge 2 (Lower Grand Arched Wooden Bridge) [Editable Structure]
+  const lowerBridge = addArchedFootbridge({
     name: 'river-footbridge-lower',
     x: 17.3,
     y: 0.02,
@@ -1964,6 +2693,7 @@ function buildSmoothRiverAndWaterfall(parent, groundMeshes, mats) {
     archHeight: 1.38,
     rotY: -0.05
   });
+  registerBuiltinEditable('struct_bridge_lower', 'Lower Wooden River Bridge', lowerBridge);
 
   // 3. Foamy Animated Waterfall plunging right below the lower wooden bridge into the turquoise harbor cove
   [-1.8, -0.6, 0.6, 1.8].forEach((ox, idx) => {
@@ -2124,7 +2854,7 @@ function buildHarborPier(parent, groundMeshes, mats) {
   dockPostInst.castShadow = true;
   harbor.add(dockPostInst, dockCapInst);
 
-  parent.add(harbor);
+  wrapAsPivotBuiltin(parent, 'struct_harbor_pier', 'Harbor Wooden Pier & Dock', harbor);
 }
 
 /* =========================================================
@@ -2154,12 +2884,17 @@ function addExposedCliffRoots(parent, rootMat) {
 }
 
 function addShorelineFoam(parent, foamMat, westPoly, eastPoly) {
-  [westPoly, eastPoly].forEach((poly) => {
+  [
+    { id: 'foam_west', poly: westPoly },
+    { id: 'foam_east', poly: eastPoly }
+  ].forEach(({ id, poly }) => {
     const ring = new THREE.Mesh(
       createOverhangingGrassCap(poly, -0.6, 0.1, 2.3),
       foamMat
     );
+    ring.name = `shoreline-${id}`;
     parent.add(ring);
+    registerSculptableMesh(id, ring, { yLocked: true });
   });
 }
 
@@ -2403,7 +3138,8 @@ export function initTown(containerId = 'canvas-container') {
   townContext.landmarks = initLandmarks({
     islandGroup,
     terrainGroups: townContext.terrainGroups,
-    evaluateEastSlopeY
+    evaluateEastSlopeY,
+    registerBuiltinEditable
   });
 
   cloudInstanced = createInstancedClouds();
@@ -2420,6 +3156,15 @@ export function initTown(containerId = 'canvas-container') {
 
   townContext.applySurfaceTextures = applySurfaceTextures;
   townContext.getSurfaceTextures = getSurfaceTextures;
+  townContext.sculptTerrainAt = sculptTerrainAt;
+  townContext.finalizeSculptStroke = finalizeSculptStroke;
+  townContext.getTerrainSculptData = getTerrainSculptData;
+  townContext.applyTerrainSculptData = applyTerrainSculptData;
+  townContext.resetTerrainSculpt = resetTerrainSculpt;
+  townContext.getBuiltinEditables = getBuiltinEditables;
+  townContext.applyBuiltinOverrides = applyBuiltinOverrides;
+  townContext.getBuiltinOverrides = getBuiltinOverrides;
+  townContext.resetAllBuiltins = resetAllBuiltins;
   window.SunrailTown = townContext;
   window.__townZones = TOWN_ZONES;
 

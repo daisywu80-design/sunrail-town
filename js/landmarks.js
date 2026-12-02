@@ -22,8 +22,9 @@ const ACTIVE_LANDMARK_GLBS = Object.freeze({
   lighthouse: './assets/landmarks/Lighthouse by Poly by Google - bk72ChfpGo-.glb'
 });
 
-// Editable hero landmark registry exposed to js/editor.js
+// Editable hero landmark registry (mirrors into unified townContext.builtinEditables when registered)
 export const editableLandmarks = [];
+let externalRegisterBuiltin = null;
 
 function round3(n) {
   return Math.round(n * 1000) / 1000;
@@ -33,6 +34,14 @@ function registerEditableLandmark(id, name, object) {
   object.userData.landmarkId = id;
   object.userData.landmarkName = name;
 
+  if (typeof externalRegisterBuiltin === 'function') {
+    const unified = externalRegisterBuiltin(id, name, object, { category: 'landmark' });
+    const existingIdx = editableLandmarks.findIndex((item) => item.id === id);
+    if (existingIdx >= 0) editableLandmarks[existingIdx] = unified;
+    else editableLandmarks.push(unified);
+    return unified;
+  }
+
   const defaultTransform = {
     position: { x: round3(object.position.x), y: round3(object.position.y), z: round3(object.position.z) },
     rotation: { x: round3(object.rotation.x), y: round3(object.rotation.y), z: round3(object.rotation.z) },
@@ -40,13 +49,34 @@ function registerEditableLandmark(id, name, object) {
   };
 
   const existingIdx = editableLandmarks.findIndex((item) => item.id === id);
-  const record = { id, name, object, defaultTransform, deleted: false, isLandmark: true };
+  const record = { id, builtinId: id, name, object, defaultTransform, deleted: false, isBuiltinEditable: true, isLandmark: true };
   if (existingIdx >= 0) {
     editableLandmarks[existingIdx] = record;
   } else {
     editableLandmarks.push(record);
   }
   return record;
+}
+
+function wrapLandmarkPivot(parent, id, name, contentGroup) {
+  contentGroup.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(contentGroup);
+  if (box.isEmpty()) {
+    parent.add(contentGroup);
+    return registerEditableLandmark(id, name, contentGroup);
+  }
+  const center = box.getCenter(new THREE.Vector3());
+  const px = round3(center.x);
+  const py = round3(box.min.y);
+  const pz = round3(center.z);
+
+  const pivot = new THREE.Group();
+  pivot.name = `landmark-pivot-${id}`;
+  pivot.position.set(px, py, pz);
+  contentGroup.position.set(-px, -py, -pz);
+  pivot.add(contentGroup);
+  parent.add(pivot);
+  return registerEditableLandmark(id, name, pivot);
 }
 
 function parseOverrideVec3(val, fallback) {
@@ -580,11 +610,13 @@ function buildHarvestFarmEnsemble(farmParent) {
   // North edge stays clear of the delivery van at (-33.5, 0.055, 17.6) & upper farm buildings
   const soilMat = new THREE.MeshStandardMaterial({ color: PALETTE.soilTilled, roughness: 0.95, flatShading: true });
 
-  // 1) Lush Golden Wheat Field (x: -36.2..-29.4, z: 19.7..37.7)
+  // 1) Lush Golden Wheat Field [Editable Builtin: landmark_farm_wheat]
+  const wheatGroup = new THREE.Group();
+  wheatGroup.name = 'hero-farm-wheat';
   const wheatBed = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.12, 18.0), soilMat);
   wheatBed.position.set(-32.8, 0.08, 28.7);
   wheatBed.receiveShadow = true;
-  farm.add(wheatBed);
+  wheatGroup.add(wheatBed);
 
   const wheatCols = 8;
   const wheatRows = 20;
@@ -612,14 +644,17 @@ function buildHarvestFarmEnsemble(farmParent) {
   }
   wheatInst.castShadow = true;
   wheatInst.receiveShadow = true;
-  farm.add(wheatInst);
+  wheatGroup.add(wheatInst);
   animState.wheatInst = wheatInst;
+  wrapLandmarkPivot(farm, 'landmark_farm_wheat', 'Wheat Crop Bed', wheatGroup);
 
-  // 2) Expanded Pumpkin Patch (x: -28.6..-23.0, z: 22.0..37.6)
+  // 2) Expanded Pumpkin Patch [Editable Builtin: landmark_farm_pumpkins]
+  const pumpkinGroup = new THREE.Group();
+  pumpkinGroup.name = 'hero-farm-pumpkins';
   const pumpBed = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.12, 15.6), soilMat);
   pumpBed.position.set(-25.8, 0.08, 29.8);
   pumpBed.receiveShadow = true;
-  farm.add(pumpBed);
+  pumpkinGroup.add(pumpBed);
 
   const pumpPositions = [
     [-27.6, 23.2], [-25.8, 23.0], [-24.1, 23.3],
@@ -662,15 +697,18 @@ function buildHarvestFarmEnsemble(farmParent) {
   });
   pumpInst.castShadow = true;
   pumpInst.receiveShadow = true;
-  farm.add(pumpInst, stemInst, vineInst);
+  pumpkinGroup.add(pumpInst, stemInst, vineInst);
+  wrapLandmarkPivot(farm, 'landmark_farm_pumpkins', 'Pumpkin Patch', pumpkinGroup);
 
-  // 3) Expanded Veggie Furrow Rows (x: -22.2..-18.8, z: 20.4..37.2)
+  // 3) Expanded Veggie Furrow Rows [Editable Builtin: landmark_farm_veggies]
+  const veggieGroup = new THREE.Group();
+  veggieGroup.name = 'hero-farm-veggies';
   const veggieRows = [-22.0, -20.6, -19.2];
   veggieRows.forEach((vx) => {
     const furrow = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.18, 16.8), soilMat);
     furrow.position.set(vx, 0.12, 28.8);
     furrow.receiveShadow = true;
-    farm.add(furrow);
+    veggieGroup.add(furrow);
   });
 
   const vegPerRow = 13;
@@ -692,9 +730,12 @@ function buildHarvestFarmEnsemble(farmParent) {
     }
   });
   vegInst.castShadow = true;
-  farm.add(vegInst);
+  veggieGroup.add(vegInst);
+  wrapLandmarkPivot(farm, 'landmark_farm_veggies', 'Veggie Furrow Beds', veggieGroup);
 
-  // --- E. Expanded Rustic Wooden Farm Perimeter Fence (South fence at z = 39.2, North fixed at z = 9.2) ---
+  // --- E. Expanded Rustic Wooden Farm Perimeter Fence [Editable Builtin: landmark_farm_fence] ---
+  const fenceGroup = new THREE.Group();
+  fenceGroup.name = 'hero-farm-fence';
   const fenceLines = [
     { x0: -37.2, z0: 39.2, x1: -18.2, z1: 39.2 },
     { x0: -37.2, z0: 9.2, x1: -37.2, z1: 39.2 },
@@ -736,7 +777,7 @@ function buildHarvestFarmEnsemble(farmParent) {
     postInst.setMatrixAt(idx, dummy.matrix);
   });
   postInst.castShadow = true;
-  farm.add(postInst);
+  fenceGroup.add(postInst);
 
   const railGeo = new THREE.BoxGeometry(0.11, 0.14, 1.0);
   const railInst = new THREE.InstancedMesh(railGeo, woodMat, railSpans.length * 2);
@@ -749,7 +790,8 @@ function buildHarvestFarmEnsemble(farmParent) {
       railInst.setMatrixAt(idx * 2 + rIdx, dummy.matrix);
     });
   });
-  farm.add(railInst);
+  fenceGroup.add(railInst);
+  wrapLandmarkPivot(farm, 'landmark_farm_fence', 'Farm Perimeter Fence', fenceGroup);
 
   farmParent.add(farm);
   return farm;
@@ -1092,7 +1134,9 @@ function buildEastHillSakuraGrove(eastSlopeParent, evaluateEastSlopeY) {
       tree.add(m);
     });
 
+    tree.name = `hero-sakura-tree-${idx + 1}`;
     grove.add(tree);
+    registerEditableLandmark(`landmark_sakura_${idx + 1}`, `Sakura Tree #${idx + 1}`, tree);
   });
 
   // Instanced drifting pink sakura blossom petals
@@ -1133,9 +1177,11 @@ function buildEastHillSakuraGrove(eastSlopeParent, evaluateEastSlopeY) {
 export function initLandmarks({
   islandGroup,
   terrainGroups = {},
-  evaluateEastSlopeY
+  evaluateEastSlopeY,
+  registerBuiltinEditable = null
 } = {}) {
   if (!islandGroup) return null;
+  externalRegisterBuiltin = registerBuiltinEditable;
 
   const farmParent = terrainGroups.farmValley?.content || islandGroup;
   const seHeadlandParent = terrainGroups.seHeadland?.content || islandGroup;

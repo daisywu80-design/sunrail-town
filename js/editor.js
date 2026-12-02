@@ -21,23 +21,28 @@ import {
   setTerrainZoneTransform,
   getTerrainOverrides,
   applySurfaceTextures,
-  getSurfaceTextures
+  getSurfaceTextures,
+  getBuiltinEditables,
+  applyBuiltinOverrides,
+  getBuiltinOverrides,
+  setBuiltinDeleted,
+  resetAllBuiltins,
+  sculptTerrainAt,
+  finalizeSculptStroke,
+  getTerrainSculptData,
+  applyTerrainSculptData,
+  resetTerrainSculpt
 } from './town.js';
-import {
-  getEditableLandmarks,
-  applyLandmarkOverrides,
-  getLandmarkOverrides,
-  setLandmarkDeleted,
-  resetAllLandmarks
-} from './landmarks.js';
 import { gameData, on } from './state.js';
 
 const CATALOG_URL = './data/asset_catalog.json';
 const LAYOUT_URL = './data/town_layout.json';
 const STICKERS_SAVE_KEY = 'sunrail_town_stickers_v1';
 const TERRAIN_SAVE_KEY = 'sunrail_town_terrain_v1';
-const LANDMARKS_SAVE_KEY = 'sunrail_town_landmarks_v1';
+const BUILTINS_SAVE_KEY = 'sunrail_town_builtins_v1';
+const LEGACY_LANDMARKS_SAVE_KEY = 'sunrail_town_landmarks_v1';
 const SURFACES_SAVE_KEY = 'sunrail_town_surfaces_v1';
+const SCULPT_SAVE_KEY = 'sunrail_town_sculpt_v1';
 const EXTRA_FOLDERS_CACHE_KEY = 'sunrail_town_extra_folders_v1';
 const DEFAULT_GITHUB_REPO = 'daisywu80-design/sunrail-town';
 const EXTRA_GITHUB_FOLDERS = Object.freeze([
@@ -211,6 +216,16 @@ const editorState = {
   extraFoldersSyncPromise: null,
   drawerTab: 'assets', // 'assets' | 'terrain'
   selectedTerrainId: EDITABLE_TERRAIN_DEFS[0].id,
+  sculptMode: 'off', // 'off' | 'raise' | 'lower' | 'smooth' | 'flatten' | 'bend'
+  sculptRadius: 7.0,
+  sculptStrength: 0.6,
+  isSculpting: false,
+  sculptPointerId: null,
+  sculptFlattenY: 0,
+  sculptPlaneY: 0,
+  sculptLastPlanePt: null,
+  sculptBrushRing: null,
+  sculptUndoStack: [],
   mode: 'select', // 'select' | 'place' | 'move'
   catalog: [],
   categories: ['All'],
@@ -246,8 +261,17 @@ function classifyWorldScaleProfile(modelPath) {
     return WORLD_SCALE_PROFILES.crop;
   }
 
-  // Dedicated landmarks folder (~11.5u target height)
+  // Dedicated landmarks folder: per-asset real-world height classification
   if (p.includes('assets/landmarks/')) {
+    if (/(^|[\/\s_-])well([\s_.-]|$)/.test(p)) {
+      return { ...WORLD_SCALE_PROFILES.furniture, targetHeight: 2.4, minH: 1.8, maxH: 3.0 };
+    }
+    if (/(bigbarn|barn|village[\s_-]*market|market)/.test(p)) {
+      return WORLD_SCALE_PROFILES.building;
+    }
+    if (/(towerwindmill|windmill|lighthouse|tower)/.test(p)) {
+      return WORLD_SCALE_PROFILES.landmark_tall;
+    }
     return WORLD_SCALE_PROFILES.landmark_tall;
   }
 
@@ -915,17 +939,19 @@ function persistTerrainOverridesLocal() {
   }
 }
 
-function loadSavedLandmarkOverrides(layoutObj) {
-  if (layoutObj?.landmarkOverrides && typeof layoutObj.landmarkOverrides === 'object') {
-    applyLandmarkOverrides(layoutObj.landmarkOverrides);
+function loadSavedBuiltinOverrides(layoutObj) {
+  const hasBuiltin = layoutObj?.builtinOverrides && typeof layoutObj.builtinOverrides === 'object';
+  const hasLegacy = layoutObj?.landmarkOverrides && typeof layoutObj.landmarkOverrides === 'object';
+  if (hasBuiltin || hasLegacy) {
+    applyBuiltinOverrides(layoutObj.builtinOverrides || {}, layoutObj.landmarkOverrides || null);
     return;
   }
   try {
-    const raw = window.localStorage.getItem(LANDMARKS_SAVE_KEY);
+    const raw = window.localStorage.getItem(BUILTINS_SAVE_KEY) || window.localStorage.getItem(LEGACY_LANDMARKS_SAVE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
-        applyLandmarkOverrides(parsed);
+        applyBuiltinOverrides(parsed);
       }
     }
   } catch {
@@ -933,9 +959,35 @@ function loadSavedLandmarkOverrides(layoutObj) {
   }
 }
 
-function persistLandmarkOverridesLocal() {
+function persistBuiltinOverridesLocal() {
   try {
-    window.localStorage.setItem(LANDMARKS_SAVE_KEY, JSON.stringify(getLandmarkOverrides()));
+    window.localStorage.setItem(BUILTINS_SAVE_KEY, JSON.stringify(getBuiltinOverrides()));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function loadSavedTerrainSculptData(layoutObj) {
+  if (layoutObj?.terrainSculptData && typeof layoutObj.terrainSculptData === 'object') {
+    applyTerrainSculptData(layoutObj.terrainSculptData);
+    return;
+  }
+  try {
+    const raw = window.localStorage.getItem(SCULPT_SAVE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        applyTerrainSculptData(parsed);
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+}
+
+function persistTerrainSculptLocal() {
+  try {
+    window.localStorage.setItem(SCULPT_SAVE_KEY, JSON.stringify(getTerrainSculptData()));
   } catch {
     // Ignore storage write errors
   }
@@ -982,9 +1034,10 @@ async function autoloadTownLayout() {
     }
   }
 
-  // Apply terrainOverrides, landmarkOverrides & surfaceTextures before loading placements
+  // Apply terrainOverrides, terrainSculptData, builtinOverrides & surfaceTextures before loading placements
   loadSavedTerrainOverrides(layout);
-  loadSavedLandmarkOverrides(layout);
+  loadSavedTerrainSculptData(layout);
+  loadSavedBuiltinOverrides(layout);
   loadSavedSurfaceTextures(layout);
   syncTerrainControlsUI();
   syncSurfaceControlsUI();
@@ -1313,8 +1366,8 @@ function mutateSelected({ dRotY = 0, dScale = 0, dY = 0, resetY = false } = {}) 
     }
   }
 
-  if (editorState.selectedItem?.isLandmark) {
-    persistLandmarkOverridesLocal();
+  if (editorState.selectedItem?.isBuiltinEditable) {
+    persistBuiltinOverridesLocal();
   }
 
   refreshSelectionBox();
@@ -1325,11 +1378,11 @@ function deleteSelected() {
   const item = editorState.selectedItem;
   if (!item) return;
 
-  if (item.isLandmark) {
-    setLandmarkDeleted(item.id, true);
-    persistLandmarkOverridesLocal();
+  if (item.isBuiltinEditable) {
+    setBuiltinDeleted(item.id, true);
+    persistBuiltinOverridesLocal();
     selectPlacedItem(null);
-    updateStatusBanner(`Deleted landmark: ${item.name} (saved in landmarkOverrides)`);
+    updateStatusBanner(`Deleted: ${item.name} (saved in builtinOverrides)`);
     return;
   }
 
@@ -1379,10 +1432,10 @@ function raycastDownToGround(x, z) {
 function raycastPlacedObject(clientX, clientY) {
   if (!townContext.camera) return null;
 
-  const activeLandmarks = getEditableLandmarks().filter((l) => !l.deleted && l.object.visible);
+  const activeBuiltins = getBuiltinEditables().filter((b) => !b.deleted && b.object.visible);
   const roots = [
     ...editorState.placedItems.map((p) => p.object),
-    ...activeLandmarks.map((l) => l.object)
+    ...activeBuiltins.map((b) => b.object)
   ];
   if (roots.length === 0) return null;
 
@@ -1399,8 +1452,8 @@ function raycastPlacedObject(clientX, clientY) {
     if (cur.userData?.placementId) {
       return editorState.placedItems.find((p) => p.id === cur.userData.placementId) || null;
     }
-    if (cur.userData?.landmarkId) {
-      return activeLandmarks.find((l) => l.id === cur.userData.landmarkId) || null;
+    if (cur.userData?.builtinId) {
+      return activeBuiltins.find((b) => b.id === cur.userData.builtinId) || null;
     }
     cur = cur.parent;
   }
@@ -1417,8 +1470,145 @@ function setObjectWorldPosition(obj, worldPt) {
   obj.updateMatrixWorld(true);
 }
 
+const BRUSH_MODE_COLORS = Object.freeze({
+  raise: 0x3be87a,
+  lower: 0xff7b54,
+  smooth: 0x56ccf2,
+  flatten: 0xffd166,
+  bend: 0x2ef2e8
+});
+
+const _sculptDragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const _sculptPlaneHit = new THREE.Vector3();
+
+function isTerrainSculptActive() {
+  return editorState.active && editorState.drawerTab === 'terrain' && editorState.sculptMode !== 'off';
+}
+
+function ensureSculptBrushRing() {
+  if (editorState.sculptBrushRing) return editorState.sculptBrushRing;
+  if (!townContext.scene) return null;
+
+  const group = new THREE.Group();
+  group.name = 'terrain-sculpt-brush-ring';
+  group.visible = false;
+
+  const outerGeo = new THREE.RingGeometry(0.9, 1.0, 40);
+  outerGeo.rotateX(-Math.PI / 2);
+  const outerMat = new THREE.MeshBasicMaterial({
+    color: BRUSH_MODE_COLORS.raise,
+    transparent: true,
+    opacity: 0.92,
+    side: THREE.DoubleSide,
+    depthTest: false
+  });
+  const outerRing = new THREE.Mesh(outerGeo, outerMat);
+
+  const fillGeo = new THREE.CircleGeometry(0.9, 40);
+  fillGeo.rotateX(-Math.PI / 2);
+  const fillMat = new THREE.MeshBasicMaterial({
+    color: BRUSH_MODE_COLORS.raise,
+    transparent: true,
+    opacity: 0.16,
+    side: THREE.DoubleSide,
+    depthTest: false
+  });
+  const innerFill = new THREE.Mesh(fillGeo, fillMat);
+
+  group.add(innerFill, outerRing);
+  group.renderOrder = 999;
+  group.userData = { outerMat, fillMat };
+  townContext.scene.add(group);
+  editorState.sculptBrushRing = group;
+  return group;
+}
+
+function updateBrushRingVisual(worldPt) {
+  const ring = ensureSculptBrushRing();
+  if (!ring) return;
+
+  if (!isTerrainSculptActive() || !worldPt) {
+    ring.visible = false;
+    return;
+  }
+
+  const col = BRUSH_MODE_COLORS[editorState.sculptMode] ?? 0x3be87a;
+  ring.userData.outerMat.color.setHex(col);
+  ring.userData.fillMat.color.setHex(col);
+  ring.scale.set(editorState.sculptRadius, 1, editorState.sculptRadius);
+  ring.position.set(worldPt.x, worldPt.y + 0.18, worldPt.z);
+  ring.visible = true;
+}
+
+function raycastHorizontalPlane(clientX, clientY, planeY) {
+  if (!townContext.camera) return null;
+  updatePointerNDC(clientX, clientY);
+  raycaster.setFromCamera(pointerNDC, townContext.camera);
+  _sculptDragPlane.constant = -planeY;
+  const hit = raycaster.ray.intersectPlane(_sculptDragPlane, _sculptPlaneHit);
+  return hit ? _sculptPlaneHit.clone() : null;
+}
+
+function raycastSculptSurface(clientX, clientY) {
+  if (!townContext.camera || !townContext.sculptMeshes?.length) return null;
+  updatePointerNDC(clientX, clientY);
+  raycaster.setFromCamera(pointerNDC, townContext.camera);
+  const targets = townContext.sculptMeshes.filter((s) => !s.yLocked && s.mesh.visible).map((s) => s.mesh);
+  const hits = raycaster.intersectObjects(targets, false);
+  return hits.length > 0 ? hits[0].point : null;
+}
+
+function endSculptStroke() {
+  if (!editorState.isSculpting) return;
+  editorState.isSculpting = false;
+  editorState.sculptPointerId = null;
+  editorState.sculptLastPlanePt = null;
+  if (townContext.controls) {
+    townContext.controls.enabled = true;
+  }
+  finalizeSculptStroke();
+  persistTerrainSculptLocal();
+}
+
 function onCanvasPointerMove(e) {
   if (!editorState.active) return;
+
+  // Live 3D Brush Sculptor Hover & Drag Stroke
+  if (isTerrainSculptActive()) {
+    if (editorState.isSculpting) {
+      const planePt = raycastHorizontalPlane(e.clientX, e.clientY, editorState.sculptPlaneY);
+      const surfacePt = editorState.sculptMode === 'bend' ? planePt : (raycastSculptSurface(e.clientX, e.clientY) || planePt);
+
+      if (surfacePt) {
+        let dragDeltaXZ = null;
+        if (editorState.sculptMode === 'bend' && planePt && editorState.sculptLastPlanePt) {
+          dragDeltaXZ = {
+            x: planePt.x - editorState.sculptLastPlanePt.x,
+            z: planePt.z - editorState.sculptLastPlanePt.z
+          };
+        }
+
+        sculptTerrainAt({
+          mode: editorState.sculptMode,
+          worldPoint: surfacePt,
+          dragDeltaXZ,
+          radius: editorState.sculptRadius,
+          strength: editorState.sculptStrength,
+          flattenTargetY: editorState.sculptFlattenY
+        });
+
+        updateBrushRingVisual(surfacePt);
+        if (planePt) editorState.sculptLastPlanePt = planePt;
+      }
+      return;
+    }
+
+    const hoverPt = raycastSculptSurface(e.clientX, e.clientY) || raycastGround(e.clientX, e.clientY);
+    updateBrushRingVisual(hoverPt);
+    return;
+  } else if (editorState.sculptBrushRing) {
+    editorState.sculptBrushRing.visible = false;
+  }
 
   if (editorState.mode === 'place' && editorState.ghostGroup) {
     const pt = raycastGround(e.clientX, e.clientY);
@@ -1446,12 +1636,58 @@ function onCanvasPointerMove(e) {
 
 function onCanvasPointerDown(e) {
   if (!editorState.active || e.button !== 0) return;
+
+  if (isTerrainSculptActive()) {
+    const hitPt = raycastSculptSurface(e.clientX, e.clientY) || raycastGround(e.clientX, e.clientY);
+    if (!hitPt) return;
+
+    // Temporarily pause OrbitControls so dragging sculpts terrain smoothly
+    if (townContext.controls) {
+      townContext.controls.enabled = false;
+    }
+
+    // Save undo snapshot (capped at 15 strokes to stay memory-light)
+    editorState.sculptUndoStack.push(getTerrainSculptData());
+    if (editorState.sculptUndoStack.length > 15) {
+      editorState.sculptUndoStack.shift();
+    }
+    if (editorState.ui.sculptUndoBtn) {
+      editorState.ui.sculptUndoBtn.disabled = false;
+    }
+
+    editorState.isSculpting = true;
+    editorState.sculptPointerId = e.pointerId;
+    editorState.sculptFlattenY = hitPt.y;
+    editorState.sculptPlaneY = hitPt.y;
+    editorState.sculptLastPlanePt = raycastHorizontalPlane(e.clientX, e.clientY, hitPt.y) || hitPt.clone();
+
+    updateBrushRingVisual(hitPt);
+
+    if (editorState.sculptMode !== 'bend') {
+      sculptTerrainAt({
+        mode: editorState.sculptMode,
+        worldPoint: hitPt,
+        radius: editorState.sculptRadius,
+        strength: editorState.sculptStrength,
+        flattenTargetY: editorState.sculptFlattenY
+      });
+    }
+    return;
+  }
+
   editorState.isPointerDown = true;
   editorState.pointerDownPos = { x: e.clientX, y: e.clientY };
 }
 
 function onCanvasPointerUp(e) {
-  if (!editorState.active || !editorState.isPointerDown) return;
+  if (!editorState.active) return;
+
+  if (editorState.isSculpting) {
+    endSculptStroke();
+    return;
+  }
+
+  if (!editorState.isPointerDown) return;
   editorState.isPointerDown = false;
 
   const dx = e.clientX - editorState.pointerDownPos.x;
@@ -1471,8 +1707,8 @@ function onCanvasPointerUp(e) {
     if (pt) {
       setObjectWorldPosition(editorState.selectedItem.object, pt);
       refreshSelectionBox();
-      if (editorState.selectedItem.isLandmark) {
-        persistLandmarkOverridesLocal();
+      if (editorState.selectedItem.isBuiltinEditable) {
+        persistBuiltinOverridesLocal();
       }
     }
     editorState.mode = 'select';
@@ -1484,7 +1720,7 @@ function onCanvasPointerUp(e) {
   const hitItem = raycastPlacedObject(e.clientX, e.clientY);
   selectPlacedItem(hitItem);
   if (!hitItem) {
-    updateStatusBanner('Select Mode — tap any placed object to edit, or pick an asset');
+    updateStatusBanner('Select Mode — tap any object, landmark, or structure to edit');
   }
 }
 
@@ -1710,7 +1946,8 @@ function exportTownLayout() {
   const payload = {
     ...existing,
     terrainOverrides: getTerrainOverrides(),
-    landmarkOverrides: getLandmarkOverrides(),
+    terrainSculptData: getTerrainSculptData(),
+    builtinOverrides: getBuiltinOverrides(),
     surfaceTextures: getSurfaceTextures(),
     placements,
     stickers: editorState.stickers
@@ -1726,7 +1963,7 @@ function exportTownLayout() {
   a.remove();
   URL.revokeObjectURL(url);
 
-  updateStatusBanner(`Exported town_layout.json (${placements.length} placements, landmarks & surfaces)`);
+  updateStatusBanner(`Exported town_layout.json (${placements.length} placements, sculpt, builtins & surfaces)`);
 }
 
 /* =========================================================
@@ -1742,14 +1979,16 @@ function switchDrawerTab(tabName) {
   if (editorState.ui.assetsPane) editorState.ui.assetsPane.hidden = isTerrain;
   if (editorState.ui.terrainPane) editorState.ui.terrainPane.hidden = !isTerrain;
 
+  endSculptStroke();
   if (isTerrain) {
     clearGhost();
     syncTerrainControlsUI();
     syncSurfaceControlsUI();
-    updateStatusBanner('Terrain & Surfaces — adjust zones, roads & ground textures');
+    updateStatusBanner('Terrain Sculpt & Surfaces — pick a brush or adjust zones/textures');
   } else {
+    if (editorState.sculptBrushRing) editorState.sculptBrushRing.visible = false;
     renderAssetList();
-    updateStatusBanner('Select Mode — tap any placed object to edit, or pick an asset');
+    updateStatusBanner('Select Mode — tap any object, landmark, or structure to edit');
   }
 }
 
@@ -1871,9 +2110,38 @@ function buildEditorUI() {
         <div id="editor-asset-list" class="editor-asset-list"></div>
       </div>
 
-      <!-- TERRAIN HEIGHT & SLOPE PANE -->
+      <!-- TERRAIN SCULPT, HEIGHT, SLOPE & SURFACES PANE -->
       <div id="editor-pane-terrain" class="editor-pane editor-terrain-pane" hidden>
-        <label class="terrain-field-label" for="terrain-zone-select">Terrain Zone</label>
+        <div class="terrain-slider-card" style="gap:7px;">
+          <div class="terrain-slider-head">
+            <span>3D Brush Sculptor</span>
+            <strong id="sculpt-mode-label">Off</strong>
+          </div>
+          <div id="sculpt-mode-bar" style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;">
+            <button type="button" class="ed-btn ed-btn-soft sculpt-mode-btn is-active" data-sculpt="off" style="padding:5px 4px;font-size:0.72rem;">Off</button>
+            <button type="button" class="ed-btn ed-btn-soft sculpt-mode-btn" data-sculpt="raise" style="padding:5px 4px;font-size:0.72rem;">Raise</button>
+            <button type="button" class="ed-btn ed-btn-soft sculpt-mode-btn" data-sculpt="lower" style="padding:5px 4px;font-size:0.72rem;">Lower</button>
+            <button type="button" class="ed-btn ed-btn-soft sculpt-mode-btn" data-sculpt="smooth" style="padding:5px 4px;font-size:0.72rem;">Smooth</button>
+            <button type="button" class="ed-btn ed-btn-soft sculpt-mode-btn" data-sculpt="flatten" style="padding:5px 4px;font-size:0.72rem;">Flatten</button>
+            <button type="button" class="ed-btn ed-btn-soft sculpt-mode-btn" data-sculpt="bend" style="padding:5px 4px;font-size:0.72rem;">Bend Coast</button>
+          </div>
+          <div class="terrain-slider-head" style="margin-top:2px;">
+            <span>Brush Radius</span>
+            <strong id="sculpt-radius-val">7.0u</strong>
+          </div>
+          <input type="range" id="sculpt-radius-slider" class="terrain-slider" min="2" max="18" step="0.5" value="7.0" />
+          <div class="terrain-slider-head">
+            <span>Brush Strength</span>
+            <strong id="sculpt-strength-val">0.60</strong>
+          </div>
+          <input type="range" id="sculpt-strength-slider" class="terrain-slider" min="0.1" max="1.5" step="0.05" value="0.6" />
+          <div class="terrain-actions">
+            <button type="button" id="sculpt-btn-undo" class="ed-btn ed-btn-soft" disabled>Undo</button>
+            <button type="button" id="sculpt-btn-reset" class="ed-btn ed-btn-danger">Reset Sculpt</button>
+          </div>
+        </div>
+
+        <label class="terrain-field-label" for="terrain-zone-select" style="margin-top:2px;">Terrain Zone Offset</label>
         <select id="terrain-zone-select" class="editor-cat-select terrain-zone-select">
           ${terrainOptionsHtml}
         </select>
@@ -1947,7 +2215,7 @@ function buildEditorUI() {
 
           <div class="terrain-actions">
             <button type="button" id="surface-btn-reset" class="ed-btn ed-btn-soft">Reset Surfaces</button>
-            <button type="button" id="landmarks-btn-reset" class="ed-btn ed-btn-soft">Reset Landmarks</button>
+            <button type="button" id="landmarks-btn-reset" class="ed-btn ed-btn-soft">Reset Builtins</button>
           </div>
         </div>
 
@@ -1999,6 +2267,14 @@ function buildEditorUI() {
     search: root.querySelector('#editor-search'),
     categories: root.querySelector('#editor-categories'),
     assetList: root.querySelector('#editor-asset-list'),
+    sculptModeLabel: root.querySelector('#sculpt-mode-label'),
+    sculptModeBtns: root.querySelectorAll('.sculpt-mode-btn'),
+    sculptRadiusSlider: root.querySelector('#sculpt-radius-slider'),
+    sculptRadiusVal: root.querySelector('#sculpt-radius-val'),
+    sculptStrengthSlider: root.querySelector('#sculpt-strength-slider'),
+    sculptStrengthVal: root.querySelector('#sculpt-strength-val'),
+    sculptUndoBtn: root.querySelector('#sculpt-btn-undo'),
+    sculptResetBtn: root.querySelector('#sculpt-btn-reset'),
     terrainZoneSelect: root.querySelector('#terrain-zone-select'),
     terrainYSlider: root.querySelector('#terrain-y-slider'),
     terrainYVal: root.querySelector('#terrain-y-val'),
@@ -2135,9 +2411,78 @@ function buildEditorUI() {
 
   editorState.ui.landmarksResetBtn.addEventListener('click', () => {
     selectPlacedItem(null);
-    resetAllLandmarks();
-    persistLandmarkOverridesLocal();
-    updateStatusBanner('Restored all hero landmarks to default positions');
+    resetAllBuiltins();
+    persistBuiltinOverridesLocal();
+    updateStatusBanner('Restored all landmarks & structural pieces to defaults');
+  });
+
+  // 3D Brush Sculptor Controls
+  const sculptLabelMap = {
+    off: 'Off',
+    raise: 'Raise',
+    lower: 'Lower',
+    smooth: 'Smooth',
+    flatten: 'Flatten',
+    bend: 'Bend Coast'
+  };
+
+  function setSculptMode(nextMode) {
+    endSculptStroke();
+    editorState.sculptMode = nextMode in sculptLabelMap ? nextMode : 'off';
+    editorState.ui.sculptModeLabel.textContent = sculptLabelMap[editorState.sculptMode];
+    editorState.ui.sculptModeBtns.forEach((btn) => {
+      const isAct = btn.dataset.sculpt === editorState.sculptMode;
+      btn.classList.toggle('is-active', isAct);
+      btn.style.background = isAct ? 'var(--accent-sage)' : '';
+      btn.style.color = isAct ? '#fffdf8' : '';
+    });
+    if (editorState.sculptMode === 'off' && editorState.sculptBrushRing) {
+      editorState.sculptBrushRing.visible = false;
+    } else {
+      selectPlacedItem(null);
+      clearGhost();
+      updateStatusBanner(
+        editorState.sculptMode === 'bend'
+          ? 'Bend Coast — drag shoreline outward or inward to reshape'
+          : `Terrain Brush (${sculptLabelMap[editorState.sculptMode]}) — drag on island to sculpt`
+      );
+    }
+  }
+
+  editorState.ui.sculptModeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => setSculptMode(btn.dataset.sculpt));
+  });
+  setSculptMode('off');
+
+  editorState.ui.sculptRadiusSlider.addEventListener('input', (e) => {
+    editorState.sculptRadius = parseFloat(e.target.value) || 7.0;
+    editorState.ui.sculptRadiusVal.textContent = `${editorState.sculptRadius.toFixed(1)}u`;
+    if (editorState.sculptBrushRing?.visible) {
+      editorState.sculptBrushRing.scale.set(editorState.sculptRadius, 1, editorState.sculptRadius);
+    }
+  });
+
+  editorState.ui.sculptStrengthSlider.addEventListener('input', (e) => {
+    editorState.sculptStrength = parseFloat(e.target.value) || 0.6;
+    editorState.ui.sculptStrengthVal.textContent = editorState.sculptStrength.toFixed(2);
+  });
+
+  editorState.ui.sculptUndoBtn.addEventListener('click', () => {
+    if (editorState.sculptUndoStack.length === 0) return;
+    const prev = editorState.sculptUndoStack.pop();
+    applyTerrainSculptData(prev);
+    persistTerrainSculptLocal();
+    editorState.ui.sculptUndoBtn.disabled = editorState.sculptUndoStack.length === 0;
+    updateStatusBanner('Undid last terrain sculpt stroke');
+  });
+
+  editorState.ui.sculptResetBtn.addEventListener('click', () => {
+    editorState.sculptUndoStack.push(getTerrainSculptData());
+    if (editorState.sculptUndoStack.length > 15) editorState.sculptUndoStack.shift();
+    resetTerrainSculpt();
+    persistTerrainSculptLocal();
+    editorState.ui.sculptUndoBtn.disabled = false;
+    updateStatusBanner('Reset sculpted terrain to original shape');
   });
 
   // Inspector controls
@@ -2330,7 +2675,7 @@ function updateInspectorUI() {
     inspDelete.hidden = true;
   } else {
     const obj = item.object;
-    inspName.textContent = item.isLandmark ? `${item.name} (Landmark)` : item.name;
+    inspName.textContent = item.isBuiltinEditable ? `${item.name} (${item.category === 'landmark' ? 'Landmark' : 'Structure'})` : item.name;
     const deg = Math.round((obj.rotation.y * 180) / Math.PI);
     inspCoords.textContent = `Y: ${obj.position.y.toFixed(2)} · ${deg}° · ${obj.scale.x.toFixed(2)}x`;
     inspMove.hidden = false;
@@ -2361,6 +2706,8 @@ export function setBuildMode(enabled) {
   }
 
   if (!next) {
+    endSculptStroke();
+    if (editorState.sculptBrushRing) editorState.sculptBrushRing.visible = false;
     clearGhost();
     selectPlacedItem(null);
     editorState.mode = 'select';
@@ -2410,6 +2757,12 @@ export async function initEditor() {
   domEl.addEventListener('pointermove', onCanvasPointerMove);
   domEl.addEventListener('pointerdown', onCanvasPointerDown);
   domEl.addEventListener('pointerup', onCanvasPointerUp);
+  window.addEventListener('pointerup', () => {
+    if (editorState.isSculpting) endSculptStroke();
+  });
+  window.addEventListener('pointercancel', () => {
+    if (editorState.isSculpting) endSculptStroke();
+  });
   window.addEventListener('keydown', onKeyDown);
 
   window.SunrailEditor = {
