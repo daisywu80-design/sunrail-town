@@ -30,9 +30,10 @@ const HOUSE_STYLE_LABELS = Object.freeze({
   bazaar: 'Grand Bazaar'
 });
 
-const STAND_EYE_Y = 1.55;
-const SIT_EYE_Y = 1.15;
-const BED_EYE_Y = 0.96;
+const STAND_EYE_Y = 1.68;
+const SIT_EYE_Y = 1.52;
+const DESK_SIT_EYE_Y = 1.58;
+const BED_EYE_Y = 1.12;
 const LIBRARY_MEZZ_Y = 2.8;
 const WALL_HEIGHT = 3.4;
 
@@ -407,32 +408,50 @@ function restoreExteriorAfterInterior() {
 
 /**
  * Keeps every interior room 100% FLAT & LEVEL (rotation.x = 0, rotation.z = 0 — ZERO tilt/roll!).
- * Positions each room's panoramic window high in the air using pure horizontal rotation.y ONLY,
- * aiming straight across Sunrail Town's exact best angles while the seated FPP look pitch (-12° to -16°)
- * gazes comfortably down through the level panoramic glass!
+ * Anchors Cozy Cafe and Two-Story Library right around their real-world building XZ positions on the
+ * island with only a modest elevation lift (+3.6 to +6.4 units above local ground, with Library's 2nd-floor
+ * mezzanine naturally rising +2.8 units) so each vista feels grounded in its exact location while clearing
+ * nearby lampposts, hedges, and street props.
  */
-function computeVistaAnchorForRoom(roomId, _buildingTarget, halfD) {
+function computeVistaAnchorForRoom(roomId, buildingTarget, halfD) {
+  const bc = buildingTarget?.center;
+  const baseY = buildingTarget?.box ? buildingTarget.box.min.y : 0.06;
+
   let anchorPos;
   let lookTarget;
+  let forwardNudge = 0;
 
   if (roomId === 'my_house') {
-    // Level hilltop terrace (y = 13.5): pink cherry trees, twin river bridges, red-roofed cottage, windmill & ocean
+    // Grounded East Sakura Hill hilltop terrace (right near My House, ~+2u above hill crest)
+    // framing cherry blossom trees, twin river bridges, red-roofed cottage, windmill & ocean
     anchorPos = new THREE.Vector3(29.5, 13.5, -10.5);
     lookTarget = new THREE.Vector3(-6.0, 2.0, 14.0);
   } else if (roomId === 'cafe') {
-    // Level sky-terrace cafe (y = 16.5): central fountain plaza, cobblestone square, blue train on bridge & waterfall
-    anchorPos = new THREE.Vector3(2.0, 16.5, 32.0);
-    lookTarget = new THREE.Vector3(0.0, 2.0, -6.0);
+    // Grounded right at Cozy Cafe's real XZ with a modest +4.2u lift overlooking the Central Fountain Plaza
+    const cx = bc ? bc.x : 8.4;
+    const cz = bc ? bc.z : 0.5;
+    anchorPos = new THREE.Vector3(cx, baseY + 4.2, cz);
+    lookTarget = new THREE.Vector3(-1.5, 0.6, 2.0);
+    forwardNudge = 1.4;
   } else {
-    // Level high observatory gallery (y = 20.5): entire island town, clocktower, plaza & sea horizon
-    anchorPos = new THREE.Vector3(-14.0, 20.5, 36.0);
-    lookTarget = new THREE.Vector3(3.0, 2.0, -8.0);
+    // Grounded right at Library's real XZ (+3.6u on Floor 1, rising naturally +2.8u to +6.4u on 2F balcony!)
+    // looking south across the Central Fountain Plaza, cottages & sea horizon
+    const lx = bc ? bc.x : 3.5;
+    const lz = bc ? bc.z : -7.5;
+    anchorPos = new THREE.Vector3(lx, baseY + 3.6, lz);
+    lookTarget = new THREE.Vector3(-1.0, 0.6, 6.0);
+    forwardNudge = 1.5;
   }
 
   const dx = lookTarget.x - anchorPos.x;
   const dz = lookTarget.z - anchorPos.z;
   const len = Math.hypot(dx, dz) || 1;
   const yaw = Math.atan2(-(dx / len), -(dz / len));
+
+  if (forwardNudge > 0) {
+    anchorPos.x += -Math.sin(yaw) * forwardNudge;
+    anchorPos.z += -Math.cos(yaw) * forwardNudge;
+  }
 
   // Pure horizontal Y-rotation ONLY (rotation.x = 0, rotation.z = 0) -> zero horizon slant or camera roll!
   const yawQuat = new THREE.Quaternion().setFromAxisAngle(yAxis, yaw);
@@ -456,10 +475,10 @@ function syncVistaCameraFromFPP() {
   vc.aspect = ic.aspect;
   vc.updateProjectionMatrix();
 
-  // Strict level parallax along the high-altitude terrace plane
-  const relX = THREE.MathUtils.clamp(ic.position.x * 0.30, -2.2, 2.2);
-  const relY = THREE.MathUtils.clamp((ic.position.y - STAND_EYE_Y) * 0.85, -0.5, 4.2);
-  const relZ = THREE.MathUtils.clamp((ic.position.z + anc.windowHalfD) * 0.06, -0.1, 0.5);
+  // Strict level parallax: 1:1 vertical offset so Library's 2F balcony (+2.8u) lifts cleanly above 1F!
+  const relX = THREE.MathUtils.clamp(ic.position.x * 0.28, -2.0, 2.0);
+  const relY = THREE.MathUtils.clamp(ic.position.y - STAND_EYE_Y, -0.5, 4.0);
+  const relZ = THREE.MathUtils.clamp((ic.position.z + anc.windowHalfD) * 0.06, -0.1, 0.45);
 
   tmpVec.set(relX, relY, relZ).applyQuaternion(anc.yawQuat);
   vc.position.copy(anc.pos).add(tmpVec);
@@ -1644,9 +1663,9 @@ async function buildMyHouseRoom(parent) {
     action: 'Sit & Start Focus',
     floor: 1,
     walkPts: [{ x: 0.0, y: STAND_EYE_Y, z: -2.35 }],
-    seatEyePos: new THREE.Vector3(0.0, SIT_EYE_Y + 0.06, -3.12),
-    seatYaw: 0,       // Unobstructed level view out the panoramic glass (-13° gentle downward gaze over town!)
-    seatPitch: -0.23
+    seatEyePos: new THREE.Vector3(0.0, DESK_SIT_EYE_Y, -3.08),
+    seatYaw: 0,       // Raised eye height looking cleanly over desk, laptop & books through the panoramic glass!
+    seatPitch: -0.20
   };
   registerInteriorSpot({ id: 'house_study_chair', object: studyChair, ...studySpotSpec });
   registerInteriorSpot({ id: 'house_study_desk', object: studyDesk, ...studySpotSpec });
@@ -1915,9 +1934,9 @@ async function buildGrandLibraryRoom(parent) {
     action: 'Sit & Start Focus',
     floor: 2,
     walkPts: [{ x: -1.9, y: mezzY + STAND_EYE_Y, z: -2.5 }],
-    seatEyePos: new THREE.Vector3(-1.9, mezzY + SIT_EYE_Y + 0.06, -3.88),
+    seatEyePos: new THREE.Vector3(-1.9, mezzY + DESK_SIT_EYE_Y, -3.82),
     seatYaw: 0,
-    seatPitch: -0.28
+    seatPitch: -0.18
   };
   registerInteriorSpot({ id: 'lib_f2_chair_west', object: deskChair2W, ...f2WestSpec });
   registerInteriorSpot({ id: 'lib_f2_desk_west', object: desk2W, ...f2WestSpec });
@@ -1929,9 +1948,9 @@ async function buildGrandLibraryRoom(parent) {
     action: 'Sit & Start Focus',
     floor: 2,
     walkPts: [{ x: 1.9, y: mezzY + STAND_EYE_Y, z: -2.5 }],
-    seatEyePos: new THREE.Vector3(1.9, mezzY + SIT_EYE_Y + 0.06, -3.88),
+    seatEyePos: new THREE.Vector3(1.9, mezzY + DESK_SIT_EYE_Y, -3.82),
     seatYaw: 0,
-    seatPitch: -0.28
+    seatPitch: -0.18
   };
   registerInteriorSpot({ id: 'lib_f2_chair_east', object: deskChair2E, ...f2EastSpec });
   registerInteriorSpot({ id: 'lib_f2_desk_east', object: desk2E, ...f2EastSpec });
@@ -1952,7 +1971,7 @@ async function buildGrandLibraryRoom(parent) {
     halfD: 6.0,
     spawnEyePos: new THREE.Vector3(0.4, STAND_EYE_Y, 4.1),
     spawnYaw: 0,
-    spawnPitch: -0.20,
+    spawnPitch: -0.12,
     stairClimbPts: [
       new THREE.Vector3(-4.75, STAND_EYE_Y, 2.6),
       new THREE.Vector3(-4.75, mezzY * 0.5 + STAND_EYE_Y, 0.85),
@@ -2050,9 +2069,9 @@ async function buildCozyCafeRoom(parent) {
       action: 'Sit & Start Focus',
       floor: 1,
       walkPts: [{ x: cfg.x, y: STAND_EYE_Y, z: -1.85 }],
-      seatEyePos: new THREE.Vector3(cfg.x, SIT_EYE_Y + 0.05, -2.95),
+      seatEyePos: new THREE.Vector3(cfg.x, DESK_SIT_EYE_Y, -2.90),
       seatYaw: 0,
-      seatPitch: -0.26
+      seatPitch: -0.16
     };
     registerInteriorSpot({ id: cfg.id, object: booth, ...boothSpot });
     registerInteriorSpot({ id: `${cfg.id}_tbl`, object: tbl, ...boothSpot });
@@ -2138,7 +2157,7 @@ async function buildCozyCafeRoom(parent) {
     halfD: 5.0,
     spawnEyePos: new THREE.Vector3(0, STAND_EYE_Y, 3.15),
     spawnYaw: 0,
-    spawnPitch: -0.21
+    spawnPitch: -0.14
   };
 }
 
