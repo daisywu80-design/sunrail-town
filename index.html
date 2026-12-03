@@ -448,8 +448,10 @@
     }
 
     body.focus-active #btn-exit-interior,
+    body.focus-active #btn-edit-interior,
     body.focus-active #btn-house-style,
     body.focus-active #interior-room-badge,
+    body.focus-active #interior-edit-bar,
     body.focus-active #interior-action-card {
       display: none !important;
     }
@@ -473,6 +475,164 @@
       opacity: 0;
       clip-path: circle(0% at 50% 50%);
       transition: clip-path 360ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease;
+    }
+
+    /* Compact Non-Intrusive Interior Room Builder Bar */
+    .interior-edit-bar {
+      position: fixed;
+      left: 50%;
+      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%);
+      z-index: 22;
+      width: min(740px, calc(100vw - 24px));
+      padding: 10px 12px;
+      border-radius: 18px;
+      background: rgba(255, 250, 240, 0.93);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 12px 32px rgba(24, 34, 30, 0.24);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .interior-edit-bar[hidden] {
+      display: none;
+    }
+
+    .int-ed-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .int-ed-tabs {
+      display: inline-flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(52, 41, 35, 0.08);
+    }
+
+    .int-ed-tab {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .int-ed-tab.is-active {
+      background: var(--accent-sage);
+      color: #fffdf8;
+    }
+
+    .int-ed-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .int-ed-btn {
+      appearance: none;
+      border: 1px solid rgba(52, 41, 35, 0.14);
+      background: rgba(255, 255, 255, 0.9);
+      color: var(--ink-primary);
+      font-size: 0.75rem;
+      font-weight: 800;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .int-ed-btn:hover:not(:disabled) {
+      background: #ffffff;
+    }
+
+    .int-ed-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .int-ed-btn.is-active {
+      background: var(--accent-sage);
+      color: #fffdf8;
+      border-color: transparent;
+    }
+
+    .int-ed-btn-danger {
+      color: #b23b3b;
+      border-color: rgba(178, 59, 59, 0.28);
+    }
+
+    .int-ed-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .int-ed-pane[hidden] {
+      display: none;
+    }
+
+    .int-ed-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .int-ed-scroll-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow-x: auto;
+      padding-bottom: 3px;
+      scrollbar-width: thin;
+    }
+
+    .int-ed-hint {
+      font-size: 0.73rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    .int-ed-chip {
+      flex: 0 0 auto;
+      appearance: none;
+      border: 1px solid rgba(52, 41, 35, 0.14);
+      background: rgba(255, 255, 255, 0.88);
+      color: var(--ink-primary);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .int-ed-chip.is-active {
+      background: var(--accent-warm);
+      color: #fffdf8;
+      border-color: transparent;
+    }
+
+    .int-ed-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 0 1px rgba(52, 41, 35, 0.2);
     }
 
     @media (max-height: 500px) and (orientation: landscape) {
@@ -522,6 +682,10 @@
     <!-- Center: Build, Follow, Outside & Avatar Tools -->
     <div class="hud-center-tools" role="group" aria-label="World Tools">
       <span id="interior-room-badge" class="hud-pill interior-room-badge" hidden>☕ Cozy Cafe</span>
+      <button type="button" id="btn-edit-interior" class="hud-pill hud-tool-btn" aria-pressed="false" hidden title="Edit floors, walls, ceiling &amp; furniture (Ctrl+Z to undo)">
+        <span aria-hidden="true">🪄</span>
+        <span>Edit Room</span>
+      </button>
       <button type="button" id="btn-house-style" class="hud-pill hud-tool-btn" hidden title="Switch My House interior theme (Modern / Warm Cottage / Grand Bazaar)">
         <span aria-hidden="true">🏡</span>
         <span id="house-style-label">Style: Modern</span>
@@ -665,6 +829,68 @@
       <button type="button" id="btn-interior-stand" class="ed-btn ed-btn-soft">Stand Up</button>
     </div>
   </div>
+
+  <!-- Compact Interior Room Builder Bar (Floor, Walls, Roof/Ceiling, Furniture + Undo) -->
+  <section id="interior-edit-bar" class="interior-edit-bar" aria-label="Interior Room Editor" hidden>
+    <div class="int-ed-header">
+      <div class="int-ed-tabs" role="tablist" aria-label="Interior Edit Layers">
+        <button type="button" class="int-ed-tab is-active" data-tab="floor" role="tab">🪵 Floor</button>
+        <button type="button" class="int-ed-tab" data-tab="walls" role="tab">🧱 Walls</button>
+        <button type="button" class="int-ed-tab" data-tab="ceiling" role="tab">🏠 Ceiling</button>
+        <button type="button" class="int-ed-tab" data-tab="furniture" role="tab">🪑 Furniture</button>
+      </div>
+      <div class="int-ed-actions">
+        <button type="button" id="btn-int-undo" class="int-ed-btn" disabled title="Undo last room edit (Ctrl+Z / Cmd+Z)">↩ Undo</button>
+        <button type="button" id="btn-int-reset" class="int-ed-btn int-ed-btn-danger" title="Reset this room back to its default layout">Reset Default</button>
+        <button type="button" id="btn-int-close-edit" class="avatar-close-btn" aria-label="Close Room Editor">×</button>
+      </div>
+    </div>
+
+    <!-- FLOOR TAB -->
+    <div class="int-ed-pane" data-pane="floor">
+      <div class="int-ed-row">
+        <span class="int-ed-hint">Click any floor tile to paint:</span>
+        <div id="int-floor-swatches" class="int-ed-row"></div>
+        <button type="button" id="btn-int-floor-all" class="int-ed-btn">Apply All</button>
+      </div>
+    </div>
+
+    <!-- WALLS TAB -->
+    <div class="int-ed-pane" data-pane="walls" hidden>
+      <div class="int-ed-row">
+        <span class="int-ed-hint">Wall Type:</span>
+        <div id="int-wall-types" class="int-ed-row"></div>
+      </div>
+      <div class="int-ed-row">
+        <span class="int-ed-hint">Finish:</span>
+        <div id="int-wall-finishes" class="int-ed-row"></div>
+        <button type="button" id="btn-int-wall-all" class="int-ed-btn">Apply Finish to All</button>
+      </div>
+    </div>
+
+    <!-- ROOF / CEILING TAB -->
+    <div class="int-ed-pane" data-pane="ceiling" hidden>
+      <div class="int-ed-row">
+        <span class="int-ed-hint">Ceiling Style:</span>
+        <div id="int-ceiling-styles" class="int-ed-row"></div>
+        <button type="button" id="btn-int-toggle-ceiling" class="int-ed-btn">👁️ Hide Ceiling</button>
+      </div>
+    </div>
+
+    <!-- FURNITURE TAB -->
+    <div class="int-ed-pane" data-pane="furniture" hidden>
+      <div class="int-ed-row" style="justify-content:space-between;">
+        <span id="int-furn-status" class="int-ed-hint">Click any furniture to select, or pick one below to place</span>
+        <div class="int-ed-actions">
+          <button type="button" id="btn-int-furn-select" class="int-ed-btn is-active">Select</button>
+          <button type="button" id="btn-int-furn-move" class="int-ed-btn" disabled>Move</button>
+          <button type="button" id="btn-int-furn-rotate" class="int-ed-btn" disabled title="Rotate 90° (R)">↻ Rotate (R)</button>
+          <button type="button" id="btn-int-furn-delete" class="int-ed-btn int-ed-btn-danger" disabled title="Delete selected (Del)">Delete</button>
+        </div>
+      </div>
+      <div id="int-furn-palette" class="int-ed-scroll-row" aria-label="Placeable Interior Furniture"></div>
+    </div>
+  </section>
 
   <!-- Post-Session Reward Toast (shown only after a session finishes) -->
   <div id="session-toast" class="session-toast" role="status" aria-live="polite" hidden></div>

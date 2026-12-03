@@ -45,6 +45,67 @@ const LOOK_SENSITIVITY_Y = 0.0038;
 const DRAG_THRESHOLD_PX = 7;
 const MODEL_LOAD_TIMEOUT_MS = 12000;
 const MAX_TEXTURE_DIM = 512;
+const MAX_UNDO_HISTORY = 30;
+const INTERIOR_LAYOUT_STORAGE_PREFIX = 'sunrail_interior_layout_v1_';
+const FURNITURE_GRID_SNAP = 0.5;
+
+const FLOOR_STYLE_PALETTE = Object.freeze([
+  { key: 'oak',        label: 'Warm Oak',          tint: 0xe6c89f, swatch: '#dfb886' },
+  { key: 'walnut',     label: 'Dark Walnut',       tint: 0x8a6445, swatch: '#7a5539' },
+  { key: 'terracotta', label: 'Terracotta Tile',   tint: 0xc97b55, swatch: '#c4714b' },
+  { key: 'slate',      label: 'Modern Slate',      tint: 0x6d7785, swatch: '#65707e' },
+  { key: 'cream_tile', label: 'Cafe Cream Tile',   tint: 0xf2e5cf, swatch: '#ecdcc2' }
+]);
+
+const WALL_TYPE_OPTIONS = Object.freeze([
+  { key: 'solid',   label: 'Solid Wall' },
+  { key: 'window',  label: 'Panoramic Window' },
+  { key: 'doorway', label: 'Doorway' }
+]);
+
+const WALL_FINISH_PALETTE = Object.freeze([
+  { key: 'cream',      label: 'Warm Cream',       tint: 0xfef4e4, swatch: '#f6ebd7' },
+  { key: 'charcoal',   label: 'Modern Charcoal',  tint: 0x8d98a6, swatch: '#7e8997' },
+  { key: 'mahogany',   label: 'Espresso Wood',    tint: 0x694a35, swatch: '#694a35' },
+  { key: 'sage',       label: 'Cozy Sage',        tint: 0xa7bfa4, swatch: '#99b396' },
+  { key: 'terracotta', label: 'Terracotta',       tint: 0xd99573, swatch: '#d48d6a' },
+  { key: 'ochre',      label: 'Warm Ochre',       tint: 0xf2d3a2, swatch: '#ebc892' }
+]);
+
+const CEILING_STYLE_PALETTE = Object.freeze([
+  { key: 'beams',        label: 'Warm Timber Beams',   ceilingColor: 0xf7eee0, beamColor: 0x8a5d3b, showBeams: true },
+  { key: 'dark_modern',  label: 'Dark Modern Ceiling', ceilingColor: 0x4f4944, beamColor: 0x35312f, showBeams: true },
+  { key: 'cozy_plaster', label: 'Cozy Plaster',        ceilingColor: 0xfcf6ea, beamColor: 0xc4a482, showBeams: false }
+]);
+
+const INTERIOR_FURNITURE_PALETTE = Object.freeze([
+  { key: 'desk',           label: 'Study Desk',      path: './assets/interior/desk.glb',               height: 0.84, kind: 'prop', shadowRadius: 0.95 },
+  { key: 'chairDesk',      label: 'Desk Chair',      path: './assets/interior/chairDesk.glb',          height: 0.90, kind: 'seat', shadowRadius: 0.48 },
+  { key: 'loungeChair',    label: 'Lounge Chair',    path: './assets/interior/loungeChair.glb',        height: 0.90, kind: 'seat', shadowRadius: 0.56 },
+  { key: 'chairCushion',   label: 'Cushion Chair',   path: './assets/interior/chairCushion.glb',       height: 0.88, kind: 'seat', shadowRadius: 0.46 },
+  { key: 'benchCushion',   label: 'Window Bench',    path: './assets/interior/benchCushion.glb',       height: 0.78, kind: 'seat', shadowRadius: 0.88 },
+  { key: 'tableRound',     label: 'Round Table',     path: './assets/interior/tableRound.glb',         height: 0.76, kind: 'prop', shadowRadius: 0.72 },
+  { key: 'tableCross',     label: 'Reading Table',   path: './assets/interior/tableCross.glb',         height: 0.82, kind: 'prop', shadowRadius: 1.00 },
+  { key: 'bedDouble',      label: 'Double Bed',      path: './assets/interior/bedDouble.glb',          height: 0.82, kind: 'bed',  shadowRadius: 1.35 },
+  { key: 'sideTable',      label: 'Side Table',      path: './assets/interior/sideTableDrawers.glb',   height: 0.64, kind: 'prop', shadowRadius: 0.50 },
+  { key: 'bookcaseWide',   label: 'Tall Bookcase',   path: './assets/interior/bookcaseClosedWide.glb', height: 2.35, kind: 'prop', shadowRadius: 0.90 },
+  { key: 'bookcaseLow',    label: 'Low Bookcase',    path: './assets/interior/bookcaseOpenLow.glb',    height: 1.15, kind: 'prop', shadowRadius: 0.68 },
+  { key: 'lampRoundTable', label: 'Round Lamp',      path: './assets/interior/lampRoundTable.glb',     height: 0.48, kind: 'prop', lampGlow: true, shadowRadius: 0.30 },
+  { key: 'lampSquareTbl',  label: 'Modern Lamp',     path: './assets/interior/lampSquareTable.glb',    height: 0.46, kind: 'prop', lampGlow: true, shadowRadius: 0.30 },
+  { key: 'lampFloor',      label: 'Floor Lamp',      path: './assets/interior/lampRoundFloor.glb',     height: 1.80, kind: 'prop', lampGlow: true, shadowRadius: 0.36 },
+  { key: 'pottedPlant',    label: 'Potted Plant',    path: './assets/interior/pottedPlant.glb',        height: 1.45, kind: 'prop', shadowRadius: 0.44 },
+  { key: 'laptop',         label: 'Laptop',          path: './assets/interior/laptop.glb',             height: 0.28, kind: 'prop', shadowRadius: 0.25 },
+  { key: 'books',          label: 'Book Stack',      path: './assets/interior/books.glb',              height: 0.28, kind: 'prop', shadowRadius: 0.25 },
+  { key: 'bear',           label: 'Plush Bear',      path: './assets/interior/bear.glb',               height: 0.45, kind: 'prop', shadowRadius: 0.28 },
+  { key: 'rugRounded',     label: 'Round Rug',       path: './assets/interior/rugRounded.glb',         isRug: true, width: 3.0, kind: 'prop' },
+  { key: 'rugRectangle',   label: 'Rect Rug',        path: './assets/interior/rugRectangle.glb',       isRug: true, width: 3.0, kind: 'prop' },
+  { key: 'kitchenBar',     label: 'Cafe Counter',    path: './assets/interior/kitchenBar.glb',         height: 1.00, kind: 'prop', shadowRadius: 0.85 },
+  { key: 'coffeeMachine',  label: 'Coffee Machine',  path: './assets/interior/kitchenCoffeeMachine.glb', height: 0.56, kind: 'prop', shadowRadius: 0.32 },
+  { key: 'tvModern',       label: 'Modern TV',       path: './assets/interior/televisionModern.glb',   height: 1.32, kind: 'prop', shadowRadius: 0.65 },
+  { key: 'kitchenFridge',  label: 'Fridge',          path: './assets/interior/kitchenFridge.glb',      height: 1.95, kind: 'prop', shadowRadius: 0.70 },
+  { key: 'kitchenStove',   label: 'Stove',           path: './assets/interior/kitchenStove.glb',       height: 1.00, kind: 'prop', shadowRadius: 0.74 },
+  { key: 'kitchenCabinet', label: 'Cabinet',         path: './assets/interior/kitchenCabinet.glb',     height: 1.00, kind: 'prop', shadowRadius: 0.74 }
+]);
 
 // Strict on-demand GLB template cache (reuses geometries & <=512px downscaled textures)
 const loggedMissingTex = new Set();
@@ -182,6 +243,28 @@ const interiorState = {
   seatedSpot: null,
   currentFloor: 1,
 
+  // Full Room Editor State (Floor, Walls, Roof/Ceiling, Furniture) + Undo Stack
+  editMode: false,
+  editTab: 'floor', // 'floor' | 'walls' | 'ceiling' | 'furniture'
+  editFloorStyle: 'oak',
+  editWallType: 'window',
+  editWallFinish: 'cream',
+  editFurnitureSubMode: 'select', // 'select' | 'place' | 'move'
+  editPlaceFurnitureKey: 'desk',
+  editPlaceRotY: 0,
+  selectedFurnitureId: null,
+  selectionBoxHelper: null,
+  editHoverOutline: null,
+  placementMarker: null,
+
+  roomCustomData: null,       // Active room's persisted customization JSON
+  undoHistoryByRoom: {},      // { [roomId]: Array<{ label, snapshot }> } (capped at 30)
+  editableFloorMeshes: [],    // [{ key, floor, c, r, mesh }]
+  editableWallMeshes: [],     // [{ key, floor, side, idx, mesh, defaultType }]
+  editableFurnitureList: [],  // [{ id, label, isCustom, kind, floor, x, y, z, rotY, object }]
+  ceilingGroup: null,
+  builtinSeq: 0,
+
   // Pointer Tracking (Mouse/Touch Drag-to-Look vs Click-to-Glide)
   activePointers: new Set(),
   pointerDownId: null,
@@ -202,6 +285,82 @@ export function isInteriorActive() {
 
 export function isEnterableInteriorId(interiorId) {
   return ENTERABLE_INTERIOR_IDS.has(String(interiorId || ''));
+}
+
+/* =========================================================
+   Per-Room Customization Persistence & Undo Stack (Max 30)
+   ========================================================= */
+
+function createEmptyRoomCustomData() {
+  return {
+    version: 1,
+    floorTiles: {},
+    walls: {},
+    ceilingStyle: null,
+    ceilingVisible: true,
+    furnitureOverrides: {},
+    customFurniture: []
+  };
+}
+
+function cloneRoomCustomData(data) {
+  return JSON.parse(JSON.stringify(data || createEmptyRoomCustomData()));
+}
+
+function loadRoomCustomData(roomId) {
+  const base = createEmptyRoomCustomData();
+  if (!roomId) return base;
+  try {
+    const raw = window.localStorage.getItem(`${INTERIOR_LAYOUT_STORAGE_PREFIX}${roomId}`);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return base;
+    return {
+      version: 1,
+      floorTiles: parsed.floorTiles && typeof parsed.floorTiles === 'object' ? { ...parsed.floorTiles } : {},
+      walls: parsed.walls && typeof parsed.walls === 'object' ? { ...parsed.walls } : {},
+      ceilingStyle: typeof parsed.ceilingStyle === 'string' ? parsed.ceilingStyle : null,
+      ceilingVisible: parsed.ceilingVisible !== false,
+      furnitureOverrides: parsed.furnitureOverrides && typeof parsed.furnitureOverrides === 'object' ? { ...parsed.furnitureOverrides } : {},
+      customFurniture: Array.isArray(parsed.customFurniture) ? parsed.customFurniture.map((c) => ({ ...c })) : []
+    };
+  } catch {
+    return base;
+  }
+}
+
+function saveRoomCustomData(roomId, data) {
+  if (!roomId || !data) return;
+  try {
+    window.localStorage.setItem(`${INTERIOR_LAYOUT_STORAGE_PREFIX}${roomId}`, JSON.stringify(data));
+  } catch (err) {
+    console.warn('[Sunrail Interiors] Could not persist room layout:', err?.message || err);
+  }
+}
+
+function getRoomUndoStack(roomId = interiorState.roomId) {
+  if (!roomId) return [];
+  if (!interiorState.undoHistoryByRoom[roomId]) {
+    interiorState.undoHistoryByRoom[roomId] = [];
+  }
+  return interiorState.undoHistoryByRoom[roomId];
+}
+
+function pushUndoSnapshot(actionLabel = 'Edit') {
+  if (!interiorState.roomId || !interiorState.roomCustomData) return;
+  const stack = getRoomUndoStack(interiorState.roomId);
+  stack.push({
+    label: actionLabel,
+    snapshot: cloneRoomCustomData(interiorState.roomCustomData)
+  });
+  if (stack.length > MAX_UNDO_HISTORY) {
+    stack.shift();
+  }
+  syncInteriorEditUI();
+}
+
+function snapCoord(v) {
+  return Math.round(v / FURNITURE_GRID_SNAP) * FURNITURE_GRID_SNAP;
 }
 
 /* =========================================================
@@ -737,6 +896,12 @@ function placeWallPanel(parent, rawPath, { x = 0, y = 0, z = 0, rotY = 0, width 
   return holder;
 }
 
+function prettyPropLabel(rawPath) {
+  const val = (rawPath && typeof rawPath === 'object' && 'path' in rawPath) ? rawPath.path : rawPath;
+  const base = safeDecodeURI(String(val || 'Prop')).split('/').pop().replace(/\.(glb|gltf)$/i, '');
+  return base.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase()).trim();
+}
+
 function placeFurniture(parent, rawPath, {
   x = 0,
   y = 0,
@@ -749,8 +914,28 @@ function placeFurniture(parent, rawPath, {
   emissiveIntensity = 0,
   shadowRadius = 0,
   lampGlow = false,
-  isCeilingPendant = false
+  isCeilingPendant = false,
+  editId = null,
+  editLabel = null,
+  isCustom = false,
+  editable = true
 } = {}) {
+  const itemId = editId || `${interiorState.roomId || 'room'}_f_${interiorState.builtinSeq++}`;
+  const override = (!isCustom && editable) ? interiorState.roomCustomData?.furnitureOverrides?.[itemId] : null;
+
+  if (override?.deleted) {
+    const dummy = new THREE.Group();
+    dummy.visible = false;
+    dummy.userData.__deletedItem = true;
+    dummy.userData.editItemId = itemId;
+    return dummy;
+  }
+
+  const finalX = typeof override?.x === 'number' ? override.x : x;
+  const finalY = typeof override?.y === 'number' ? override.y : y;
+  const finalZ = typeof override?.z === 'number' ? override.z : z;
+  const finalRotY = typeof override?.rotY === 'number' ? override.rotY : rotY;
+
   const url = normalizeAssetUrl(rawPath);
   const entry = modelCache.get(url) || createProceduralFallbackTemplate(rawPath);
   const instance = entry.scene.clone(true);
@@ -761,8 +946,11 @@ function placeFurniture(parent, rawPath, {
   instance.position.set(-entry.rawCenter.x * s, -entry.rawMinY * s, -entry.rawCenter.z * s);
 
   const holder = new THREE.Group();
-  holder.position.set(x, y, z);
-  holder.rotation.y = rotY;
+  holder.position.set(finalX, finalY, finalZ);
+  holder.rotation.y = finalRotY;
+  holder.userData.editItemId = itemId;
+  holder.userData.defaultPos = { x, y, z, rotY };
+  holder.userData.finalPos = { x: finalX, y: finalY, z: finalZ, rotY: finalRotY };
   holder.add(instance);
 
   if (lampGlow) {
@@ -787,11 +975,55 @@ function placeFurniture(parent, rawPath, {
   }
 
   parent.add(holder);
-  if (shadowRadius > 0) addContactShadow(parent, x, y, z, shadowRadius);
+  if (shadowRadius > 0) addContactShadow(parent, finalX, finalY, finalZ, shadowRadius);
+
+  if (editable && !isCeilingPendant) {
+    const floor = finalY >= LIBRARY_MEZZ_Y - 0.2 ? 2 : 1;
+    interiorState.editableFurnitureList.push({
+      id: itemId,
+      label: editLabel || prettyPropLabel(rawPath),
+      isCustom: Boolean(isCustom),
+      isRug: false,
+      floor,
+      x: finalX,
+      y: finalY,
+      z: finalZ,
+      rotY: finalRotY,
+      defaultY: y,
+      object: holder
+    });
+  }
   return holder;
 }
 
-function placeRug(parent, rawPath, { x = 0, y = 0.01, z = 0, rotY = 0, width = 2.6, tint = null } = {}) {
+function placeRug(parent, rawPath, {
+  x = 0,
+  y = 0.01,
+  z = 0,
+  rotY = 0,
+  width = 2.6,
+  tint = null,
+  editId = null,
+  editLabel = null,
+  isCustom = false,
+  editable = true
+} = {}) {
+  const itemId = editId || `${interiorState.roomId || 'room'}_r_${interiorState.builtinSeq++}`;
+  const override = (!isCustom && editable) ? interiorState.roomCustomData?.furnitureOverrides?.[itemId] : null;
+
+  if (override?.deleted) {
+    const dummy = new THREE.Group();
+    dummy.visible = false;
+    dummy.userData.__deletedItem = true;
+    dummy.userData.editItemId = itemId;
+    return dummy;
+  }
+
+  const finalX = typeof override?.x === 'number' ? override.x : x;
+  const finalY = typeof override?.y === 'number' ? override.y : y;
+  const finalZ = typeof override?.z === 'number' ? override.z : z;
+  const finalRotY = typeof override?.rotY === 'number' ? override.rotY : rotY;
+
   const url = normalizeAssetUrl(rawPath);
   const entry = modelCache.get(url) || createProceduralFallbackTemplate(rawPath);
   const instance = entry.scene.clone(true);
@@ -804,10 +1036,30 @@ function placeRug(parent, rawPath, { x = 0, y = 0.01, z = 0, rotY = 0, width = 2
   instance.position.set(-entry.rawCenter.x * s, -entry.rawMinY * sY, -entry.rawCenter.z * s);
 
   const holder = new THREE.Group();
-  holder.position.set(x, y, z);
-  holder.rotation.y = rotY;
+  holder.position.set(finalX, finalY, finalZ);
+  holder.rotation.y = finalRotY;
+  holder.userData.editItemId = itemId;
+  holder.userData.defaultPos = { x, y, z, rotY };
+  holder.userData.finalPos = { x: finalX, y: finalY, z: finalZ, rotY: finalRotY };
   holder.add(instance);
   parent.add(holder);
+
+  if (editable) {
+    const floor = finalY >= LIBRARY_MEZZ_Y - 0.2 ? 2 : 1;
+    interiorState.editableFurnitureList.push({
+      id: itemId,
+      label: editLabel || prettyPropLabel(rawPath),
+      isCustom: Boolean(isCustom),
+      isRug: true,
+      floor,
+      x: finalX,
+      y: finalY,
+      z: finalZ,
+      rotY: finalRotY,
+      defaultY: y,
+      object: holder
+    });
+  }
   return holder;
 }
 
@@ -884,10 +1136,121 @@ function buildPanoramicGlassWall(parent, {
  * Warm Brass Hanging Pendant Lamps + Architectural Baseboards & Wall Art.
  * ZERO open dollhouse void in any direction!
  */
+/**
+ * Builds a single editable 2.0W x 3.4H wall segment supporting 3 swappable types:
+ *  - 'solid'   : Matte wall.glb with custom finish tint
+ *  - 'window'  : Floor-to-ceiling panoramic glass bay (y=0.25..3.2, opacity 0.14) showing live Sunrail Town!
+ *  - 'doorway' : Matte wall.glb with carved wooden door, trim frame & brass knob
+ */
+function buildEditableWallSegment(parent, {
+  key,
+  floor = 1,
+  side = 'back',
+  idx = 0,
+  x = 0,
+  y = 0,
+  z = 0,
+  rotY = 0,
+  defaultType = 'solid',
+  defaultWallTint = 0xfef4e4,
+  frameColor = 0x5c4636,
+  trimColor = 0x855a3a,
+  baseboardColor = 0xf4ead8
+} = {}) {
+  const custom = interiorState.roomCustomData?.walls?.[key];
+  const segType = custom?.type || defaultType;
+  const finishDef = custom?.finish ? WALL_FINISH_PALETTE.find((f) => f.key === custom.finish) : null;
+  const resolvedTint = finishDef ? finishDef.tint : defaultWallTint;
+
+  const segGroup = new THREE.Group();
+  segGroup.position.set(x, y, z);
+  segGroup.rotation.y = rotY;
+  segGroup.userData.editWallKey = key;
+
+  if (segType === 'window') {
+    const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.88, metalness: 0.05, envMapIntensity: 0.12 });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xdff4ff, roughness: 0.08, metalness: 0.12,
+      transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide
+    });
+
+    const addPart = (geo, mat, px, py, pz) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(px, py, pz);
+      m.userData.isRoomProcedural = true;
+      segGroup.add(m);
+      return m;
+    };
+
+    const sillH = 0.25;
+    const headerH = 0.20;
+    const glassH = WALL_HEIGHT - sillH - headerH;
+
+    addPart(new THREE.BoxGeometry(2.04, sillH, 0.26), frameMat, 0, sillH * 0.5, 0);
+    addPart(new THREE.BoxGeometry(2.04, headerH, 0.28), frameMat, 0, WALL_HEIGHT - headerH * 0.5, 0);
+    addPart(new THREE.BoxGeometry(2.0, 0.055, 0.12), frameMat, 0, WALL_HEIGHT - 0.68, 0);
+    addPart(new THREE.BoxGeometry(0.085, glassH + 0.04, 0.18), frameMat, -0.98, sillH + glassH * 0.5, 0);
+    addPart(new THREE.BoxGeometry(0.085, glassH + 0.04, 0.18), frameMat, 0.98, sillH + glassH * 0.5, 0);
+
+    const glassPane = addPart(new THREE.PlaneGeometry(1.94, glassH), glassMat, 0, sillH + glassH * 0.5, 0);
+    glassPane.renderOrder = 8;
+  } else {
+    // Solid wall or Doorway base panel
+    placeWallPanel(segGroup, './assets/interior/wall.glb', {
+      x: 0, y: 0, z: 0, rotY: 0, width: 2.0, height: WALL_HEIGHT, tint: resolvedTint
+    });
+
+    if (segType === 'doorway') {
+      const doorMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
+      const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.38, 2.35, 0.08), doorMat);
+      doorLeaf.position.set(0, 1.175, 0.16);
+      doorLeaf.userData.isRoomProcedural = true;
+
+      const fMat = new THREE.MeshStandardMaterial({ color: baseboardColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
+      const topTrim = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.12, 0.12), fMat);
+      topTrim.position.set(0, 2.4, 0.16);
+      topTrim.userData.isRoomProcedural = true;
+
+      const knobMat = new THREE.MeshStandardMaterial({ color: 0xd9b25f, roughness: 0.55, metalness: 0.15, envMapIntensity: 0.15 });
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), knobMat);
+      knob.position.set(-0.46, 1.12, 0.22);
+      knob.userData.isRoomProcedural = true;
+
+      segGroup.add(doorLeaf, topTrim, knob);
+    }
+  }
+
+  // Dedicated invisible 2.0 x 3.4 hitbox on the interior face for crisp wall-segment hover & click editing
+  const hitMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.96, WALL_HEIGHT - 0.06),
+    new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })
+  );
+  hitMesh.position.set(0, WALL_HEIGHT * 0.5, 0.18);
+  hitMesh.userData.isRoomProcedural = true;
+  hitMesh.userData.editWallKey = key;
+  segGroup.add(hitMesh);
+
+  parent.add(segGroup);
+  interiorState.editableWallMeshes.push({
+    key,
+    floor,
+    side,
+    idx,
+    x,
+    y,
+    z,
+    rotY,
+    defaultType,
+    mesh: hitMesh,
+    group: segGroup
+  });
+  return segGroup;
+}
+
 function buildEnclosedRoomShell(parent, {
   gridCols = 5,
   gridRows = 5,
-  floorPath = './assets/interior/floor-wood.glb',
+  floorPath = './assets/shop interior/floor-wood.glb',
   floorTint = null,
   wallTint = null,
   ceilingColor = 0xf7eee0,
@@ -907,7 +1270,6 @@ function buildEnclosedRoomShell(parent, {
   const halfD = depth * 0.5;
   const totalCeilingY = hasMezzanine ? (LIBRARY_MEZZ_Y + WALL_HEIGHT) : WALL_HEIGHT;
 
-  // Store strict FPP wall collision bounds so WASD & clicks never clip outside walls
   interiorState.roomBounds = {
     minX: -halfW + 0.72,
     maxX: halfW - 0.72,
@@ -924,14 +1286,47 @@ function buildEnclosedRoomShell(parent, {
   const shell = new THREE.Group();
   shell.name = 'enclosed-room-shell';
 
-  // 1. Exact 2.0 x 2.0 Wood Floor Grid at y = 0 (thickness ~0.15)
+  const customData = interiorState.roomCustomData || createEmptyRoomCustomData();
+
+  // Helper to place an individually editable 2.0 x 2.0 floor tile
+  const addEditableFloorTile = (floorNum, c, r, fx, topY, fz, defaultTint) => {
+    const key = `f${floorNum}_${c}_${r}`;
+    const styleKey = customData.floorTiles?.[key];
+    const styleDef = styleKey ? FLOOR_STYLE_PALETTE.find((s) => s.key === styleKey) : null;
+    const resolvedTint = styleDef ? styleDef.tint : defaultTint;
+
+    placeFloorTile(shell, floorPath, {
+      x: fx, topY, z: fz, sizeX: 2.0, sizeZ: 2.0, thickness: 0.15, tint: resolvedTint
+    });
+
+    const hitMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.96, 1.96),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    hitMesh.rotation.x = -Math.PI / 2;
+    hitMesh.position.set(fx, topY + 0.012, fz);
+    hitMesh.userData.isRoomProcedural = true;
+    hitMesh.userData.editFloorKey = key;
+    shell.add(hitMesh);
+
+    interiorState.editableFloorMeshes.push({
+      key,
+      floor: floorNum,
+      c,
+      r,
+      x: fx,
+      y: topY,
+      z: fz,
+      mesh: hitMesh
+    });
+  };
+
+  // 1. Exact 2.0 x 2.0 Editable Wood Floor Grid at y = 0
   for (let r = 0; r < gridRows; r++) {
     for (let c = 0; c < gridCols; c++) {
       const fx = -halfW + (c + 0.5) * 2.0;
       const fz = -halfD + (r + 0.5) * 2.0;
-      placeFloorTile(shell, floorPath, {
-        x: fx, topY: 0, z: fz, sizeX: 2.0, sizeZ: 2.0, thickness: 0.15, tint: floorTint
-      });
+      addEditableFloorTile(1, c, r, fx, 0, fz, floorTint);
     }
   }
 
@@ -946,55 +1341,86 @@ function buildEnclosedRoomShell(parent, {
   shell.add(f1Plane);
   interiorState.walkableFloors.push({ mesh: f1Plane, floor: 1, eyeY: STAND_EYE_Y });
 
-  // 2. Back Wall (-Z): Wide Floor-to-Ceiling Panoramic Glass Window Wall (y = 0..3.4)
-  buildPanoramicGlassWall(shell, {
-    roomWidth: width,
-    windowWidth: width - 1.4,
-    yBase: 0,
-    wallHeight: WALL_HEIGHT,
-    zPos: -halfD,
-    frameColor: panoramicFrameColor,
-    wallColor: panoramicPillarColor,
-    bays: gridCols >= 6 ? 4 : 3
-  });
-
-  // 3. Front Wall (+Z): FULL 4th ENCLOSED WALL (100% verified wall.glb + crisp carved timber door frame)
+  // 2. All 4 Floor-1 Walls (Individually Editable 2.0W x 3.4H Segments)
   const centerCol = Math.floor(gridCols / 2);
+
+  // Back wall (-Z): inner columns default to Panoramic Window, corners solid
   for (let c = 0; c < gridCols; c++) {
     const wx = -halfW + (c + 0.5) * 2.0;
-    placeWallPanel(shell, './assets/interior/wall.glb', {
-      x: wx, y: 0, z: halfD, rotY: Math.PI, width: 2.0, height: WALL_HEIGHT, tint: wallTint
+    const isWindowDefault = c > 0 && c < gridCols - 1;
+    buildEditableWallSegment(shell, {
+      key: `w1_back_${c}`,
+      floor: 1,
+      side: 'back',
+      idx: c,
+      x: wx,
+      y: 0,
+      z: -halfD,
+      rotY: 0,
+      defaultType: isWindowDefault ? 'window' : 'solid',
+      defaultWallTint: isWindowDefault ? panoramicPillarColor : wallTint,
+      frameColor: panoramicFrameColor,
+      trimColor,
+      baseboardColor
     });
   }
 
-  // Matte carved wooden exit door + trim frame flush on the inside of the front wall
-  const doorX = -halfW + (centerCol + 0.5) * 2.0;
-  const doorMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
-  const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.38, 2.35, 0.08), doorMat);
-  doorLeaf.position.set(doorX, 1.175, halfD - 0.16);
-  doorLeaf.userData.isRoomProcedural = true;
-  const frameMat = new THREE.MeshStandardMaterial({ color: baseboardColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
-  const doorTopFrame = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.12, 0.12), frameMat);
-  doorTopFrame.position.set(doorX, 2.4, halfD - 0.16);
-  doorTopFrame.userData.isRoomProcedural = true;
-  const knobMat = new THREE.MeshStandardMaterial({ color: 0xd9b25f, roughness: 0.55, metalness: 0.15, envMapIntensity: 0.15 });
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), knobMat);
-  knob.position.set(doorX + 0.46, 1.12, halfD - 0.22);
-  knob.userData.isRoomProcedural = true;
-  shell.add(doorLeaf, doorTopFrame, knob);
+  // Front wall (+Z): center column defaults to Doorway, others solid
+  for (let c = 0; c < gridCols; c++) {
+    const wx = -halfW + (c + 0.5) * 2.0;
+    buildEditableWallSegment(shell, {
+      key: `w1_front_${c}`,
+      floor: 1,
+      side: 'front',
+      idx: c,
+      x: wx,
+      y: 0,
+      z: halfD,
+      rotY: Math.PI,
+      defaultType: c === centerCol ? 'doorway' : 'solid',
+      defaultWallTint: wallTint,
+      frameColor: panoramicFrameColor,
+      trimColor,
+      baseboardColor
+    });
+  }
 
-  // 4. Left (-X) & Right (+X) Full-Height Enclosed Walls (y = 0..3.4)
+  // Left (-X) & Right (+X) walls
   for (let r = 0; r < gridRows; r++) {
     const wz = -halfD + (r + 0.5) * 2.0;
-    placeWallPanel(shell, './assets/interior/wall.glb', {
-      x: -halfW, y: 0, z: wz, rotY: Math.PI / 2, width: 2.0, height: WALL_HEIGHT, tint: wallTint
+    buildEditableWallSegment(shell, {
+      key: `w1_left_${r}`,
+      floor: 1,
+      side: 'left',
+      idx: r,
+      x: -halfW,
+      y: 0,
+      z: wz,
+      rotY: Math.PI / 2,
+      defaultType: 'solid',
+      defaultWallTint: wallTint,
+      frameColor: panoramicFrameColor,
+      trimColor,
+      baseboardColor
     });
-    placeWallPanel(shell, './assets/interior/wall.glb', {
-      x: halfW, y: 0, z: wz, rotY: -Math.PI / 2, width: 2.0, height: WALL_HEIGHT, tint: wallTint
+    buildEditableWallSegment(shell, {
+      key: `w1_right_${r}`,
+      floor: 1,
+      side: 'right',
+      idx: r,
+      x: halfW,
+      y: 0,
+      z: wz,
+      rotY: -Math.PI / 2,
+      defaultType: 'solid',
+      defaultWallTint: wallTint,
+      frameColor: panoramicFrameColor,
+      trimColor,
+      baseboardColor
     });
   }
 
-  // 5. Optional 2nd-Floor Mezzanine Balcony & Upper 4 Walls (Two-Story Library)
+  // 3. Optional 2nd-Floor Mezzanine Balcony & Upper Editable Walls (Two-Story Library)
   const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
   if (hasMezzanine) {
     const mezzY = LIBRARY_MEZZ_Y;
@@ -1004,38 +1430,76 @@ function buildEnclosedRoomShell(parent, {
         if (c === 0 && r === mezzRows - 1) continue; // Stair opening
         const fx = -halfW + (c + 0.5) * 2.0;
         const fz = -halfD + (r + 0.5) * 2.0;
-        placeFloorTile(shell, floorPath, {
-          x: fx, topY: mezzY, z: fz, sizeX: 2.0, sizeZ: 2.0, thickness: 0.16, tint: mezzFloorTint || floorTint
-        });
+        addEditableFloorTile(2, c, r, fx, mezzY, fz, mezzFloorTint || floorTint);
       }
     }
 
-    // Upper Back Panoramic Glass Wall (y = 2.8 .. 6.2)
-    buildPanoramicGlassWall(shell, {
-      roomWidth: width,
-      windowWidth: width - 1.4,
-      yBase: mezzY,
-      wallHeight: WALL_HEIGHT,
-      zPos: -halfD,
-      frameColor: panoramicFrameColor,
-      wallColor: panoramicPillarColor,
-      bays: 4
-    });
-
-    // Upper Left, Right & Front Full Walls enclosing the entire 2-story volume!
-    for (let r = 0; r < gridRows; r++) {
-      const wz = -halfD + (r + 0.5) * 2.0;
-      placeWallPanel(shell, './assets/interior/wall.glb', {
-        x: -halfW, y: mezzY, z: wz, rotY: Math.PI / 2, width: 2.0, height: WALL_HEIGHT, tint: wallTint
-      });
-      placeWallPanel(shell, './assets/interior/wall.glb', {
-        x: halfW, y: mezzY, z: wz, rotY: -Math.PI / 2, width: 2.0, height: WALL_HEIGHT, tint: wallTint
-      });
-    }
+    // Upper Back, Front, Left & Right Editable Wall Segments
     for (let c = 0; c < gridCols; c++) {
       const wx = -halfW + (c + 0.5) * 2.0;
-      placeWallPanel(shell, './assets/interior/wall.glb', {
-        x: wx, y: mezzY, z: halfD, rotY: Math.PI, width: 2.0, height: WALL_HEIGHT, tint: wallTint
+      const isWin = c > 0 && c < gridCols - 1;
+      buildEditableWallSegment(shell, {
+        key: `w2_back_${c}`,
+        floor: 2,
+        side: 'back',
+        idx: c,
+        x: wx,
+        y: mezzY,
+        z: -halfD,
+        rotY: 0,
+        defaultType: isWin ? 'window' : 'solid',
+        defaultWallTint: isWin ? panoramicPillarColor : wallTint,
+        frameColor: panoramicFrameColor,
+        trimColor,
+        baseboardColor
+      });
+      buildEditableWallSegment(shell, {
+        key: `w2_front_${c}`,
+        floor: 2,
+        side: 'front',
+        idx: c,
+        x: wx,
+        y: mezzY,
+        z: halfD,
+        rotY: Math.PI,
+        defaultType: 'solid',
+        defaultWallTint: wallTint,
+        frameColor: panoramicFrameColor,
+        trimColor,
+        baseboardColor
+      });
+    }
+    for (let r = 0; r < gridRows; r++) {
+      const wz = -halfD + (r + 0.5) * 2.0;
+      buildEditableWallSegment(shell, {
+        key: `w2_left_${r}`,
+        floor: 2,
+        side: 'left',
+        idx: r,
+        x: -halfW,
+        y: mezzY,
+        z: wz,
+        rotY: Math.PI / 2,
+        defaultType: 'solid',
+        defaultWallTint: wallTint,
+        frameColor: panoramicFrameColor,
+        trimColor,
+        baseboardColor
+      });
+      buildEditableWallSegment(shell, {
+        key: `w2_right_${r}`,
+        floor: 2,
+        side: 'right',
+        idx: r,
+        x: halfW,
+        y: mezzY,
+        z: wz,
+        rotY: -Math.PI / 2,
+        defaultType: 'solid',
+        defaultWallTint: wallTint,
+        frameColor: panoramicFrameColor,
+        trimColor,
+        baseboardColor
       });
     }
 
@@ -1045,8 +1509,9 @@ function buildEnclosedRoomShell(parent, {
     const railZ = -0.08;
     const brassMat = new THREE.MeshStandardMaterial({
       color: brassRailing ? 0xe5b85c : trimColor,
-      roughness: 0.4,
-      metalness: 0.25
+      roughness: 0.45,
+      metalness: 0.2,
+      envMapIntensity: 0.15
     });
 
     const topRail = new THREE.Mesh(new THREE.BoxGeometry(railSpan, 0.1, 0.14), trimMat);
@@ -1077,29 +1542,48 @@ function buildEnclosedRoomShell(parent, {
     interiorState.walkableFloors.push({ mesh: f2Plane, floor: 2, eyeY: mezzY + STAND_EYE_Y });
   }
 
-  // 6. SOLID ENCLOSED CEILING ROOF (y = 3.4 or y = 6.2) + Recessed Ceiling Beams + Hanging Pendants!
+  // 4. EDITABLE ENCLOSED ROOF / CEILING GROUP (swappable style + visibility toggle)
+  const ceilStyleDef = customData.ceilingStyle
+    ? CEILING_STYLE_PALETTE.find((s) => s.key === customData.ceilingStyle)
+    : null;
+  const resolvedCeilColor = ceilStyleDef ? ceilStyleDef.ceilingColor : ceilingColor;
+  const resolvedBeamColor = ceilStyleDef ? ceilStyleDef.beamColor : trimColor;
+  const showBeams = ceilStyleDef ? ceilStyleDef.showBeams : true;
+
+  const ceilingGroup = new THREE.Group();
+  ceilingGroup.name = 'editable-ceiling-group';
+  ceilingGroup.visible = customData.ceilingVisible !== false;
+
   const ceilMat = new THREE.MeshStandardMaterial({
-    color: ceilingColor,
+    color: resolvedCeilColor,
     roughness: 0.92,
     metalness: 0.03,
     envMapIntensity: 0.12,
     side: THREE.DoubleSide
   });
+  const beamMat = new THREE.MeshStandardMaterial({
+    color: resolvedBeamColor,
+    roughness: 0.9,
+    metalness: 0.04,
+    envMapIntensity: 0.12
+  });
+
   const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(width + 0.45, 0.22, depth + 0.45), ceilMat);
   roofSlab.position.set(0, totalCeilingY + 0.08, 0);
   roofSlab.userData.isRoomProcedural = true;
-  shell.add(roofSlab);
+  ceilingGroup.add(roofSlab);
 
-  // Recessed warm timber ceiling beams spanning left-to-right across the enclosed ceiling
-  const beamCount = gridRows - 1;
-  for (let b = 1; b <= beamCount; b++) {
-    const bz = -halfD + b * 2.0;
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(width - 0.1, 0.18, 0.22), trimMat);
-    beam.position.set(0, totalCeilingY - 0.1, bz);
-    beam.userData.isRoomProcedural = true;
-    shell.add(beam);
+  if (showBeams) {
+    const beamCount = gridRows - 1;
+    for (let b = 1; b <= beamCount; b++) {
+      const bz = -halfD + b * 2.0;
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(width - 0.1, 0.18, 0.22), beamMat);
+      beam.position.set(0, totalCeilingY - 0.1, bz);
+      beam.userData.isRoomProcedural = true;
+      ceilingGroup.add(beam);
+    }
   }
-  // Perimeter ceiling crown molding on all 4 sides
+
   const crownGeoEW = new THREE.BoxGeometry(width, 0.14, 0.14);
   const crownGeoNS = new THREE.BoxGeometry(0.14, 0.14, depth);
   [
@@ -1108,13 +1592,12 @@ function buildEnclosedRoomShell(parent, {
     [crownGeoNS, -halfW + 0.12, totalCeilingY - 0.07, 0],
     [crownGeoNS, halfW - 0.12, totalCeilingY - 0.07, 0]
   ].forEach(([geo, px, py, pz]) => {
-    const m = new THREE.Mesh(geo, trimMat);
+    const m = new THREE.Mesh(geo, beamMat);
     m.position.set(px, py, pz);
     m.userData.isRoomProcedural = true;
-    shell.add(m);
+    ceilingGroup.add(m);
   });
 
-  // Hanging warm matte-brass ceiling pendant lamps (zero external GLB 404 risk, soft amber glow)
   const addWarmPendant = (px, py, pz, scale = 1.0) => {
     const pGroup = new THREE.Group();
     pGroup.position.set(px, py, pz);
@@ -1129,10 +1612,7 @@ function buildEnclosedRoomShell(parent, {
     const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.34 * scale, 0.24 * scale, 12), shadeMat);
     shade.position.y = -0.52 * scale;
     shade.userData.isRoomProcedural = true;
-    const bulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11 * scale, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xfff0c4 })
-    );
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11 * scale, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff0c4 }));
     bulb.position.y = -0.60 * scale;
     bulb.userData.isRoomProcedural = true;
     const halo = new THREE.Mesh(
@@ -1142,7 +1622,7 @@ function buildEnclosedRoomShell(parent, {
     halo.position.y = -0.60 * scale;
     halo.userData.isRoomProcedural = true;
     pGroup.add(cord, shade, bulb, halo);
-    shell.add(pGroup);
+    ceilingGroup.add(pGroup);
   };
 
   const pendantPositions = hasMezzanine
@@ -1152,7 +1632,10 @@ function buildEnclosedRoomShell(parent, {
     addWarmPendant(px, totalCeilingY, pz, sc);
   }
 
-  // 7. Baseboards on Left, Right & Front walls + Optional Modern Wood Slats + Framed Art
+  shell.add(ceilingGroup);
+  interiorState.ceilingGroup = ceilingGroup;
+
+  // 5. Baseboards + Optional Modern Wood Slats + Framed Art (skipping any wall segment converted to window/doorway)
   const baseMat = new THREE.MeshStandardMaterial({ color: baseboardColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
   const addBox = (w, h, d, mat, x, y, z) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -1160,21 +1643,28 @@ function buildEnclosedRoomShell(parent, {
     m.userData.isRoomProcedural = true;
     shell.add(m);
   };
-  addBox(0.08, 0.22, depth - 0.1, baseMat, -halfW + 0.15, 0.11, 0);
-  addBox(0.08, 0.22, depth - 0.1, baseMat, halfW - 0.15, 0.11, 0);
-  addBox(halfW - 1.1, 0.22, 0.08, baseMat, -halfW * 0.5 - 0.45, 0.11, halfD - 0.15);
-  addBox(halfW - 1.1, 0.22, 0.08, baseMat, halfW * 0.5 + 0.45, 0.11, halfD - 0.15);
+  const wallTypeOf = (key, defType) => customData.walls?.[key]?.type || defType;
 
-  if (includeWoodSlats) {
+  // Add subtle baseboards per solid left/right segment
+  for (let r = 0; r < gridRows; r++) {
+    const wz = -halfD + (r + 0.5) * 2.0;
+    if (wallTypeOf(`w1_left_${r}`, 'solid') === 'solid') {
+      addBox(0.08, 0.22, 1.98, baseMat, -halfW + 0.15, 0.11, wz);
+    }
+    if (wallTypeOf(`w1_right_${r}`, 'solid') === 'solid') {
+      addBox(0.08, 0.22, 1.98, baseMat, halfW - 0.15, 0.11, wz);
+    }
+  }
+
+  if (includeWoodSlats && wallTypeOf('w1_left_2', 'solid') === 'solid' && wallTypeOf('w1_left_3', 'solid') === 'solid') {
     const slatMat = new THREE.MeshStandardMaterial({ color: 0xc99663, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.12 });
-    const slatBack = new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.85, metalness: 0.05 });
+    const slatBack = new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.85, metalness: 0.05, envMapIntensity: 0.12 });
     addBox(0.04, 2.85, 3.3, slatBack, -halfW + 0.15, 1.62, 0.9);
     for (let i = 0; i < 14; i++) {
       addBox(0.07, 2.82, 0.11, slatMat, -halfW + 0.18, 1.62, -0.6 + i * 0.23);
     }
   }
 
-  // Framed Miyazaki Wall Art
   const addFramedArt = (x, y, z, rotY, w, h, colors) => {
     const c = document.createElement('canvas');
     c.width = 128;
@@ -1217,22 +1707,62 @@ function buildEnclosedRoomShell(parent, {
     shell.add(frameG);
   };
 
-  addFramedArt(-halfW + 0.19, 1.9, -2.3, Math.PI / 2, 1.35, 0.95, artPalette);
-  addFramedArt(halfW - 0.19, 1.9, 3.2, -Math.PI / 2, 1.2, 0.88, [artPalette[1], artPalette[0], artPalette[2]]);
+  if (wallTypeOf('w1_left_1', 'solid') === 'solid') {
+    addFramedArt(-halfW + 0.19, 1.9, -2.3, Math.PI / 2, 1.35, 0.95, artPalette);
+  }
+  if (wallTypeOf(`w1_right_${Math.min(gridRows - 1, 3)}`, 'solid') === 'solid') {
+    addFramedArt(halfW - 0.19, 1.9, 3.2, -Math.PI / 2, 1.2, 0.88, [artPalette[1], artPalette[0], artPalette[2]]);
+  }
 
   parent.add(shell);
   return { shell, width, depth, halfW, halfD };
 }
 
 function registerInteriorSpot(spec) {
+  if (!spec?.object || spec.object.userData?.__deletedItem) return;
+
   spec.object.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(spec.object);
   const center = box.isEmpty() ? new THREE.Vector3(spec.x || 0, spec.y || 0, spec.z || 0) : box.getCenter(new THREE.Vector3());
   const size = box.isEmpty() ? new THREE.Vector3(1.2, 1.0, 1.2) : box.getSize(new THREE.Vector3());
 
+  // Automatically shift walkPts, seatEyePos & seatYaw if the user moved/rotated this furniture in Edit Mode!
+  const defPos = spec.object.userData?.defaultPos;
+  const finPos = spec.object.userData?.finalPos;
+  let walkPts = spec.walkPts;
+  let seatEyePos = spec.seatEyePos;
+  let seatYaw = spec.seatYaw;
+  let floor = spec.floor || 1;
+
+  if (defPos && finPos) {
+    const dx = finPos.x - defPos.x;
+    const dy = finPos.y - defPos.y;
+    const dz = finPos.z - defPos.z;
+    const dRot = finPos.rotY - defPos.rotY;
+    if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) + Math.abs(dRot) > 0.001) {
+      floor = finPos.y >= LIBRARY_MEZZ_Y - 0.2 ? 2 : 1;
+      if (Array.isArray(spec.walkPts)) {
+        walkPts = spec.walkPts.map((pt) => ({
+          x: pt.x + dx,
+          y: pt.y + dy,
+          z: pt.z + dz
+        }));
+      }
+      if (spec.seatEyePos) {
+        seatEyePos = new THREE.Vector3(spec.seatEyePos.x + dx, spec.seatEyePos.y + dy, spec.seatEyePos.z + dz);
+      }
+      if (typeof spec.seatYaw === 'number') {
+        seatYaw = spec.seatYaw + dRot;
+      }
+    }
+  }
+
   interiorState.interactables.push({
-    floor: 1,
     ...spec,
+    floor,
+    walkPts,
+    seatEyePos,
+    seatYaw,
     box,
     center,
     size
@@ -2184,9 +2714,80 @@ function applyFPPToCamera() {
   cam.updateMatrixWorld(true);
 }
 
+async function renderCustomPlacedFurniture(roomGroup) {
+  const list = interiorState.roomCustomData?.customFurniture;
+  if (!Array.isArray(list) || list.length === 0) return;
+
+  // Preload any custom furniture GLBs sequentially via modelCache
+  await preloadRoomAssets(list.map((c) => c.path));
+
+  for (const item of list) {
+    const def = INTERIOR_FURNITURE_PALETTE.find((p) => p.key === item.paletteKey);
+    const floorBase = item.floor === 2 ? LIBRARY_MEZZ_Y : 0;
+    const itemY = typeof item.y === 'number' ? item.y : (item.isRug ? floorBase + 0.012 : floorBase);
+
+    let obj;
+    if (item.isRug) {
+      obj = placeRug(roomGroup, item.path, {
+        x: item.x,
+        y: itemY,
+        z: item.z,
+        rotY: item.rotY || 0,
+        width: item.width || def?.width || 3.0,
+        editId: item.id,
+        editLabel: item.label || def?.label || 'Rug',
+        isCustom: true
+      });
+    } else {
+      obj = placeFurniture(roomGroup, item.path, {
+        x: item.x,
+        y: itemY,
+        z: item.z,
+        rotY: item.rotY || 0,
+        height: item.height || def?.height || 0.85,
+        lampGlow: Boolean(item.lampGlow ?? def?.lampGlow),
+        shadowRadius: def?.shadowRadius ?? 0.55,
+        editId: item.id,
+        editLabel: item.label || def?.label || 'Furniture',
+        isCustom: true
+      });
+    }
+
+    // Make newly placed seats & beds interactive for Sit & Start Focus / Rest!
+    const kind = item.kind || def?.kind || 'prop';
+    if (kind === 'seat' || kind === 'bed') {
+      const fwdX = Math.sin(item.rotY || 0);
+      const fwdZ = Math.cos(item.rotY || 0);
+      const eyeY = kind === 'bed' ? (floorBase + BED_EYE_Y) : (floorBase + DESK_SIT_EYE_Y);
+      registerInteriorSpot({
+        id: `custom_spot_${item.id}`,
+        kind,
+        label: item.label || def?.label || 'Seat',
+        icon: kind === 'bed' ? '🛏️' : '🪑',
+        action: kind === 'bed' ? 'Rest / Nap Peacefully' : 'Sit & Start Focus',
+        floor: item.floor || 1,
+        object: obj,
+        walkPts: [{ x: item.x + fwdX * 0.9, y: floorBase + STAND_EYE_Y, z: item.z + fwdZ * 0.9 }],
+        seatEyePos: new THREE.Vector3(item.x, eyeY, item.z),
+        seatYaw: Math.atan2(-fwdX, -fwdZ),
+        seatPitch: kind === 'bed' ? 0.03 : -0.10
+      });
+    }
+  }
+}
+
 async function buildActiveRoomContent(roomId, roomGroup) {
   interiorState.interactables = [];
   interiorState.walkableFloors = [];
+  interiorState.editableFloorMeshes = [];
+  interiorState.editableWallMeshes = [];
+  interiorState.editableFurnitureList = [];
+  interiorState.ceilingGroup = null;
+  interiorState.builtinSeq = 0;
+
+  if (!interiorState.roomCustomData) {
+    interiorState.roomCustomData = loadRoomCustomData(roomId);
+  }
 
   if (roomId === 'cafe') {
     activeRoomMeta = await buildCozyCafeRoom(roomGroup);
@@ -2196,7 +2797,43 @@ async function buildActiveRoomContent(roomId, roomGroup) {
     activeRoomMeta = await buildMyHouseRoom(roomGroup);
   }
 
+  await renderCustomPlacedFurniture(roomGroup);
   computeVistaAnchorForRoom(roomId, interiorState.buildingTarget, activeRoomMeta?.halfD || 5.0);
+  refreshSelectionBoxVisual();
+}
+
+/**
+ * Rebuilds the active interior room in-place after an edit or Undo while preserving
+ * the player's current First-Person camera position & look angle (zero VRAM leak!).
+ */
+async function rebuildCurrentInteriorInPlace() {
+  if (!interiorState.active || !interiorState.roomId || !interiorState.scene) return;
+  const roomId = interiorState.roomId;
+
+  clearSelectionBoxVisual();
+  setEditHoverOutline(null);
+  setHoveredInteriorSpot(null);
+
+  if (interiorState.roomGroup) {
+    disposeRoomGroup(interiorState.roomGroup);
+  }
+
+  const roomGroup = new THREE.Group();
+  roomGroup.name = `interior-world-${roomId}`;
+  interiorState.scene.add(roomGroup);
+  interiorState.roomGroup = roomGroup;
+
+  await buildActiveRoomContent(roomId, roomGroup);
+
+  // Re-clamp FPP camera safely inside room bounds
+  const bounds = interiorState.currentFloor === 2 ? interiorState.mezzBounds : interiorState.roomBounds;
+  interiorState.fpp.pos.x = THREE.MathUtils.clamp(interiorState.fpp.pos.x, bounds.minX, bounds.maxX);
+  interiorState.fpp.pos.z = THREE.MathUtils.clamp(interiorState.fpp.pos.z, bounds.minZ, bounds.maxZ);
+  applyFPPToCamera();
+
+  townContext.renderer.compile(interiorState.scene, interiorState.camera);
+  renderTwoPassInteriorFrame();
+  syncInteriorEditUI();
 }
 
 export async function cycleMyHouseStyle() {
@@ -2270,6 +2907,10 @@ export async function enterInterior(buildingTarget) {
     interiorState.active = true;
     interiorState.roomId = roomId;
     interiorState.buildingTarget = buildingTarget;
+    interiorState.roomCustomData = loadRoomCustomData(roomId);
+    interiorState.editMode = false;
+    interiorState.selectedFurnitureId = null;
+    interiorState.editFurnitureSubMode = 'select';
     interiorState.pathQueue = [];
     interiorState.pendingArrivalSpot = null;
     interiorState.seatedSpot = null;
@@ -2305,11 +2946,13 @@ export async function enterInterior(buildingTarget) {
     renderTwoPassInteriorFrame();
 
     if (interiorState.ui.btnOutside) interiorState.ui.btnOutside.hidden = false;
+    if (interiorState.ui.btnEditRoom) interiorState.ui.btnEditRoom.hidden = false;
     if (interiorState.ui.roomBadge) {
       interiorState.ui.roomBadge.textContent = `${buildingTarget.icon} ${buildingTarget.label}`;
       interiorState.ui.roomBadge.hidden = false;
     }
     syncHouseStyleUI();
+    syncInteriorEditUI();
 
     return true;
   } catch (err) {
@@ -2363,14 +3006,25 @@ export async function exitInteriorToTown() {
 
     if (townContext.controls) townContext.controls.enabled = true;
 
+    setInteriorEditMode(false);
+    clearSelectionBoxVisual();
+    setEditHoverOutline(null);
+    hidePlacementMarker();
+
     if (interiorState.ui.btnOutside) interiorState.ui.btnOutside.hidden = true;
+    if (interiorState.ui.btnEditRoom) interiorState.ui.btnEditRoom.hidden = true;
     if (interiorState.ui.roomBadge) interiorState.ui.roomBadge.hidden = true;
     if (interiorState.ui.btnHouseStyle) interiorState.ui.btnHouseStyle.hidden = true;
 
     interiorState.active = false;
     interiorState.roomId = null;
+    interiorState.roomCustomData = null;
     interiorState.interactables = [];
     interiorState.walkableFloors = [];
+    interiorState.editableFloorMeshes = [];
+    interiorState.editableWallMeshes = [];
+    interiorState.editableFurnitureList = [];
+    interiorState.ceilingGroup = null;
     interiorState.pathQueue = [];
     document.body.classList.remove('interior-active');
 
@@ -2792,14 +3446,690 @@ function showToast(msg) {
   }, 2800);
 }
 
+/* =========================================================
+   Interior Edit Mode Visuals (Selection Box, Hover Outline, Placement Marker)
+   ========================================================= */
+
+function clearSelectionBoxVisual() {
+  if (interiorState.selectionBoxHelper && interiorState.scene) {
+    interiorState.scene.remove(interiorState.selectionBoxHelper);
+    interiorState.selectionBoxHelper.geometry?.dispose();
+    interiorState.selectionBoxHelper.material?.dispose();
+    interiorState.selectionBoxHelper = null;
+  }
+}
+
+function refreshSelectionBoxVisual() {
+  clearSelectionBoxVisual();
+  if (!interiorState.editMode || interiorState.editTab !== 'furniture' || !interiorState.selectedFurnitureId || !interiorState.scene) {
+    return;
+  }
+  const rec = interiorState.editableFurnitureList.find((f) => f.id === interiorState.selectedFurnitureId);
+  if (!rec?.object) {
+    interiorState.selectedFurnitureId = null;
+    return;
+  }
+  const helper = new THREE.BoxHelper(rec.object, 0xffe066);
+  helper.renderOrder = 70;
+  interiorState.scene.add(helper);
+  interiorState.selectionBoxHelper = helper;
+}
+
+function ensureEditHoverOutline() {
+  if (interiorState.editHoverOutline && interiorState.editHoverOutline.parent === interiorState.scene) {
+    return interiorState.editHoverOutline;
+  }
+  if (!interiorState.scene) return null;
+
+  const edgesGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
+  const mat = new THREE.LineBasicMaterial({ color: 0x67f2b4, transparent: true, opacity: 0.95, depthWrite: false });
+  const box = new THREE.LineSegments(edgesGeo, mat);
+  box.visible = false;
+  box.renderOrder = 68;
+  interiorState.scene.add(box);
+  interiorState.editHoverOutline = box;
+  return box;
+}
+
+function setEditHoverOutline(spec) {
+  const outline = ensureEditHoverOutline();
+  if (!outline) return;
+  if (!spec) {
+    outline.visible = false;
+    return;
+  }
+  outline.position.set(spec.x, spec.y, spec.z);
+  outline.rotation.set(0, spec.rotY || 0, 0);
+  outline.scale.set(spec.sx, spec.sy, spec.sz);
+  outline.material.color.setHex(spec.color || 0x67f2b4);
+  outline.visible = true;
+}
+
+function ensurePlacementMarker() {
+  if (interiorState.placementMarker && interiorState.placementMarker.parent === interiorState.scene) {
+    return interiorState.placementMarker;
+  }
+  if (!interiorState.scene) return null;
+
+  const group = new THREE.Group();
+  const ringGeo = new THREE.RingGeometry(0.32, 0.48, 24);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x67f2b4, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+
+  // Facing direction arrow
+  const arrowGeo = new THREE.ConeGeometry(0.14, 0.34, 4);
+  arrowGeo.rotateX(Math.PI / 2);
+  const arrowMat = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.95 });
+  const arrow = new THREE.Mesh(arrowGeo, arrowMat);
+  arrow.position.set(0, 0.08, 0.56);
+
+  group.add(ring, arrow);
+  group.visible = false;
+  group.renderOrder = 66;
+  interiorState.scene.add(group);
+  interiorState.placementMarker = group;
+  return group;
+}
+
+function hidePlacementMarker() {
+  if (interiorState.placementMarker) {
+    interiorState.placementMarker.visible = false;
+  }
+}
+
+/* =========================================================
+   Interior Edit Mode Actions, Undo & Reset Default
+   ========================================================= */
+
+export function setInteriorEditMode(enabled) {
+  const next = Boolean(enabled) && interiorState.active;
+  interiorState.editMode = next;
+  if (next) {
+    hideInteriorActionCard();
+    setHoveredInteriorSpot(null);
+    if (interiorState.seatedSpot) standUpFromFPPSeat();
+  } else {
+    interiorState.selectedFurnitureId = null;
+    interiorState.editFurnitureSubMode = 'select';
+    clearSelectionBoxVisual();
+    setEditHoverOutline(null);
+    hidePlacementMarker();
+  }
+  syncInteriorEditUI();
+}
+
+export async function undoInteriorEdit() {
+  if (!interiorState.active || interiorState.transitioning) return false;
+  const stack = getRoomUndoStack(interiorState.roomId);
+  if (stack.length === 0) return false;
+
+  const prev = stack.pop();
+  interiorState.roomCustomData = cloneRoomCustomData(prev.snapshot);
+  saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
+  await rebuildCurrentInteriorInPlace();
+  showToast(`↩ Undid: ${prev.label}`);
+  return true;
+}
+
+export async function resetInteriorRoomToDefault() {
+  if (!interiorState.active || interiorState.transitioning) return;
+  pushUndoSnapshot('Reset Default');
+  interiorState.roomCustomData = createEmptyRoomCustomData();
+  interiorState.selectedFurnitureId = null;
+  interiorState.editFurnitureSubMode = 'select';
+  saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
+  await rebuildCurrentInteriorInPlace();
+  showToast('🔄 Room reset to default layout (Ctrl+Z to undo)');
+}
+
+async function applyFloorTileEdit(tileKey, styleKey) {
+  pushUndoSnapshot('Floor Tile');
+  interiorState.roomCustomData.floorTiles[tileKey] = styleKey;
+  saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
+  await rebuildCurrentInteriorInPlace();
+}
+
+async function applyFloorStyleToAll(styleKey) {
+  pushUndoSnapshot('Paint All Floors');
+  for (const tile of interiorState.editableFloorMeshes) {
+    interiorState.roomCustomData.floorTiles[tile.key] = styleKey;
+  }
+  saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
+  await rebuildCurrentInteriorInPlace();
+  const label = FLOOR_STYLE_PALETTE.find((f) => f.key === styleKey)?.label || styleKey;
+  showToast(`🪵 Applied ${label} to all floor tiles`);
+}
+
+async function applyWallSegmentEdit(wallKey, wallType, wallFinish) {
+  pushUndoSnapshot('Wall Edit');
+  interiorState.roomCustomData.walls[wallKey] = {
+    type: wallType,
+    finish: wallFinish
+  };
+  saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
+  await rebuildCurrentInteriorInPlace();
+}
+
+async function applyWallFinishToAll(wallFinish) {
+  pushUndoSnapshot('Paint All Walls');
+  for (const seg of interiorState.editableWallMeshes) {
+    const existing = interiorState.roomCustomData.walls[seg.key];
+    interiorState.roomCustomData.walls[seg.key] = {
+      type: existing?.type || seg.defaultType,
+      finish: wallFinish
+    };
+  }
+  saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
+  await rebuildCurrentInteriorInPlace();
+  const label = WALL_FINISH_PALETTE.find((w) => w.key === wallFinish)?.label || wallFinish;
+  showToast(`🎨 Applied ${label} to all walls`);
+}
+
+async function applyCeilingStyleEdit(styleKey) {
+  pushUndoSnapshot('Ceiling Style');
+  interiorState.roomCustomData.ceilingStyle = styleKey;
+  interiorState.roomCustomData.ceilingVisible = true;
+  saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
+  await rebuildCurrentInteriorInPlace();
+}
+
+function toggleCeilingVisibilityEdit() {
+  pushUndoSnapshot('Toggle Ceiling');
+  const nextVis = interiorState.roomCustomData.ceilingVisible === false;
+  interiorState.roomCustomData.ceilingVisible = nextVis;
+  saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
+  if (interiorState.ceilingGroup) {
+    interiorState.ceilingGroup.visible = nextVis;
+  }
+  syncInteriorEditUI();
+  renderTwoPassInteriorFrame();
+}
+
+async function placeNewCustomFurniture(paletteKey, point, floorEntry) {
+  const def = INTERIOR_FURNITURE_PALETTE.find((p) => p.key === paletteKey);
+  if (!def || !point || !floorEntry) return;
+
+  const bounds = floorEntry.floor === 2 ? interiorState.mezzBounds : interiorState.roomBounds;
+  const sx = THREE.MathUtils.clamp(snapCoord(point.x), bounds.minX, bounds.maxX);
+  const sz = THREE.MathUtils.clamp(snapCoord(point.z), bounds.minZ, bounds.maxZ);
+  const floorBase = floorEntry.floor === 2 ? LIBRARY_MEZZ_Y : 0;
+
+  pushUndoSnapshot(`Place ${def.label}`);
+  const newId = `cf_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`;
+  interiorState.roomCustomData.customFurniture.push({
+    id: newId,
+    paletteKey: def.key,
+    label: def.label,
+    path: def.path,
+    kind: def.kind || 'prop',
+    isRug: Boolean(def.isRug),
+    width: def.width || null,
+    height: def.height || 0.85,
+    lampGlow: Boolean(def.lampGlow),
+    floor: floorEntry.floor,
+    x: sx,
+    y: def.isRug ? floorBase + 0.012 : floorBase,
+    z: sz,
+    rotY: interiorState.editPlaceRotY
+  });
+  interiorState.selectedFurnitureId = newId;
+  saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
+  await rebuildCurrentInteriorInPlace();
+}
+
+async function moveSelectedFurnitureTo(point, floorEntry) {
+  const selId = interiorState.selectedFurnitureId;
+  if (!selId || !point || !floorEntry) return;
+  const rec = interiorState.editableFurnitureList.find((f) => f.id === selId);
+  if (!rec) return;
+
+  const bounds = floorEntry.floor === 2 ? interiorState.mezzBounds : interiorState.roomBounds;
+  const sx = THREE.MathUtils.clamp(snapCoord(point.x), bounds.minX, bounds.maxX);
+  const sz = THREE.MathUtils.clamp(snapCoord(point.z), bounds.minZ, bounds.maxZ);
+  const floorBase = floorEntry.floor === 2 ? LIBRARY_MEZZ_Y : 0;
+  const newY = rec.isRug ? floorBase + 0.012 : floorBase;
+
+  pushUndoSnapshot(`Move ${rec.label}`);
+  if (rec.isCustom) {
+    const entry = interiorState.roomCustomData.customFurniture.find((c) => c.id === selId);
+    if (entry) {
+      entry.floor = floorEntry.floor;
+      entry.x = sx;
+      entry.y = newY;
+      entry.z = sz;
+    }
+  } else {
+    const prevOv = interiorState.roomCustomData.furnitureOverrides[selId] || {};
+    interiorState.roomCustomData.furnitureOverrides[selId] = {
+      ...prevOv,
+      x: sx,
+      y: newY,
+      z: sz,
+      rotY: typeof prevOv.rotY === 'number' ? prevOv.rotY : rec.rotY
+    };
+  }
+
+  interiorState.editFurnitureSubMode = 'select';
+  hidePlacementMarker();
+  saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
+  await rebuildCurrentInteriorInPlace();
+}
+
+async function rotateSelectedOrPreview(deltaRad = Math.PI / 2) {
+  if (interiorState.editFurnitureSubMode === 'place') {
+    interiorState.editPlaceRotY = (interiorState.editPlaceRotY + deltaRad) % (Math.PI * 2);
+    if (interiorState.placementMarker) {
+      interiorState.placementMarker.rotation.y = interiorState.editPlaceRotY;
+    }
+    showToast(`↻ Placement angle: ${Math.round(((interiorState.editPlaceRotY * 180) / Math.PI + 360) % 360)}°`);
+    return;
+  }
+
+  const selId = interiorState.selectedFurnitureId;
+  if (!selId) return;
+  const rec = interiorState.editableFurnitureList.find((f) => f.id === selId);
+  if (!rec) return;
+
+  pushUndoSnapshot(`Rotate ${rec.label}`);
+  const nextRot = (rec.rotY + deltaRad) % (Math.PI * 2);
+  if (rec.isCustom) {
+    const entry = interiorState.roomCustomData.customFurniture.find((c) => c.id === selId);
+    if (entry) entry.rotY = nextRot;
+  } else {
+    const prevOv = interiorState.roomCustomData.furnitureOverrides[selId] || {};
+    interiorState.roomCustomData.furnitureOverrides[selId] = {
+      ...prevOv,
+      x: typeof prevOv.x === 'number' ? prevOv.x : rec.x,
+      y: typeof prevOv.y === 'number' ? prevOv.y : rec.y,
+      z: typeof prevOv.z === 'number' ? prevOv.z : rec.z,
+      rotY: nextRot
+    };
+  }
+  saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
+  await rebuildCurrentInteriorInPlace();
+}
+
+async function deleteSelectedFurniture() {
+  const selId = interiorState.selectedFurnitureId;
+  if (!selId) return;
+  const rec = interiorState.editableFurnitureList.find((f) => f.id === selId);
+  if (!rec) return;
+
+  pushUndoSnapshot(`Delete ${rec.label}`);
+  if (rec.isCustom) {
+    interiorState.roomCustomData.customFurniture = interiorState.roomCustomData.customFurniture.filter((c) => c.id !== selId);
+  } else {
+    interiorState.roomCustomData.furnitureOverrides[selId] = { deleted: true };
+  }
+  interiorState.selectedFurnitureId = null;
+  interiorState.editFurnitureSubMode = 'select';
+  saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
+  await rebuildCurrentInteriorInPlace();
+  showToast(`🗑️ Deleted ${rec.label} (Ctrl+Z to undo)`);
+}
+
+/* =========================================================
+   Interior Edit Mode Raycasters (Floor Tiles, Wall Segments, Furniture)
+   ========================================================= */
+
+function setRayFromPointer(clientX, clientY) {
+  const rect = townContext.renderer.domElement.getBoundingClientRect();
+  pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, interiorState.camera);
+}
+
+function raycastEditableFloorTile(clientX, clientY) {
+  if (!interiorState.camera || interiorState.editableFloorMeshes.length === 0) return null;
+  setRayFromPointer(clientX, clientY);
+  const hits = raycaster.intersectObjects(interiorState.editableFloorMeshes.map((f) => f.mesh), false);
+  if (hits.length === 0) return null;
+  return interiorState.editableFloorMeshes.find((f) => f.mesh === hits[0].object) || null;
+}
+
+function raycastEditableWallSegment(clientX, clientY) {
+  if (!interiorState.camera || interiorState.editableWallMeshes.length === 0) return null;
+  setRayFromPointer(clientX, clientY);
+  const hits = raycaster.intersectObjects(interiorState.editableWallMeshes.map((w) => w.mesh), false);
+  if (hits.length === 0) return null;
+  return interiorState.editableWallMeshes.find((w) => w.mesh === hits[0].object) || null;
+}
+
+function raycastEditableFurniture(clientX, clientY) {
+  if (!interiorState.camera || interiorState.editableFurnitureList.length === 0) return null;
+  setRayFromPointer(clientX, clientY);
+  const roots = interiorState.editableFurnitureList.map((f) => f.object);
+  const hits = raycaster.intersectObjects(roots, true);
+  for (const h of hits) {
+    let cur = h.object;
+    while (cur) {
+      const found = interiorState.editableFurnitureList.find((f) => f.object === cur);
+      if (found) return found;
+      cur = cur.parent;
+    }
+  }
+  return null;
+}
+
+function handleInteriorEditHover(clientX, clientY) {
+  const tab = interiorState.editTab;
+
+  if (tab === 'floor') {
+    hidePlacementMarker();
+    const tile = raycastEditableFloorTile(clientX, clientY);
+    if (tile) {
+      setEditHoverOutline({ x: tile.x, y: tile.y + 0.04, z: tile.z, sx: 1.96, sy: 0.06, sz: 1.96, color: 0x67f2b4 });
+    } else {
+      setEditHoverOutline(null);
+    }
+    return;
+  }
+
+  if (tab === 'walls') {
+    hidePlacementMarker();
+    const seg = raycastEditableWallSegment(clientX, clientY);
+    if (seg) {
+      setEditHoverOutline({
+        x: seg.x, y: seg.y + WALL_HEIGHT * 0.5, z: seg.z,
+        rotY: seg.rotY, sx: 1.98, sy: WALL_HEIGHT - 0.04, sz: 0.34, color: 0xffe066
+      });
+    } else {
+      setEditHoverOutline(null);
+    }
+    return;
+  }
+
+  if (tab === 'furniture') {
+    setEditHoverOutline(null);
+    if (interiorState.editFurnitureSubMode === 'place' || interiorState.editFurnitureSubMode === 'move') {
+      const floorHit = raycastWalkableFloor(clientX, clientY);
+      const marker = ensurePlacementMarker();
+      if (floorHit && marker) {
+        const bounds = floorHit.entry.floor === 2 ? interiorState.mezzBounds : interiorState.roomBounds;
+        const sx = THREE.MathUtils.clamp(snapCoord(floorHit.point.x), bounds.minX, bounds.maxX);
+        const sz = THREE.MathUtils.clamp(snapCoord(floorHit.point.z), bounds.minZ, bounds.maxZ);
+        const floorBase = floorHit.entry.floor === 2 ? LIBRARY_MEZZ_Y : 0;
+        marker.position.set(sx, floorBase + 0.03, sz);
+        marker.rotation.y = interiorState.editFurnitureSubMode === 'place' ? interiorState.editPlaceRotY : 0;
+        marker.visible = true;
+      } else {
+        hidePlacementMarker();
+      }
+      return;
+    }
+
+    hidePlacementMarker();
+    const furn = raycastEditableFurniture(clientX, clientY);
+    if (furn) {
+      tmpBox.setFromObject(furn.object);
+      if (!tmpBox.isEmpty()) {
+        tmpBox.getSize(tmpSize);
+        tmpBox.getCenter(tmpCenter);
+        setEditHoverOutline({
+          x: tmpCenter.x, y: tmpCenter.y, z: tmpCenter.z,
+          sx: Math.max(0.4, tmpSize.x + 0.08),
+          sy: Math.max(0.2, tmpSize.y + 0.08),
+          sz: Math.max(0.4, tmpSize.z + 0.08),
+          color: 0x67f2b4
+        });
+      }
+    } else {
+      setEditHoverOutline(null);
+    }
+    return;
+  }
+
+  setEditHoverOutline(null);
+  hidePlacementMarker();
+}
+
+function handleInteriorEditClick(clientX, clientY) {
+  const tab = interiorState.editTab;
+
+  if (tab === 'floor') {
+    const tile = raycastEditableFloorTile(clientX, clientY);
+    if (tile) applyFloorTileEdit(tile.key, interiorState.editFloorStyle);
+    return;
+  }
+
+  if (tab === 'walls') {
+    const seg = raycastEditableWallSegment(clientX, clientY);
+    if (seg) applyWallSegmentEdit(seg.key, interiorState.editWallType, interiorState.editWallFinish);
+    return;
+  }
+
+  if (tab === 'furniture') {
+    if (interiorState.editFurnitureSubMode === 'place') {
+      const floorHit = raycastWalkableFloor(clientX, clientY);
+      if (floorHit) placeNewCustomFurniture(interiorState.editPlaceFurnitureKey, floorHit.point, floorHit.entry);
+      return;
+    }
+
+    if (interiorState.editFurnitureSubMode === 'move' && interiorState.selectedFurnitureId) {
+      const floorHit = raycastWalkableFloor(clientX, clientY);
+      if (floorHit) moveSelectedFurnitureTo(floorHit.point, floorHit.entry);
+      return;
+    }
+
+    const furn = raycastEditableFurniture(clientX, clientY);
+    interiorState.selectedFurnitureId = furn ? furn.id : null;
+    refreshSelectionBoxVisual();
+    syncInteriorEditUI();
+  }
+}
+
+/* =========================================================
+   Interior Edit Bar UI Rendering & Sync
+   ========================================================= */
+
+function syncInteriorEditUI() {
+  const ui = interiorState.ui;
+  if (!ui.editBar) return;
+
+  const isEdit = interiorState.active && interiorState.editMode;
+  ui.editBar.hidden = !isEdit;
+  if (ui.btnEditRoom) {
+    ui.btnEditRoom.classList.toggle('is-active', isEdit);
+    ui.btnEditRoom.setAttribute('aria-pressed', String(isEdit));
+  }
+
+  // Undo button count & disabled state
+  const stack = getRoomUndoStack(interiorState.roomId);
+  if (ui.btnUndo) {
+    ui.btnUndo.disabled = stack.length === 0;
+    ui.btnUndo.textContent = stack.length > 0 ? `↩ Undo (${stack.length})` : '↩ Undo';
+  }
+
+  if (!isEdit) return;
+
+  // Sync active tab pill & pane visibility
+  ui.editBar.querySelectorAll('.int-ed-tab').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.tab === interiorState.editTab);
+  });
+  ui.editBar.querySelectorAll('.int-ed-pane').forEach((pane) => {
+    pane.hidden = pane.dataset.pane !== interiorState.editTab;
+  });
+
+  // Floor styles
+  if (ui.floorSwatches) {
+    ui.floorSwatches.querySelectorAll('.int-ed-chip').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.floorStyle === interiorState.editFloorStyle);
+    });
+  }
+
+  // Wall types & finishes
+  if (ui.wallTypes) {
+    ui.wallTypes.querySelectorAll('.int-ed-chip').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.wallType === interiorState.editWallType);
+    });
+  }
+  if (ui.wallFinishes) {
+    ui.wallFinishes.querySelectorAll('.int-ed-chip').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.wallFinish === interiorState.editWallFinish);
+    });
+  }
+
+  // Ceiling style & visibility toggle
+  const curCeilStyle = interiorState.roomCustomData?.ceilingStyle || 'beams';
+  const ceilVis = interiorState.roomCustomData?.ceilingVisible !== false;
+  if (ui.ceilingStyles) {
+    ui.ceilingStyles.querySelectorAll('.int-ed-chip').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.ceilingStyle === curCeilStyle);
+    });
+  }
+  if (ui.btnToggleCeiling) {
+    ui.btnToggleCeiling.textContent = ceilVis ? '👁️ Hide Ceiling' : '👁️ Show Ceiling';
+    ui.btnToggleCeiling.classList.toggle('is-active', !ceilVis);
+  }
+
+  // Furniture sub-mode & selected item actions
+  const selRec = interiorState.selectedFurnitureId
+    ? interiorState.editableFurnitureList.find((f) => f.id === interiorState.selectedFurnitureId)
+    : null;
+
+  if (ui.furnStatus) {
+    if (interiorState.editFurnitureSubMode === 'place') {
+      const def = INTERIOR_FURNITURE_PALETTE.find((p) => p.key === interiorState.editPlaceFurnitureKey);
+      ui.furnStatus.textContent = `Click floor to place ${def?.label || 'item'} (R to rotate)`;
+    } else if (interiorState.editFurnitureSubMode === 'move' && selRec) {
+      ui.furnStatus.textContent = `Click floor to move "${selRec.label}"`;
+    } else if (selRec) {
+      ui.furnStatus.textContent = `Selected: ${selRec.label}`;
+    } else {
+      ui.furnStatus.textContent = 'Click any furniture to select, or pick one below to place';
+    }
+  }
+
+  if (ui.btnFurnSelect) ui.btnFurnSelect.classList.toggle('is-active', interiorState.editFurnitureSubMode === 'select');
+  if (ui.btnFurnMove) {
+    ui.btnFurnMove.disabled = !selRec;
+    ui.btnFurnMove.classList.toggle('is-active', interiorState.editFurnitureSubMode === 'move');
+  }
+  if (ui.btnFurnRotate) {
+    ui.btnFurnRotate.disabled = !selRec && interiorState.editFurnitureSubMode !== 'place';
+  }
+  if (ui.btnFurnDelete) {
+    ui.btnFurnDelete.disabled = !selRec;
+  }
+  if (ui.furnPalette) {
+    ui.furnPalette.querySelectorAll('.int-ed-chip').forEach((btn) => {
+      const isActivePlace = interiorState.editFurnitureSubMode === 'place' && btn.dataset.furnKey === interiorState.editPlaceFurnitureKey;
+      btn.classList.toggle('is-active', isActivePlace);
+    });
+  }
+}
+
+function populateInteriorEditBarControls() {
+  const ui = interiorState.ui;
+
+  if (ui.floorSwatches) {
+    ui.floorSwatches.innerHTML = '';
+    FLOOR_STYLE_PALETTE.forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'int-ed-chip';
+      btn.dataset.floorStyle = opt.key;
+      btn.innerHTML = `<span class="int-ed-dot" style="background:${opt.swatch}"></span><span>${opt.label}</span>`;
+      btn.addEventListener('click', () => {
+        interiorState.editFloorStyle = opt.key;
+        syncInteriorEditUI();
+      });
+      ui.floorSwatches.appendChild(btn);
+    });
+  }
+
+  if (ui.wallTypes) {
+    ui.wallTypes.innerHTML = '';
+    WALL_TYPE_OPTIONS.forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'int-ed-chip';
+      btn.dataset.wallType = opt.key;
+      btn.textContent = opt.label;
+      btn.addEventListener('click', () => {
+        interiorState.editWallType = opt.key;
+        syncInteriorEditUI();
+      });
+      ui.wallTypes.appendChild(btn);
+    });
+  }
+
+  if (ui.wallFinishes) {
+    ui.wallFinishes.innerHTML = '';
+    WALL_FINISH_PALETTE.forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'int-ed-chip';
+      btn.dataset.wallFinish = opt.key;
+      btn.innerHTML = `<span class="int-ed-dot" style="background:${opt.swatch}"></span><span>${opt.label}</span>`;
+      btn.addEventListener('click', () => {
+        interiorState.editWallFinish = opt.key;
+        syncInteriorEditUI();
+      });
+      ui.wallFinishes.appendChild(btn);
+    });
+  }
+
+  if (ui.ceilingStyles) {
+    ui.ceilingStyles.innerHTML = '';
+    CEILING_STYLE_PALETTE.forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'int-ed-chip';
+      btn.dataset.ceilingStyle = opt.key;
+      btn.textContent = opt.label;
+      btn.addEventListener('click', () => applyCeilingStyleEdit(opt.key));
+      ui.ceilingStyles.appendChild(btn);
+    });
+  }
+
+  if (ui.furnPalette) {
+    ui.furnPalette.innerHTML = '';
+    INTERIOR_FURNITURE_PALETTE.forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'int-ed-chip';
+      btn.dataset.furnKey = opt.key;
+      btn.textContent = `+ ${opt.label}`;
+      btn.addEventListener('click', () => {
+        interiorState.editPlaceFurnitureKey = opt.key;
+        interiorState.editFurnitureSubMode = 'place';
+        interiorState.selectedFurnitureId = null;
+        clearSelectionBoxVisual();
+        syncInteriorEditUI();
+      });
+      ui.furnPalette.appendChild(btn);
+    });
+  }
+}
+
 export function initInteriors() {
   ensureIrisOverlay();
 
   interiorState.ui = {
     btnOutside: document.getElementById('btn-exit-interior'),
+    btnEditRoom: document.getElementById('btn-edit-interior'),
     roomBadge: document.getElementById('interior-room-badge'),
     btnHouseStyle: document.getElementById('btn-house-style'),
     houseStyleLabel: document.getElementById('house-style-label'),
+    editBar: document.getElementById('interior-edit-bar'),
+    btnUndo: document.getElementById('btn-int-undo'),
+    btnResetRoom: document.getElementById('btn-int-reset'),
+    btnCloseEdit: document.getElementById('btn-int-close-edit'),
+    floorSwatches: document.getElementById('int-floor-swatches'),
+    btnFloorAll: document.getElementById('btn-int-floor-all'),
+    wallTypes: document.getElementById('int-wall-types'),
+    wallFinishes: document.getElementById('int-wall-finishes'),
+    btnWallAll: document.getElementById('btn-int-wall-all'),
+    ceilingStyles: document.getElementById('int-ceiling-styles'),
+    btnToggleCeiling: document.getElementById('btn-int-toggle-ceiling'),
+    furnStatus: document.getElementById('int-furn-status'),
+    btnFurnSelect: document.getElementById('btn-int-furn-select'),
+    btnFurnMove: document.getElementById('btn-int-furn-move'),
+    btnFurnRotate: document.getElementById('btn-int-furn-rotate'),
+    btnFurnDelete: document.getElementById('btn-int-furn-delete'),
+    furnPalette: document.getElementById('int-furn-palette'),
     actionCard: document.getElementById('interior-action-card'),
     actionTitle: document.getElementById('interior-action-title'),
     actionPrimaryBtn: document.getElementById('btn-interior-primary'),
@@ -2811,8 +4141,41 @@ export function initInteriors() {
     hoverSub: document.getElementById('hover-landmark-sub')
   };
 
+  populateInteriorEditBarControls();
+
   interiorState.ui.btnOutside?.addEventListener('click', () => exitInteriorToTown());
+  interiorState.ui.btnEditRoom?.addEventListener('click', () => setInteriorEditMode(!interiorState.editMode));
+  interiorState.ui.btnCloseEdit?.addEventListener('click', () => setInteriorEditMode(false));
   interiorState.ui.btnHouseStyle?.addEventListener('click', () => cycleMyHouseStyle());
+  interiorState.ui.btnUndo?.addEventListener('click', () => undoInteriorEdit());
+  interiorState.ui.btnResetRoom?.addEventListener('click', () => resetInteriorRoomToDefault());
+  interiorState.ui.btnFloorAll?.addEventListener('click', () => applyFloorStyleToAll(interiorState.editFloorStyle));
+  interiorState.ui.btnWallAll?.addEventListener('click', () => applyWallFinishToAll(interiorState.editWallFinish));
+  interiorState.ui.btnToggleCeiling?.addEventListener('click', () => toggleCeilingVisibilityEdit());
+
+  interiorState.ui.btnFurnSelect?.addEventListener('click', () => {
+    interiorState.editFurnitureSubMode = 'select';
+    hidePlacementMarker();
+    syncInteriorEditUI();
+  });
+  interiorState.ui.btnFurnMove?.addEventListener('click', () => {
+    if (!interiorState.selectedFurnitureId) return;
+    interiorState.editFurnitureSubMode = interiorState.editFurnitureSubMode === 'move' ? 'select' : 'move';
+    if (interiorState.editFurnitureSubMode !== 'move') hidePlacementMarker();
+    syncInteriorEditUI();
+  });
+  interiorState.ui.btnFurnRotate?.addEventListener('click', () => rotateSelectedOrPreview(Math.PI / 2));
+  interiorState.ui.btnFurnDelete?.addEventListener('click', () => deleteSelectedFurniture());
+
+  interiorState.ui.editBar?.querySelectorAll('.int-ed-tab').forEach((tabBtn) => {
+    tabBtn.addEventListener('click', () => {
+      interiorState.editTab = tabBtn.dataset.tab || 'floor';
+      setEditHoverOutline(null);
+      hidePlacementMarker();
+      refreshSelectionBoxVisual();
+      syncInteriorEditUI();
+    });
+  });
 
   interiorState.ui.actionCard?.querySelectorAll('.interior-preset-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2838,6 +4201,7 @@ export function initInteriors() {
   });
 
   on('timer:start', () => {
+    setInteriorEditMode(false);
     hideInteriorActionCard();
     setHoveredInteriorSpot(null);
     interiorState.pressedKeys.clear();
@@ -2856,12 +4220,46 @@ export function initInteriors() {
     }
   });
 
-  // WASD / Arrow Keys for First-Person Room Walking
+  // First-Person WASD Walking + Interior Edit Shortcuts (Ctrl/Cmd+Z Undo, R Rotate, Del Delete, Esc)
   window.addEventListener('keydown', (e) => {
     if (!interiorState.active || interiorState.transitioning) return;
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     const key = e.key.toLowerCase();
+
+    // Ctrl+Z / Cmd+Z -> Undo last interior edit!
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key === 'z') {
+      e.preventDefault();
+      undoInteriorEdit();
+      return;
+    }
+
+    if (interiorState.editMode) {
+      if (key === 'r' && interiorState.editTab === 'furniture') {
+        e.preventDefault();
+        rotateSelectedOrPreview(Math.PI / 2);
+        return;
+      }
+      if ((key === 'delete' || key === 'backspace') && interiorState.editTab === 'furniture' && interiorState.selectedFurnitureId) {
+        e.preventDefault();
+        deleteSelectedFurniture();
+        return;
+      }
+      if (key === 'escape') {
+        e.preventDefault();
+        if (interiorState.editFurnitureSubMode !== 'select' || interiorState.selectedFurnitureId) {
+          interiorState.editFurnitureSubMode = 'select';
+          interiorState.selectedFurnitureId = null;
+          clearSelectionBoxVisual();
+          hidePlacementMarker();
+          syncInteriorEditUI();
+        } else {
+          setInteriorEditMode(false);
+        }
+        return;
+      }
+    }
+
     if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
       interiorState.pressedKeys.add(key);
     }
@@ -2931,6 +4329,11 @@ export function initInteriors() {
       if (now - interiorState.lastHoverCheckTs < 24) return;
       interiorState.lastHoverCheckTs = now;
 
+      if (interiorState.editMode) {
+        handleInteriorEditHover(e.clientX, e.clientY);
+        return;
+      }
+
       const spot = raycastInteriorSpot(e.clientX, e.clientY);
       if (spot !== interiorState.hoveredSpot) {
         setHoveredInteriorSpot(spot);
@@ -2954,6 +4357,11 @@ export function initInteriors() {
       if (!allowClick || interiorState.transitioning || wasMulti || wasDragged || !downPos) return;
       if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > DRAG_THRESHOLD_PX) return;
       if (document.body.classList.contains('focus-active')) return;
+
+      if (interiorState.editMode) {
+        handleInteriorEditClick(e.clientX, e.clientY);
+        return;
+      }
 
       // 1. Clicked an interactive seat, study desk, bed, staircase, or exit doormat
       const spot = raycastInteriorSpot(e.clientX, e.clientY);
@@ -2979,6 +4387,9 @@ export function initInteriors() {
     enterInterior,
     exitInteriorToTown,
     cycleMyHouseStyle,
+    setInteriorEditMode,
+    undoInteriorEdit,
+    resetInteriorRoomToDefault,
     isInteriorActive
   };
 
