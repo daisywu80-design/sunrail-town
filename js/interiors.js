@@ -577,19 +577,109 @@ function fixTemplateMaterials(root) {
 
 function createProceduralFallbackTemplate(label = 'Prop') {
   const g = new THREE.Group();
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(1.0, 0.8, 1.0),
-    new THREE.MeshStandardMaterial({ color: 0xd9ad82, roughness: 0.82, metalness: 0.05 })
-  );
-  mesh.position.y = 0.4;
-  g.add(mesh);
-  g.userData.fallbackLabel = label;
-  return {
-    scene: g,
-    rawSize: new THREE.Vector3(1.0, 0.8, 1.0),
-    rawCenter: new THREE.Vector3(0, 0.4, 0),
-    rawMinY: 0
+  const key = String(label || '').toLowerCase();
+
+  const makeMat = (color, opts = {}) =>
+    new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.90,
+      metalness: 0.0,
+      envMapIntensity: 0.12,
+      ...opts
+    });
+
+  const addBox = (w, h, d, mat, x, y, z, cast = true, receive = true) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.castShadow = cast;
+    m.receiveShadow = receive;
+    g.add(m);
+    return m;
   };
+
+  const woodDark = makeMat(0x6e4a32);
+  const woodMid = makeMat(0x8c5f3f);
+  const fabricMat = makeMat(0x8e4a44);
+
+  if (/(staircase|stairs)/.test(key)) {
+    // Multi-step wooden library staircase placeholder
+    const steps = 10;
+    for (let i = 0; i < steps; i++) {
+      const sh = ((i + 1) / steps) * 2.8;
+      const sz = -1.4 + (i + 0.5) * (2.8 / steps);
+      addBox(1.4, sh, 2.8 / steps + 0.02, woodDark, 0, sh * 0.5, sz);
+    }
+  } else if (/(bookshelf|bookcase|shelf)/.test(key)) {
+    // Tall wooden bookshelf with recessed shelves & matte book rows
+    addBox(1.6, 2.4, 0.44, woodDark, 0, 1.2, 0);
+    const bookColors = [0x9c423b, 0x3f6e5c, 0xc79846, 0x4b5c82];
+    for (let s = 0; s < 4; s++) {
+      const sy = 0.36 + s * 0.54;
+      addBox(1.46, 0.06, 0.48, woodMid, 0, sy, 0.02);
+      for (let b = 0; b < 5; b++) {
+        addBox(0.22, 0.34, 0.28, makeMat(bookColors[(s + b) % bookColors.length]), -0.52 + b * 0.26, sy + 0.20, 0.06);
+      }
+    }
+  } else if (/(table_big|table_medium_long|tablecross)/.test(key)) {
+    // Large reading table with 4 legs
+    addBox(2.3, 0.09, 1.15, woodMid, 0, 0.76, 0);
+    for (const [lx, lz] of [[-1.02, -0.46], [1.02, -0.46], [-1.02, 0.46], [1.02, 0.46]]) {
+      addBox(0.10, 0.72, 0.10, woodDark, lx, 0.36, lz);
+    }
+  } else if (/(table1|table|desk)/.test(key)) {
+    // Study desk / table with 4 legs
+    addBox(1.45, 0.08, 0.78, woodMid, 0, 0.78, 0);
+    for (const [lx, lz] of [[-0.64, -0.32], [0.64, -0.32], [-0.64, 0.32], [0.64, 0.32]]) {
+      addBox(0.08, 0.74, 0.08, woodDark, lx, 0.37, lz);
+    }
+  } else if (/(couch|bench)/.test(key)) {
+    addBox(1.9, 0.36, 0.82, fabricMat, 0, 0.28, 0);
+    addBox(1.9, 0.56, 0.22, fabricMat, 0, 0.66, -0.30);
+    addBox(0.22, 0.42, 0.82, woodDark, -0.88, 0.45, 0);
+    addBox(0.22, 0.42, 0.82, woodDark, 0.88, 0.45, 0);
+  } else if (/(chair|armchair|stool)/.test(key)) {
+    addBox(0.56, 0.08, 0.54, fabricMat, 0, 0.46, 0);
+    addBox(0.56, 0.46, 0.08, woodDark, 0, 0.69, -0.24);
+    for (const [lx, lz] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) {
+      addBox(0.06, 0.44, 0.06, woodDark, lx, 0.22, lz);
+    }
+  } else if (/(banker_lamp|desk_lamp|lamp)/.test(key)) {
+    const shadeMat = makeMat(0x47805a, { emissive: 0xffcf87, emissiveIntensity: 0.45 });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.05, 10), makeMat(0xb89048));
+    base.position.y = 0.025;
+    base.castShadow = false;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.30, 8), makeMat(0xb89048));
+    stem.position.y = 0.18;
+    stem.castShadow = false;
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.16, 0.12, 12), shadeMat);
+    shade.position.y = 0.34;
+    shade.castShadow = false;
+    g.add(base, stem, shade);
+  } else if (/(open_book|book)/.test(key)) {
+    addBox(0.32, 0.06, 0.24, makeMat(0x8e3b38), 0, 0.03, 0);
+    addBox(0.28, 0.02, 0.21, makeMat(0xf5ecd9), 0, 0.065, 0);
+  } else if (/laptop/.test(key)) {
+    addBox(0.36, 0.025, 0.26, makeMat(0x4a505c), 0, 0.012, 0);
+    const screen = addBox(0.36, 0.24, 0.02, makeMat(0x3a404a), 0, 0.13, -0.12);
+    screen.rotation.x = -0.18;
+  } else if (/rug/.test(key)) {
+    addBox(2.6, 0.03, 1.8, makeMat(0x9a4842), 0, 0.015, 0, false, true);
+  } else if (/(cactus|plant)/.test(key)) {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.26, 8), makeMat(0xb86644));
+    pot.position.y = 0.13;
+    pot.castShadow = true;
+    pot.receiveShadow = true;
+    const foliage = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 1), makeMat(0x528a46));
+    foliage.position.y = 0.44;
+    foliage.castShadow = true;
+    foliage.receiveShadow = true;
+    g.add(pot, foliage);
+  } else {
+    addBox(0.9, 0.72, 0.9, woodMid, 0, 0.36, 0);
+  }
+
+  g.userData.fallbackLabel = label;
+  return { scene: g, ...measureTemplateBounds(g) };
 }
 
 function measureTemplateBounds(scene) {
@@ -1011,44 +1101,112 @@ function resolveVerifiedCandidates(rawPath, fallbackPaths = []) {
   return verified;
 }
 
-async function loadRepeatingInteriorTexture(rawPath, { repeatX = 1, repeatY = 1 } = {}) {
-  await ensureRepoAssetIndexReady();
-  const candidates = resolveVerifiedCandidates(rawPath);
-  if (candidates.length === 0) return null;
+let cachedProceduralLibFloorTex = null;
+let cachedProceduralLibWallTex = null;
 
-  const resolvedPath = candidates[0];
-  const url = normalizeAssetUrl(resolvedPath);
+function getProceduralLibraryFloorTexture() {
+  if (cachedProceduralLibFloorTex) return cachedProceduralLibFloorTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  // Warm walnut parquet library tile fallback
+  ctx.fillStyle = '#7c583b';
+  ctx.fillRect(0, 0, 256, 256);
+  const plankColors = ['#856041', '#745136', '#8d6646', '#6e4c32'];
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      ctx.fillStyle = plankColors[(row * 3 + col) % plankColors.length];
+      ctx.fillRect(col * 64 + 2, row * 64 + 2, 60, 60);
+      ctx.strokeStyle = 'rgba(42, 26, 15, 0.28)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(col * 64 + 1, row * 64 + 1, 62, 62);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  cachedProceduralLibFloorTex = tex;
+  return tex;
+}
 
-  if (!interiorTextureCache.has(url)) {
-    const p = new Promise((resolve) => {
-      interiorTextureLoader.load(
-        url,
-        (tex) => {
-          downscaleTextureIfNeeded(tex);
-          tex.colorSpace = THREE.SRGBColorSpace;
-          tex.wrapS = THREE.RepeatWrapping;
-          tex.wrapT = THREE.RepeatWrapping;
-          tex.anisotropy = 2;
-          tex.needsUpdate = true;
-          resolve(tex);
-        },
-        undefined,
-        () => resolve(null)
-      );
-    });
-    interiorTextureCache.set(url, p);
+function getProceduralLibraryWallTexture() {
+  if (cachedProceduralLibWallTex) return cachedProceduralLibWallTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  // Warm espresso wood wainscot & cozy cream-parchment upper library paneling fallback
+  ctx.fillStyle = '#c8b396';
+  ctx.fillRect(0, 0, 256, 168);
+  ctx.fillStyle = '#6b4a33';
+  ctx.fillRect(0, 168, 256, 88);
+  ctx.fillStyle = '#573a26';
+  ctx.fillRect(0, 162, 256, 10);
+  for (let x = 16; x < 256; x += 64) {
+    ctx.strokeStyle = 'rgba(48, 30, 18, 0.35)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x, 180, 44, 64);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  cachedProceduralLibWallTex = tex;
+  return tex;
+}
+
+async function loadRepeatingInteriorTexture(rawPath, { repeatX = 1, repeatY = 1, fallbackFactory = null } = {}) {
+  try {
+    await ensureRepoAssetIndexReady();
+    const candidates = resolveVerifiedCandidates(rawPath);
+    if (candidates.length > 0) {
+      const resolvedPath = candidates[0];
+      const url = normalizeAssetUrl(resolvedPath);
+
+      if (!interiorTextureCache.has(url)) {
+        const p = new Promise((resolve) => {
+          try {
+            interiorTextureLoader.load(
+              url,
+              (tex) => {
+                downscaleTextureIfNeeded(tex);
+                tex.colorSpace = THREE.SRGBColorSpace;
+                tex.wrapS = THREE.RepeatWrapping;
+                tex.wrapT = THREE.RepeatWrapping;
+                tex.anisotropy = 2;
+                tex.needsUpdate = true;
+                resolve(tex);
+              },
+              undefined,
+              () => resolve(null)
+            );
+          } catch {
+            resolve(null);
+          }
+        });
+        interiorTextureCache.set(url, p);
+      }
+
+      const baseTex = await interiorTextureCache.get(url);
+      if (baseTex) {
+        if (repeatX === 1 && repeatY === 1) return baseTex;
+        const cloned = baseTex.clone();
+        cloned.wrapS = THREE.RepeatWrapping;
+        cloned.wrapT = THREE.RepeatWrapping;
+        cloned.repeat.set(repeatX, repeatY);
+        cloned.needsUpdate = true;
+        return cloned;
+      }
+    }
+  } catch (err) {
+    console.warn(`[Interior] Texture fallback triggered for "${rawPath}":`, err?.message || err);
   }
 
-  const baseTex = await interiorTextureCache.get(url);
-  if (!baseTex) return null;
-  if (repeatX === 1 && repeatY === 1) return baseTex;
-
-  const cloned = baseTex.clone();
-  cloned.wrapS = THREE.RepeatWrapping;
-  cloned.wrapT = THREE.RepeatWrapping;
-  cloned.repeat.set(repeatX, repeatY);
-  cloned.needsUpdate = true;
-  return cloned;
+  return typeof fallbackFactory === 'function' ? fallbackFactory() : null;
 }
 
 async function loadSingleGLB(rawPath, fallbackPaths = []) {
@@ -1112,7 +1270,11 @@ async function preloadRoomAssets(assetSpecs) {
   }
 
   for (const item of unique) {
-    await loadSingleGLB(item.rawPath, item.fallbackPaths);
+    try {
+      await loadSingleGLB(item.rawPath, item.fallbackPaths);
+    } catch (err) {
+      console.warn(`[Interior] Preload fallback for "${item.rawPath}":`, err?.message || err);
+    }
   }
 }
 
@@ -1908,10 +2070,7 @@ function buildEnclosedRoomShell(parent, {
   // 3. Optional 2nd-Floor Mezzanine Balcony & Upper Editable Walls (Two-Story Library)
   const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.12 });
   if (hasMezzanine) {
-    console.info(
-    `[Sunrail Library] Built 16x14 enclosed Two-Story Library (floorTex=${Boolean(libFloorTex)}, wallTex=${Boolean(libWallTex)}, cachedModels=${modelCache.size}).`
-  );
-  const mezzY = LIBRARY_MEZZ_Y;
+    const mezzY = LIBRARY_MEZZ_Y;
     for (let r = 0; r < mezzRows; r++) {
       for (let c = 0; c < gridCols; c++) {
         if (c === 0 && r === mezzRows - 1) continue; // Stair landing opening on left side
@@ -2864,7 +3023,7 @@ async function buildMyHouseRoom(parent) {
 }
 
 /* =========================================================
-   Room 2: Two-Story Grand Library (12 x 12 Enclosed FPP Room)
+   Room 2: Two-Story Grand Library (16 x 14 Enclosed FPP Room)
    ========================================================= */
 
 async function buildGrandLibraryRoom(parent) {
@@ -2878,10 +3037,18 @@ async function buildGrandLibraryRoom(parent) {
     windowBounceIntensity: 0.35
   });
 
-  // Load crisp repeating Library floor & wall textures (<=512px downscaled, RepeatWrapping, matte)
+  // Load crisp repeating Library floor & wall textures with safe procedural fallbacks on 404
   const [libFloorTex, libWallTex] = await Promise.all([
-    loadRepeatingInteriorTexture('./assets/library_interior/library_floor_tile.png', { repeatX: 1, repeatY: 1 }),
-    loadRepeatingInteriorTexture('./assets/library_interior/library_wall.png', { repeatX: 1, repeatY: 1 })
+    loadRepeatingInteriorTexture('./assets/library_interior/library_floor_tile.png', {
+      repeatX: 1,
+      repeatY: 1,
+      fallbackFactory: getProceduralLibraryFloorTexture
+    }),
+    loadRepeatingInteriorTexture('./assets/library_interior/library_wall.png', {
+      repeatX: 1,
+      repeatY: 1,
+      fallbackFactory: getProceduralLibraryWallTexture
+    })
   ]);
 
   // Preload Library Hero .glb assets (assets/library_interior/) + curated cozy .gltf decor sequentially
@@ -2941,6 +3108,9 @@ async function buildGrandLibraryRoom(parent) {
     artPalette: ['#e2b457', '#8c3b3b', '#3a6658']
   });
 
+  console.info(
+    `[Sunrail Library] Built 16x14 enclosed Two-Story Library (floorTex=${Boolean(libFloorTex)}, wallTex=${Boolean(libWallTex)}, cachedModels=${modelCache.size}).`
+  );
   const mezzY = LIBRARY_MEZZ_Y;
 
   // =======================================================
