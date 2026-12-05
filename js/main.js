@@ -60,6 +60,9 @@ function startMainLoop() {
     const elapsed = mainClock.elapsedTime;
 
     if (isInteriorActive()) {
+      if (townContext.controls && townContext.controls.enabled) {
+        townContext.controls.enabled = false;
+      }
       updateInterior(delta, elapsed);
     } else {
       updatePlayer(delta, elapsed);

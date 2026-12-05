@@ -34,12 +34,14 @@ const STAND_EYE_Y = 1.65;
 const SIT_EYE_Y = 1.15;
 const DESK_SIT_EYE_Y = 1.15;
 const BED_EYE_Y = 0.98;
+const MIN_EYE_ABOVE_FLOOR = 0.35;
 const LIBRARY_MEZZ_Y = 2.8;
 const WALL_HEIGHT = 3.4;
 
 const FPP_GLIDE_SPEED = 4.8;
 const FPP_WASD_SPEED = 3.6;
-const MAX_PITCH_RAD = THREE.MathUtils.degToRad(65);
+const MAX_UP_PITCH_RAD = THREE.MathUtils.degToRad(62);
+const MAX_DOWN_PITCH_RAD = THREE.MathUtils.degToRad(58);
 const LOOK_SENSITIVITY_X = 0.0044;
 const LOOK_SENSITIVITY_Y = 0.0038;
 const DRAG_THRESHOLD_PX = 7;
@@ -48,13 +50,18 @@ const MAX_TEXTURE_DIM = 512;
 const MAX_UNDO_HISTORY = 30;
 const INTERIOR_LAYOUT_STORAGE_PREFIX = 'sunrail_interior_layout_v1_';
 const FURNITURE_GRID_SNAP = 0.5;
+const TABLETOP_GRID_SNAP = 0.15;
+const MIN_FURN_SCALE = 0.4;
+const MAX_FURN_SCALE = 2.5;
+const FURN_SCALE_STEP = 0.15;
 
 const FLOOR_STYLE_PALETTE = Object.freeze([
-  { key: 'oak',        label: 'Warm Oak',          tint: 0xe6c89f, swatch: '#dfb886' },
-  { key: 'walnut',     label: 'Dark Walnut',       tint: 0x8a6445, swatch: '#7a5539' },
-  { key: 'terracotta', label: 'Terracotta Tile',   tint: 0xc97b55, swatch: '#c4714b' },
-  { key: 'slate',      label: 'Modern Slate',      tint: 0x6d7785, swatch: '#65707e' },
-  { key: 'cream_tile', label: 'Cafe Cream Tile',   tint: 0xf2e5cf, swatch: '#ecdcc2' }
+  { key: 'library_tile', label: 'Library Tile',    tint: 0xffffff, swatch: '#7c583b', isLibraryTex: true },
+  { key: 'oak',          label: 'Warm Oak',        tint: 0xe6c89f, swatch: '#dfb886' },
+  { key: 'walnut',       label: 'Dark Walnut',     tint: 0x8a6445, swatch: '#7a5539' },
+  { key: 'terracotta',   label: 'Terracotta Tile', tint: 0xc97b55, swatch: '#c4714b' },
+  { key: 'slate',        label: 'Modern Slate',    tint: 0x6d7785, swatch: '#65707e' },
+  { key: 'cream_tile',   label: 'Cafe Cream Tile', tint: 0xf2e5cf, swatch: '#ecdcc2' }
 ]);
 
 const WALL_TYPE_OPTIONS = Object.freeze([
@@ -64,12 +71,13 @@ const WALL_TYPE_OPTIONS = Object.freeze([
 ]);
 
 const WALL_FINISH_PALETTE = Object.freeze([
-  { key: 'cream',      label: 'Warm Cream',       tint: 0xfef4e4, swatch: '#f6ebd7' },
-  { key: 'charcoal',   label: 'Modern Charcoal',  tint: 0x8d98a6, swatch: '#7e8997' },
-  { key: 'mahogany',   label: 'Espresso Wood',    tint: 0x694a35, swatch: '#694a35' },
-  { key: 'sage',       label: 'Cozy Sage',        tint: 0xa7bfa4, swatch: '#99b396' },
-  { key: 'terracotta', label: 'Terracotta',       tint: 0xd99573, swatch: '#d48d6a' },
-  { key: 'ochre',      label: 'Warm Ochre',       tint: 0xf2d3a2, swatch: '#ebc892' }
+  { key: 'library_wall', label: 'Library Wood/Wall', tint: 0xffffff, swatch: '#6b4a33', isLibraryTex: true },
+  { key: 'cream',        label: 'Warm Cream',        tint: 0xfef4e4, swatch: '#f6ebd7' },
+  { key: 'charcoal',     label: 'Modern Charcoal',   tint: 0x8d98a6, swatch: '#7e8997' },
+  { key: 'mahogany',     label: 'Espresso Wood',     tint: 0x694a35, swatch: '#694a35' },
+  { key: 'sage',         label: 'Cozy Sage',         tint: 0xa7bfa4, swatch: '#99b396' },
+  { key: 'terracotta',   label: 'Terracotta',        tint: 0xd99573, swatch: '#d48d6a' },
+  { key: 'ochre',        label: 'Warm Ochre',        tint: 0xf2d3a2, swatch: '#ebc892' }
 ]);
 
 const CEILING_STYLE_PALETTE = Object.freeze([
@@ -78,107 +86,115 @@ const CEILING_STYLE_PALETTE = Object.freeze([
   { key: 'cozy_plaster', label: 'Cozy Plaster',        ceilingColor: 0xfcf6ea, beamColor: 0xc4a482, showBeams: false }
 ]);
 
+const FURNITURE_CATEGORY_TABS = Object.freeze([
+  { key: 'library', label: '📚 Library' },
+  { key: 'seating', label: '🛋️ Seating' },
+  { key: 'tables',  label: '🪵 Tables & Storage' },
+  { key: 'decor',   label: '🪴 Decor & Lighting' }
+]);
+
+const STACKABLE_SUPPORT_REGEX = /(table_big|table1|table_medium_long|table_medium|table_low|table_small|tableRound|tableCross|table\b|deskCorner|desk\b|cabinet_small|cabinet_medium|kitchenBar|kitchenCabinet|sideTableDrawers|sideTable)/i;
+const NO_STACK_ON_TABLE_REGEX = /(staircase|stairs|rug|bed|couch|bookshelf|bookcase|shelf_A_big|shelf_B_large|kitchenFridge|kitchenStove|kitchenBar|kitchenCabinet|table_big|table_medium_long|tableCross)/i;
+
 const INTERIOR_FURNITURE_PALETTE = Object.freeze([
-  // --- Library Hero .glb Assets (assets/library_interior/) ---
-  { key: 'lib_staircase',   label: 'Grand Staircase',  path: './assets/library_interior/staircase.glb',    height: 2.80, kind: 'prop', shadowRadius: 1.35 },
-  { key: 'lib_bookshelf',   label: 'Library Shelf',    path: './assets/library_interior/bookshelf.glb',    height: 2.45, kind: 'prop', shadowRadius: 0.95 },
-  { key: 'lib_table_big',   label: 'Big Study Table',  path: './assets/library_interior/table_big.glb',    height: 0.80, kind: 'prop', shadowRadius: 1.25 },
-  { key: 'lib_table1',      label: 'Study Desk',       path: './assets/library_interior/table1.glb',       height: 0.82, kind: 'prop', shadowRadius: 0.88 },
-  { key: 'lib_chair1',      label: 'Reading Chair',    path: './assets/library_interior/chair1.glb',       height: 0.90, kind: 'seat', shadowRadius: 0.46 },
-  { key: 'lib_banker_lamp', label: 'Banker Lamp',      path: './assets/library_interior/banker_lamp.glb',  height: 0.42, kind: 'prop', lampGlow: true, shadowRadius: 0.24 },
-  { key: 'lib_desk_lamp',   label: 'Desk Lamp',        path: './assets/library_interior/desk_lamp.glb',    height: 0.44, kind: 'prop', lampGlow: true, shadowRadius: 0.24 },
-  { key: 'lib_book',        label: 'Closed Book',      path: './assets/library_interior/book.glb',         height: 0.14, kind: 'prop', shadowRadius: 0.18 },
-  { key: 'lib_open_book',   label: 'Open Book',        path: './assets/library_interior/open_book.glb',    height: 0.12, kind: 'prop', shadowRadius: 0.20 },
-  { key: 'lib_laptop',      label: 'Library Laptop',   path: './assets/library_interior/laptop.glb',       height: 0.26, kind: 'prop', shadowRadius: 0.24 },
+  // === 📚 LIBRARY TAB (10 special Library .glb + 4 Library .gltf) ===
+  { key: 'lib_staircase',                category: 'library', label: 'Grand Staircase',   path: './assets/library_interior/staircase.glb',    height: 2.80, kind: 'prop', shadowRadius: 1.35 },
+  { key: 'lib_bookshelf',                category: 'library', label: 'Library Shelf',     path: './assets/library_interior/bookshelf.glb',    height: 2.45, kind: 'prop', shadowRadius: 0.95 },
+  { key: 'lib_table_big',                category: 'library', label: 'Big Study Table',   path: './assets/library_interior/table_big.glb',    height: 0.80, kind: 'prop', shadowRadius: 1.25 },
+  { key: 'lib_table1',                   category: 'library', label: 'Study Desk',        path: './assets/library_interior/table1.glb',       height: 0.82, kind: 'prop', shadowRadius: 0.88 },
+  { key: 'lib_chair1',                   category: 'library', label: 'Reading Chair',     path: './assets/library_interior/chair1.glb',       height: 0.90, kind: 'seat', shadowRadius: 0.46 },
+  { key: 'lib_banker_lamp',              category: 'library', label: 'Banker Lamp',       path: './assets/library_interior/banker_lamp.glb',  height: 0.42, kind: 'prop', lampGlow: true, shadowRadius: 0.24 },
+  { key: 'lib_desk_lamp',                category: 'library', label: 'Desk Lamp',         path: './assets/library_interior/desk_lamp.glb',    height: 0.44, kind: 'prop', lampGlow: true, shadowRadius: 0.24 },
+  { key: 'lib_book',                     category: 'library', label: 'Closed Book',       path: './assets/library_interior/book.glb',         height: 0.14, kind: 'prop', shadowRadius: 0.18 },
+  { key: 'lib_open_book',                category: 'library', label: 'Open Book',         path: './assets/library_interior/open_book.glb',    height: 0.12, kind: 'prop', shadowRadius: 0.20 },
+  { key: 'lib_laptop',                   category: 'library', label: 'Library Laptop',    path: './assets/library_interior/laptop.glb',       height: 0.26, kind: 'prop', shadowRadius: 0.24 },
+  { key: 'gltf_book_set',                category: 'library', label: 'Book Set',          path: './assets/furniture/book_set.gltf',                 height: 0.30, kind: 'prop', shadowRadius: 0.22 },
+  { key: 'gltf_book_single',             category: 'library', label: 'Single Book',       path: './assets/furniture/book_single.gltf',              height: 0.24, kind: 'prop', shadowRadius: 0.16 },
+  { key: 'gltf_shelf_A_big',             category: 'library', label: 'Big Shelf A',       path: './assets/furniture/shelf_A_big.gltf',              height: 2.25, kind: 'prop', shadowRadius: 0.85 },
+  { key: 'gltf_shelf_B_large_decorated', category: 'library', label: 'Decorated Shelf B', path: './assets/furniture/shelf_B_large_decorated.gltf',  height: 2.30, kind: 'prop', shadowRadius: 0.88 },
 
-  // --- Modular .gltf Furniture & Decor Catalog: Seating & Beds ---
-  { key: 'gltf_armchair',         label: 'Armchair',            path: './assets/furniture/armchair.gltf',         height: 0.92, kind: 'seat', shadowRadius: 0.62 },
-  { key: 'gltf_armchair_pillows', label: 'Armchair Pillows',    path: './assets/furniture/armchair_pillows.gltf', height: 0.94, kind: 'seat', shadowRadius: 0.64 },
-  { key: 'gltf_chair_A',          label: 'Chair A',             path: './assets/furniture/chair_A.gltf',          height: 0.88, kind: 'seat', shadowRadius: 0.45 },
-  { key: 'gltf_chair_A_wood',     label: 'Chair A (Wood)',      path: './assets/furniture/chair_A_wood.gltf',     height: 0.88, kind: 'seat', shadowRadius: 0.45 },
-  { key: 'gltf_chair_B',          label: 'Chair B',             path: './assets/furniture/chair_B.gltf',          height: 0.88, kind: 'seat', shadowRadius: 0.45 },
-  { key: 'gltf_chair_B_wood',     label: 'Chair B (Wood)',      path: './assets/furniture/chair_B_wood.gltf',     height: 0.88, kind: 'seat', shadowRadius: 0.45 },
-  { key: 'gltf_chair_C',          label: 'Chair C',             path: './assets/furniture/chair_C.gltf',          height: 0.88, kind: 'seat', shadowRadius: 0.45 },
-  { key: 'gltf_chair_stool',      label: 'Stool',               path: './assets/furniture/chair_stool.gltf',      height: 0.56, kind: 'seat', shadowRadius: 0.34 },
-  { key: 'gltf_chair_stool_wood', label: 'Wood Stool',          path: './assets/furniture/chair_stool_wood.gltf', height: 0.56, kind: 'seat', shadowRadius: 0.34 },
-  { key: 'gltf_couch',            label: 'Couch',               path: './assets/furniture/couch.gltf',            height: 0.92, kind: 'seat', shadowRadius: 1.05 },
-  { key: 'gltf_couch_pillows',    label: 'Couch Pillows',       path: './assets/furniture/couch_pillows.gltf',    height: 0.94, kind: 'seat', shadowRadius: 1.08 },
-  { key: 'gltf_pillow_A',         label: 'Pillow A',            path: './assets/furniture/pillow_A.gltf',         height: 0.24, kind: 'prop', shadowRadius: 0.20 },
-  { key: 'gltf_pillow_B',         label: 'Pillow B',            path: './assets/furniture/pillow_B.gltf',         height: 0.24, kind: 'prop', shadowRadius: 0.20 },
-  { key: 'gltf_bed_single_A',     label: 'Single Bed A',        path: './assets/furniture/bed_single_A.gltf',     height: 0.82, kind: 'bed',  shadowRadius: 1.05 },
-  { key: 'gltf_bed_single_B',     label: 'Single Bed B',        path: './assets/furniture/bed_single_B.gltf',     height: 0.82, kind: 'bed',  shadowRadius: 1.05 },
-  { key: 'gltf_bed_double_A',     label: 'Double Bed A',        path: './assets/furniture/bed_double_A.gltf',     height: 0.85, kind: 'bed',  shadowRadius: 1.38 },
-  { key: 'gltf_bed_double_B',     label: 'Double Bed B',        path: './assets/furniture/bed_double_B.gltf',     height: 0.85, kind: 'bed',  shadowRadius: 1.38 },
+  // === 🛋️ SEATING TAB ===
+  { key: 'gltf_armchair',         category: 'seating', label: 'Armchair',         path: './assets/furniture/armchair.gltf',         height: 0.92, kind: 'seat', shadowRadius: 0.62 },
+  { key: 'gltf_armchair_pillows', category: 'seating', label: 'Armchair Pillows', path: './assets/furniture/armchair_pillows.gltf', height: 0.94, kind: 'seat', shadowRadius: 0.64 },
+  { key: 'gltf_couch',            category: 'seating', label: 'Couch',            path: './assets/furniture/couch.gltf',            height: 0.92, kind: 'seat', shadowRadius: 1.05 },
+  { key: 'gltf_couch_pillows',    category: 'seating', label: 'Couch Pillows',    path: './assets/furniture/couch_pillows.gltf',    height: 0.94, kind: 'seat', shadowRadius: 1.08 },
+  { key: 'gltf_chair_A',          category: 'seating', label: 'Chair A',          path: './assets/furniture/chair_A.gltf',          height: 0.88, kind: 'seat', shadowRadius: 0.45 },
+  { key: 'gltf_chair_A_wood',     category: 'seating', label: 'Chair A (Wood)',   path: './assets/furniture/chair_A_wood.gltf',     height: 0.88, kind: 'seat', shadowRadius: 0.45 },
+  { key: 'gltf_chair_B',          category: 'seating', label: 'Chair B',          path: './assets/furniture/chair_B.gltf',          height: 0.88, kind: 'seat', shadowRadius: 0.45 },
+  { key: 'gltf_chair_B_wood',     category: 'seating', label: 'Chair B (Wood)',   path: './assets/furniture/chair_B_wood.gltf',     height: 0.88, kind: 'seat', shadowRadius: 0.45 },
+  { key: 'gltf_chair_C',          category: 'seating', label: 'Chair C',          path: './assets/furniture/chair_C.gltf',          height: 0.88, kind: 'seat', shadowRadius: 0.45 },
+  { key: 'gltf_chair_stool',      category: 'seating', label: 'Stool',            path: './assets/furniture/chair_stool.gltf',      height: 0.56, kind: 'seat', shadowRadius: 0.34 },
+  { key: 'gltf_chair_stool_wood', category: 'seating', label: 'Wood Stool',       path: './assets/furniture/chair_stool_wood.gltf', height: 0.56, kind: 'seat', shadowRadius: 0.34 },
+  { key: 'gltf_bed_single_A',     category: 'seating', label: 'Single Bed A',     path: './assets/furniture/bed_single_A.gltf',     height: 0.82, kind: 'bed',  shadowRadius: 1.05 },
+  { key: 'gltf_bed_single_B',     category: 'seating', label: 'Single Bed B',     path: './assets/furniture/bed_single_B.gltf',     height: 0.82, kind: 'bed',  shadowRadius: 1.05 },
+  { key: 'gltf_bed_double_A',     category: 'seating', label: 'Double Bed A',     path: './assets/furniture/bed_double_A.gltf',     height: 0.85, kind: 'bed',  shadowRadius: 1.38 },
+  { key: 'gltf_bed_double_B',     category: 'seating', label: 'Double Bed B',     path: './assets/furniture/bed_double_B.gltf',     height: 0.85, kind: 'bed',  shadowRadius: 1.38 },
+  { key: 'gltf_pillow_A',         category: 'seating', label: 'Pillow A',         path: './assets/furniture/pillow_A.gltf',         height: 0.24, kind: 'prop', shadowRadius: 0.20 },
+  { key: 'gltf_pillow_B',         category: 'seating', label: 'Pillow B',         path: './assets/furniture/pillow_B.gltf',         height: 0.24, kind: 'prop', shadowRadius: 0.20 },
 
-  // --- Modular .gltf Furniture & Decor Catalog: Tables & Cabinets ---
-  { key: 'gltf_table_low',                label: 'Low Coffee Table',     path: './assets/furniture/table_low.gltf',                height: 0.48, kind: 'prop', shadowRadius: 0.72 },
-  { key: 'gltf_table_medium',             label: 'Medium Table',         path: './assets/furniture/table_medium.gltf',             height: 0.78, kind: 'prop', shadowRadius: 0.85 },
-  { key: 'gltf_table_medium_long',        label: 'Long Table',           path: './assets/furniture/table_medium_long.gltf',        height: 0.78, kind: 'prop', shadowRadius: 1.10 },
-  { key: 'gltf_table_small',              label: 'Small Side Table',     path: './assets/furniture/table_small.gltf',              height: 0.62, kind: 'prop', shadowRadius: 0.48 },
-  { key: 'gltf_cabinet_small',            label: 'Small Cabinet',        path: './assets/furniture/cabinet_small.gltf',            height: 0.78, kind: 'prop', shadowRadius: 0.56 },
-  { key: 'gltf_cabinet_small_decorated',  label: 'Small Cabinet (Dec)',  path: './assets/furniture/cabinet_small_decorated.gltf',  height: 0.92, kind: 'prop', shadowRadius: 0.56 },
-  { key: 'gltf_cabinet_medium',           label: 'Medium Cabinet',       path: './assets/furniture/cabinet_medium.gltf',           height: 0.88, kind: 'prop', shadowRadius: 0.72 },
-  { key: 'gltf_cabinet_medium_decorated', label: 'Medium Cabinet (Dec)', path: './assets/furniture/cabinet_medium_decorated.gltf', height: 1.05, kind: 'prop', shadowRadius: 0.72 },
+  // === 🪵 TABLES & STORAGE TAB ===
+  { key: 'gltf_table_low',                category: 'tables', label: 'Low Coffee Table',     path: './assets/furniture/table_low.gltf',                height: 0.48, kind: 'prop', shadowRadius: 0.72 },
+  { key: 'gltf_table_medium',             category: 'tables', label: 'Medium Table',         path: './assets/furniture/table_medium.gltf',             height: 0.78, kind: 'prop', shadowRadius: 0.85 },
+  { key: 'gltf_table_medium_long',        category: 'tables', label: 'Long Table',           path: './assets/furniture/table_medium_long.gltf',        height: 0.78, kind: 'prop', shadowRadius: 1.10 },
+  { key: 'gltf_table_small',              category: 'tables', label: 'Small Side Table',     path: './assets/furniture/table_small.gltf',              height: 0.62, kind: 'prop', shadowRadius: 0.48 },
+  { key: 'gltf_cabinet_small',            category: 'tables', label: 'Small Cabinet',        path: './assets/furniture/cabinet_small.gltf',            height: 0.78, kind: 'prop', shadowRadius: 0.56 },
+  { key: 'gltf_cabinet_small_decorated',  category: 'tables', label: 'Small Cabinet (Dec)',  path: './assets/furniture/cabinet_small_decorated.gltf',  height: 0.92, kind: 'prop', shadowRadius: 0.56 },
+  { key: 'gltf_cabinet_medium',           category: 'tables', label: 'Medium Cabinet',       path: './assets/furniture/cabinet_medium.gltf',           height: 0.88, kind: 'prop', shadowRadius: 0.72 },
+  { key: 'gltf_cabinet_medium_decorated', category: 'tables', label: 'Medium Cabinet (Dec)', path: './assets/furniture/cabinet_medium_decorated.gltf', height: 1.05, kind: 'prop', shadowRadius: 0.72 },
+  { key: 'gltf_shelf_A_small',            category: 'tables', label: 'Small Shelf A',        path: './assets/furniture/shelf_A_small.gltf',            height: 1.25, kind: 'prop', shadowRadius: 0.62 },
+  { key: 'gltf_shelf_B_large',            category: 'tables', label: 'Large Shelf B',        path: './assets/furniture/shelf_B_large.gltf',            height: 2.25, kind: 'prop', shadowRadius: 0.88 },
+  { key: 'gltf_shelf_B_small',            category: 'tables', label: 'Small Shelf B',        path: './assets/furniture/shelf_B_small.gltf',            height: 1.25, kind: 'prop', shadowRadius: 0.60 },
+  { key: 'gltf_shelf_B_small_decorated',  category: 'tables', label: 'Small Shelf B (Dec)',  path: './assets/furniture/shelf_B_small_decorated.gltf',  height: 1.32, kind: 'prop', shadowRadius: 0.60 },
 
-  // --- Modular .gltf Furniture & Decor Catalog: Shelves, Books & Frames ---
-  { key: 'gltf_shelf_A_big',              label: 'Big Shelf A',          path: './assets/furniture/shelf_A_big.gltf',              height: 2.25, kind: 'prop', shadowRadius: 0.85 },
-  { key: 'gltf_shelf_A_small',            label: 'Small Shelf A',        path: './assets/furniture/shelf_A_small.gltf',            height: 1.25, kind: 'prop', shadowRadius: 0.62 },
-  { key: 'gltf_shelf_B_large',            label: 'Large Shelf B',        path: './assets/furniture/shelf_B_large.gltf',            height: 2.25, kind: 'prop', shadowRadius: 0.88 },
-  { key: 'gltf_shelf_B_large_decorated',  label: 'Decorated Shelf B',    path: './assets/furniture/shelf_B_large_decorated.gltf',  height: 2.30, kind: 'prop', shadowRadius: 0.88 },
-  { key: 'gltf_shelf_B_small',            label: 'Small Shelf B',        path: './assets/furniture/shelf_B_small.gltf',            height: 1.25, kind: 'prop', shadowRadius: 0.60 },
-  { key: 'gltf_shelf_B_small_decorated',  label: 'Small Shelf B (Dec)',  path: './assets/furniture/shelf_B_small_decorated.gltf',  height: 1.32, kind: 'prop', shadowRadius: 0.60 },
-  { key: 'gltf_book_set',                 label: 'Book Set',             path: './assets/furniture/book_set.gltf',                 height: 0.30, kind: 'prop', shadowRadius: 0.22 },
-  { key: 'gltf_book_single',              label: 'Single Book',          path: './assets/furniture/book_single.gltf',              height: 0.24, kind: 'prop', shadowRadius: 0.16 },
-  { key: 'gltf_frame_large_A',            label: 'Large Frame A',        path: './assets/furniture/pictureframe_large_A.gltf',     height: 1.05, kind: 'prop', shadowRadius: 0.0 },
-  { key: 'gltf_frame_large_B',            label: 'Large Frame B',        path: './assets/furniture/pictureframe_large_B.gltf',     height: 1.05, kind: 'prop', shadowRadius: 0.0 },
-  { key: 'gltf_frame_medium',             label: 'Medium Frame',         path: './assets/furniture/pictureframe_medium.gltf',      height: 0.78, kind: 'prop', shadowRadius: 0.0 },
-  { key: 'gltf_frame_small_A',            label: 'Small Frame A',        path: './assets/furniture/pictureframe_small_A.gltf',     height: 0.52, kind: 'prop', shadowRadius: 0.0 },
-  { key: 'gltf_frame_small_B',            label: 'Small Frame B',        path: './assets/furniture/pictureframe_small_B.gltf',     height: 0.52, kind: 'prop', shadowRadius: 0.0 },
-  { key: 'gltf_frame_small_C',            label: 'Small Frame C',        path: './assets/furniture/pictureframe_small_C.gltf',     height: 0.52, kind: 'prop', shadowRadius: 0.0 },
-  { key: 'gltf_frame_standing_A',         label: 'Standing Frame A',     path: './assets/furniture/pictureframe_standing_A.gltf',  height: 0.34, kind: 'prop', shadowRadius: 0.18 },
-  { key: 'gltf_frame_standing_B',         label: 'Standing Frame B',     path: './assets/furniture/pictureframe_standing_B.gltf',  height: 0.34, kind: 'prop', shadowRadius: 0.18 },
+  // === 🪴 DECOR & LIGHTING TAB (.gltf Decor + Classic Starter Staples) ===
+  { key: 'gltf_lamp_standing',    category: 'decor', label: 'Standing Lamp',    path: './assets/furniture/lamp_standing.gltf',            height: 1.78, kind: 'prop', lampGlow: true, shadowRadius: 0.36 },
+  { key: 'gltf_lamp_table',       category: 'decor', label: 'Table Lamp',       path: './assets/furniture/lamp_table.gltf',               height: 0.48, kind: 'prop', lampGlow: true, shadowRadius: 0.26 },
+  { key: 'gltf_rug_oval_A',       category: 'decor', label: 'Oval Rug A',       path: './assets/furniture/rug_oval_A.gltf',               isRug: true, width: 3.4, kind: 'prop' },
+  { key: 'gltf_rug_oval_B',       category: 'decor', label: 'Oval Rug B',       path: './assets/furniture/rug_oval_B.gltf',               isRug: true, width: 3.4, kind: 'prop' },
+  { key: 'gltf_rug_rect_A',       category: 'decor', label: 'Rect Rug A',       path: './assets/furniture/rug_rectangle_A.gltf',          isRug: true, width: 4.2, kind: 'prop' },
+  { key: 'gltf_rug_rect_B',       category: 'decor', label: 'Rect Rug B',       path: './assets/furniture/rug_rectangle_B.gltf',          isRug: true, width: 4.2, kind: 'prop' },
+  { key: 'gltf_rug_stripes_A',    category: 'decor', label: 'Striped Rug A',    path: './assets/furniture/rug_rectangle_stripes_A.gltf',  isRug: true, width: 4.0, kind: 'prop' },
+  { key: 'gltf_rug_stripes_B',    category: 'decor', label: 'Striped Rug B',    path: './assets/furniture/rug_rectangle_stripes_B.gltf',  isRug: true, width: 4.0, kind: 'prop' },
+  { key: 'gltf_cactus_small_A',   category: 'decor', label: 'Small Cactus A',   path: './assets/furniture/cactus_small_A.gltf',           height: 0.44, kind: 'prop', shadowRadius: 0.22 },
+  { key: 'gltf_cactus_small_B',   category: 'decor', label: 'Small Cactus B',   path: './assets/furniture/cactus_small_B.gltf',           height: 0.44, kind: 'prop', shadowRadius: 0.22 },
+  { key: 'gltf_cactus_med_A',     category: 'decor', label: 'Medium Cactus A',  path: './assets/furniture/cactus_medium_A.gltf',          height: 0.96, kind: 'prop', shadowRadius: 0.36 },
+  { key: 'gltf_cactus_med_B',     category: 'decor', label: 'Medium Cactus B',  path: './assets/furniture/cactus_medium_B.gltf',          height: 0.96, kind: 'prop', shadowRadius: 0.36 },
+  { key: 'gltf_frame_large_A',    category: 'decor', label: 'Large Frame A',    path: './assets/furniture/pictureframe_large_A.gltf',     height: 1.05, kind: 'prop', shadowRadius: 0.0 },
+  { key: 'gltf_frame_large_B',    category: 'decor', label: 'Large Frame B',    path: './assets/furniture/pictureframe_large_B.gltf',     height: 1.05, kind: 'prop', shadowRadius: 0.0 },
+  { key: 'gltf_frame_medium',     category: 'decor', label: 'Medium Frame',     path: './assets/furniture/pictureframe_medium.gltf',      height: 0.78, kind: 'prop', shadowRadius: 0.0 },
+  { key: 'gltf_frame_small_A',    category: 'decor', label: 'Small Frame A',    path: './assets/furniture/pictureframe_small_A.gltf',     height: 0.52, kind: 'prop', shadowRadius: 0.0 },
+  { key: 'gltf_frame_small_B',    category: 'decor', label: 'Small Frame B',    path: './assets/furniture/pictureframe_small_B.gltf',     height: 0.52, kind: 'prop', shadowRadius: 0.0 },
+  { key: 'gltf_frame_small_C',    category: 'decor', label: 'Small Frame C',    path: './assets/furniture/pictureframe_small_C.gltf',     height: 0.52, kind: 'prop', shadowRadius: 0.0 },
+  { key: 'gltf_frame_standing_A', category: 'decor', label: 'Standing Frame A', path: './assets/furniture/pictureframe_standing_A.gltf',  height: 0.34, kind: 'prop', shadowRadius: 0.18 },
+  { key: 'gltf_frame_standing_B', category: 'decor', label: 'Standing Frame B', path: './assets/furniture/pictureframe_standing_B.gltf',  height: 0.34, kind: 'prop', shadowRadius: 0.18 },
 
-  // --- Modular .gltf Furniture & Decor Catalog: Rugs, Plants & Lamps ---
-  { key: 'gltf_rug_oval_A',               label: 'Oval Rug A',           path: './assets/furniture/rug_oval_A.gltf',               isRug: true, width: 3.4, kind: 'prop' },
-  { key: 'gltf_rug_oval_B',               label: 'Oval Rug B',           path: './assets/furniture/rug_oval_B.gltf',               isRug: true, width: 3.4, kind: 'prop' },
-  { key: 'gltf_rug_rect_A',               label: 'Rect Rug A',           path: './assets/furniture/rug_rectangle_A.gltf',          isRug: true, width: 4.2, kind: 'prop' },
-  { key: 'gltf_rug_rect_B',               label: 'Rect Rug B',           path: './assets/furniture/rug_rectangle_B.gltf',          isRug: true, width: 4.2, kind: 'prop' },
-  { key: 'gltf_rug_stripes_A',            label: 'Striped Rug A',        path: './assets/furniture/rug_rectangle_stripes_A.gltf',  isRug: true, width: 4.0, kind: 'prop' },
-  { key: 'gltf_rug_stripes_B',            label: 'Striped Rug B',        path: './assets/furniture/rug_rectangle_stripes_B.gltf',  isRug: true, width: 4.0, kind: 'prop' },
-  { key: 'gltf_cactus_med_A',             label: 'Medium Cactus A',      path: './assets/furniture/cactus_medium_A.gltf',          height: 0.96, kind: 'prop', shadowRadius: 0.36 },
-  { key: 'gltf_cactus_med_B',             label: 'Medium Cactus B',      path: './assets/furniture/cactus_medium_B.gltf',          height: 0.96, kind: 'prop', shadowRadius: 0.36 },
-  { key: 'gltf_cactus_small_A',           label: 'Small Cactus A',       path: './assets/furniture/cactus_small_A.gltf',           height: 0.44, kind: 'prop', shadowRadius: 0.22 },
-  { key: 'gltf_cactus_small_B',           label: 'Small Cactus B',       path: './assets/furniture/cactus_small_B.gltf',           height: 0.44, kind: 'prop', shadowRadius: 0.22 },
-  { key: 'gltf_lamp_standing',            label: 'Standing Lamp',        path: './assets/furniture/lamp_standing.gltf',            height: 1.78, kind: 'prop', lampGlow: true, shadowRadius: 0.36 },
-  { key: 'gltf_lamp_table',               label: 'Table Lamp',           path: './assets/furniture/lamp_table.gltf',               height: 0.48, kind: 'prop', lampGlow: true, shadowRadius: 0.26 },
-
-  // --- Classic Interior .glb Staples (assets/interior/) ---
-  { key: 'desk',           label: 'Modern Desk',     path: './assets/interior/desk.glb',               height: 0.84, kind: 'prop', shadowRadius: 0.95 },
-  { key: 'chairDesk',      label: 'Desk Chair',      path: './assets/interior/chairDesk.glb',          height: 0.90, kind: 'seat', shadowRadius: 0.48 },
-  { key: 'loungeChair',    label: 'Lounge Chair',    path: './assets/interior/loungeChair.glb',        height: 0.90, kind: 'seat', shadowRadius: 0.56 },
-  { key: 'chairCushion',   label: 'Cushion Chair',   path: './assets/interior/chairCushion.glb',       height: 0.88, kind: 'seat', shadowRadius: 0.46 },
-  { key: 'benchCushion',   label: 'Window Bench',    path: './assets/interior/benchCushion.glb',       height: 0.78, kind: 'seat', shadowRadius: 0.88 },
-  { key: 'tableRound',     label: 'Round Table',     path: './assets/interior/tableRound.glb',         height: 0.76, kind: 'prop', shadowRadius: 0.72 },
-  { key: 'tableCross',     label: 'Cross Table',     path: './assets/interior/tableCross.glb',         height: 0.82, kind: 'prop', shadowRadius: 1.00 },
-  { key: 'bedDouble',      label: 'Double Bed',      path: './assets/interior/bedDouble.glb',          height: 0.82, kind: 'bed',  shadowRadius: 1.35 },
-  { key: 'sideTable',      label: 'Side Table',      path: './assets/interior/sideTableDrawers.glb',   height: 0.64, kind: 'prop', shadowRadius: 0.50 },
-  { key: 'bookcaseWide',   label: 'Tall Bookcase',   path: './assets/interior/bookcaseClosedWide.glb', height: 2.35, kind: 'prop', shadowRadius: 0.90 },
-  { key: 'bookcaseLow',    label: 'Low Bookcase',    path: './assets/interior/bookcaseOpenLow.glb',    height: 1.15, kind: 'prop', shadowRadius: 0.68 },
-  { key: 'lampRoundTable', label: 'Round Lamp',      path: './assets/interior/lampRoundTable.glb',     height: 0.48, kind: 'prop', lampGlow: true, shadowRadius: 0.30 },
-  { key: 'lampSquareTbl',  label: 'Modern Lamp',     path: './assets/interior/lampSquareTable.glb',    height: 0.46, kind: 'prop', lampGlow: true, shadowRadius: 0.30 },
-  { key: 'lampFloor',      label: 'Floor Lamp',      path: './assets/interior/lampRoundFloor.glb',     height: 1.80, kind: 'prop', lampGlow: true, shadowRadius: 0.36 },
-  { key: 'pottedPlant',    label: 'Potted Plant',    path: './assets/interior/pottedPlant.glb',        height: 1.45, kind: 'prop', shadowRadius: 0.44 },
-  { key: 'laptop',         label: 'Laptop',          path: './assets/interior/laptop.glb',             height: 0.28, kind: 'prop', shadowRadius: 0.25 },
-  { key: 'books',          label: 'Book Stack',      path: './assets/interior/books.glb',              height: 0.28, kind: 'prop', shadowRadius: 0.25 },
-  { key: 'bear',           label: 'Plush Bear',      path: './assets/interior/bear.glb',               height: 0.45, kind: 'prop', shadowRadius: 0.28 },
-  { key: 'rugRounded',     label: 'Round Rug',       path: './assets/interior/rugRounded.glb',         isRug: true, width: 3.0, kind: 'prop' },
-  { key: 'rugRectangle',   label: 'Rect Rug',        path: './assets/interior/rugRectangle.glb',       isRug: true, width: 3.0, kind: 'prop' },
-  { key: 'kitchenBar',     label: 'Cafe Counter',    path: './assets/interior/kitchenBar.glb',         height: 1.00, kind: 'prop', shadowRadius: 0.85 },
-  { key: 'coffeeMachine',  label: 'Coffee Machine',  path: './assets/interior/kitchenCoffeeMachine.glb', height: 0.56, kind: 'prop', shadowRadius: 0.32 },
-  { key: 'tvModern',       label: 'Modern TV',       path: './assets/interior/televisionModern.glb',   height: 1.32, kind: 'prop', shadowRadius: 0.65 },
-  { key: 'kitchenFridge',  label: 'Fridge',          path: './assets/interior/kitchenFridge.glb',      height: 1.95, kind: 'prop', shadowRadius: 0.70 },
-  { key: 'kitchenStove',   label: 'Stove',           path: './assets/interior/kitchenStove.glb',       height: 1.00, kind: 'prop', shadowRadius: 0.74 },
-  { key: 'kitchenCabinet', label: 'Cabinet',         path: './assets/interior/kitchenCabinet.glb',     height: 1.00, kind: 'prop', shadowRadius: 0.74 }
+  // Classic starter .glb items neatly sorted into Decor & Lighting
+  { key: 'desk',           category: 'decor', label: 'Modern Desk',    path: './assets/interior/desk.glb',                 height: 0.84, kind: 'prop', shadowRadius: 0.95 },
+  { key: 'chairDesk',      category: 'decor', label: 'Desk Chair',     path: './assets/interior/chairDesk.glb',            height: 0.90, kind: 'seat', shadowRadius: 0.48 },
+  { key: 'loungeChair',    category: 'decor', label: 'Lounge Chair',   path: './assets/interior/loungeChair.glb',          height: 0.90, kind: 'seat', shadowRadius: 0.56 },
+  { key: 'chairCushion',   category: 'decor', label: 'Cushion Chair',  path: './assets/interior/chairCushion.glb',         height: 0.88, kind: 'seat', shadowRadius: 0.46 },
+  { key: 'benchCushion',   category: 'decor', label: 'Window Bench',   path: './assets/interior/benchCushion.glb',         height: 0.78, kind: 'seat', shadowRadius: 0.88 },
+  { key: 'tableRound',     category: 'decor', label: 'Round Table',    path: './assets/interior/tableRound.glb',           height: 0.76, kind: 'prop', shadowRadius: 0.72 },
+  { key: 'tableCross',     category: 'decor', label: 'Cross Table',    path: './assets/interior/tableCross.glb',           height: 0.82, kind: 'prop', shadowRadius: 1.00 },
+  { key: 'bedDouble',      category: 'decor', label: 'Double Bed',     path: './assets/interior/bedDouble.glb',            height: 0.82, kind: 'bed',  shadowRadius: 1.35 },
+  { key: 'sideTable',      category: 'decor', label: 'Side Table',     path: './assets/interior/sideTableDrawers.glb',     height: 0.64, kind: 'prop', shadowRadius: 0.50 },
+  { key: 'bookcaseWide',   category: 'decor', label: 'Tall Bookcase',  path: './assets/interior/bookcaseClosedWide.glb',   height: 2.35, kind: 'prop', shadowRadius: 0.90 },
+  { key: 'bookcaseLow',    category: 'decor', label: 'Low Bookcase',   path: './assets/interior/bookcaseOpenLow.glb',      height: 1.15, kind: 'prop', shadowRadius: 0.68 },
+  { key: 'lampRoundTable', category: 'decor', label: 'Round Lamp',     path: './assets/interior/lampRoundTable.glb',       height: 0.48, kind: 'prop', lampGlow: true, shadowRadius: 0.30 },
+  { key: 'lampSquareTbl',  category: 'decor', label: 'Modern Lamp',    path: './assets/interior/lampSquareTable.glb',      height: 0.46, kind: 'prop', lampGlow: true, shadowRadius: 0.30 },
+  { key: 'lampFloor',      category: 'decor', label: 'Floor Lamp',     path: './assets/interior/lampRoundFloor.glb',       height: 1.80, kind: 'prop', lampGlow: true, shadowRadius: 0.36 },
+  { key: 'pottedPlant',    category: 'decor', label: 'Potted Plant',   path: './assets/interior/pottedPlant.glb',          height: 1.45, kind: 'prop', shadowRadius: 0.44 },
+  { key: 'laptop',         category: 'decor', label: 'Laptop',         path: './assets/interior/laptop.glb',               height: 0.28, kind: 'prop', shadowRadius: 0.25 },
+  { key: 'books',          category: 'decor', label: 'Book Stack',     path: './assets/interior/books.glb',                height: 0.28, kind: 'prop', shadowRadius: 0.25 },
+  { key: 'bear',           category: 'decor', label: 'Plush Bear',     path: './assets/interior/bear.glb',                 height: 0.45, kind: 'prop', shadowRadius: 0.28 },
+  { key: 'rugRounded',     category: 'decor', label: 'Round Rug',      path: './assets/interior/rugRounded.glb',           isRug: true, width: 3.0, kind: 'prop' },
+  { key: 'rugRectangle',   category: 'decor', label: 'Rect Rug',       path: './assets/interior/rugRectangle.glb',         isRug: true, width: 3.0, kind: 'prop' },
+  { key: 'kitchenBar',     category: 'decor', label: 'Cafe Counter',   path: './assets/interior/kitchenBar.glb',           height: 1.00, kind: 'prop', shadowRadius: 0.85 },
+  { key: 'coffeeMachine',  category: 'decor', label: 'Coffee Machine', path: './assets/interior/kitchenCoffeeMachine.glb', height: 0.56, kind: 'prop', shadowRadius: 0.32 },
+  { key: 'tvModern',       category: 'decor', label: 'Modern TV',      path: './assets/interior/televisionModern.glb',     height: 1.32, kind: 'prop', shadowRadius: 0.65 },
+  { key: 'kitchenFridge',  category: 'decor', label: 'Fridge',         path: './assets/interior/kitchenFridge.glb',        height: 1.95, kind: 'prop', shadowRadius: 0.70 },
+  { key: 'kitchenStove',   category: 'decor', label: 'Stove',          path: './assets/interior/kitchenStove.glb',         height: 1.00, kind: 'prop', shadowRadius: 0.74 },
+  { key: 'kitchenCabinet', category: 'decor', label: 'Cabinet',        path: './assets/interior/kitchenCabinet.glb',       height: 1.00, kind: 'prop', shadowRadius: 0.74 }
 ]);
 
 // Strict on-demand GLB template cache (reuses geometries & <=512px downscaled textures)
@@ -372,10 +388,16 @@ const interiorState = {
   editFloorStyle: 'oak',
   editWallType: 'window',
   editWallFinish: 'cream',
-  editFurnitureSubMode: 'select', // 'select' | 'place' | 'move'
-  editPlaceFurnitureKey: 'desk',
+  editFurnitureCategory: 'library', // 'library' | 'seating' | 'tables' | 'decor'
+  editFurnitureSubMode: 'select',   // 'select' | 'place' | 'move'
+  editPlaceFurnitureKey: 'lib_bookshelf',
   editPlaceRotY: 0,
+  editPlaceScale: 1.0,
+  lastHoverSurface: null,
   selectedFurnitureId: null,
+  floorTopY: { 1: 0, 2: LIBRARY_MEZZ_Y },
+  libFloorTex: null,
+  libWallTex: null,
   selectionBoxHelper: null,
   editHoverOutline: null,
   placementMarker: null,
@@ -813,34 +835,53 @@ function restoreExteriorAfterInterior() {
  * FLAT & LEVEL (rotation.x = 0, rotation.z = 0 — ZERO artificial sky lift or tilt/roll!).
  * On Two-Story Library Floor 2, the 2.8u mezzanine naturally rises above Floor 1.
  */
+function getFloorTopY(floorNum = 1) {
+  return floorNum === 2
+    ? (typeof interiorState.floorTopY?.[2] === 'number' ? interiorState.floorTopY[2] : LIBRARY_MEZZ_Y)
+    : (typeof interiorState.floorTopY?.[1] === 'number' ? interiorState.floorTopY[1] : 0);
+}
+
+/**
+ * Guarantees the first-person camera Y can NEVER clip below `floorTopY + 0.35` or look underground.
+ */
+function clampEyeHeightAboveFloor(y, floorNum = interiorState.currentFloor) {
+  const floorTop = getFloorTopY(floorNum);
+  const minY = floorTop + MIN_EYE_ABOVE_FLOOR;
+  const maxY = floorTop + WALL_HEIGHT - 0.30;
+  return THREE.MathUtils.clamp(y, minY, maxY);
+}
+
 function computeVistaAnchorForRoom(roomId, buildingTarget, halfD) {
   const bc = buildingTarget?.center;
-  const baseY = buildingTarget?.box ? buildingTarget.box.min.y : 0.06;
+  // Never allow a building foundation below ground (box.min.y < 0) to pull the exterior vista camera underground!
+  const safeBaseY = Math.max(
+    0.06,
+    Number.isFinite(buildingTarget?.entryPos?.y) ? buildingTarget.entryPos.y : 0.06,
+    Number.isFinite(buildingTarget?.box?.min?.y) ? buildingTarget.box.min.y : 0.06
+  );
 
   let anchorPos;
   let lookTarget;
   let forwardNudge = 0;
 
   if (roomId === 'my_house') {
-    // Grounded at My House's natural East Sakura Hill elevation (baseY + eye level)
     const hx = bc ? bc.x : 32.5;
     const hz = bc ? bc.z : -18.5;
-    const hy = bc ? baseY : 11.5;
+    const hy = Math.max(11.5, safeBaseY);
     anchorPos = new THREE.Vector3(hx, hy + STAND_EYE_Y, hz);
     lookTarget = new THREE.Vector3(-4.0, 2.0, 10.0);
     forwardNudge = 1.8;
   } else if (roomId === 'cafe') {
-    // Grounded at Cozy Cafe's natural plaza elevation looking across the Central Fountain Plaza
     const cx = bc ? bc.x : 8.4;
     const cz = bc ? bc.z : 0.5;
-    anchorPos = new THREE.Vector3(cx, baseY + STAND_EYE_Y, cz);
+    anchorPos = new THREE.Vector3(cx, safeBaseY + STAND_EYE_Y, cz);
     lookTarget = new THREE.Vector3(-1.5, 0.8, 2.0);
     forwardNudge = 1.6;
   } else {
-    // Grounded at Two-Story Library's normal Floor-1 elevation (0 artificial sky lift; 2F rises +2.8u naturally!)
+    // Grounded at Two-Story Library's normal Floor-1 elevation (strictly above plaza ground; 2F rises +2.8u naturally!)
     const lx = bc ? bc.x : 3.5;
     const lz = bc ? bc.z : -7.5;
-    anchorPos = new THREE.Vector3(lx, baseY + STAND_EYE_Y, lz);
+    anchorPos = new THREE.Vector3(lx, safeBaseY + STAND_EYE_Y, lz);
     lookTarget = new THREE.Vector3(-1.0, 0.8, 6.0);
     forwardNudge = 1.6;
   }
@@ -855,11 +896,12 @@ function computeVistaAnchorForRoom(roomId, buildingTarget, halfD) {
     anchorPos.z += -Math.cos(yaw) * forwardNudge;
   }
 
-  // Pure horizontal Y-rotation ONLY (rotation.x = 0, rotation.z = 0) -> zero horizon slant or camera roll!
+  // Pure horizontal Y-rotation ONLY (rotation.x = 0, rotation.z = 0) -> strictly level room & horizon!
   const yawQuat = new THREE.Quaternion().setFromAxisAngle(yAxis, yaw);
 
   interiorState.vistaAnchor = {
     pos: anchorPos,
+    minY: safeBaseY + MIN_EYE_ABOVE_FLOOR,
     yaw,
     yawQuat,
     quat: yawQuat,
@@ -877,14 +919,16 @@ function syncVistaCameraFromFPP() {
   vc.aspect = ic.aspect;
   vc.updateProjectionMatrix();
 
-  // Strict level parallax: 1:1 vertical offset so Library's 2F balcony (+2.8u) lifts cleanly above 1F!
+  const floor1Top = getFloorTopY(1);
   const relX = THREE.MathUtils.clamp(ic.position.x * 0.28, -2.0, 2.0);
-  const relY = THREE.MathUtils.clamp(ic.position.y - STAND_EYE_Y, -0.5, 4.0);
+  const relY = THREE.MathUtils.clamp(ic.position.y - (floor1Top + STAND_EYE_Y), -0.5, 4.0);
   const relZ = THREE.MathUtils.clamp((ic.position.z + anc.windowHalfD) * 0.06, -0.1, 0.45);
 
   tmpVec.set(relX, relY, relZ).applyQuaternion(anc.yawQuat);
   vc.position.copy(anc.pos).add(tmpVec);
-  // Pure horizontal anchor yaw * YXZ head rotation => strictly level horizon with zero roll!
+  if (typeof anc.minY === 'number') {
+    vc.position.y = Math.max(anc.minY, vc.position.y);
+  }
   vc.quaternion.copy(anc.yawQuat).multiply(ic.quaternion);
   vc.updateMatrixWorld(true);
 }
@@ -1206,7 +1250,39 @@ async function loadRepeatingInteriorTexture(rawPath, { repeatX = 1, repeatY = 1,
     console.warn(`[Interior] Texture fallback triggered for "${rawPath}":`, err?.message || err);
   }
 
-  return typeof fallbackFactory === 'function' ? fallbackFactory() : null;
+  const fallback = typeof fallbackFactory === 'function' ? fallbackFactory() : null;
+  if (fallback && (repeatX !== 1 || repeatY !== 1)) {
+    fallback.wrapS = THREE.RepeatWrapping;
+    fallback.wrapT = THREE.RepeatWrapping;
+    fallback.repeat.set(repeatX, repeatY);
+    fallback.needsUpdate = true;
+  }
+  return fallback;
+}
+
+/**
+ * Ensures `libFloorTex` and `libWallTex` are loaded with `THREE.RepeatWrapping` (`repeat.set(6, 6)`)
+ * and cached on `interiorState` (with clean procedural canvas fallbacks if 404).
+ */
+async function ensureLibraryTexturesLoaded() {
+  if (!interiorState.libFloorTex) {
+    interiorState.libFloorTex = await loadRepeatingInteriorTexture('./assets/library_interior/library_floor_tile.png', {
+      repeatX: 6,
+      repeatY: 6,
+      fallbackFactory: getProceduralLibraryFloorTexture
+    });
+  }
+  if (!interiorState.libWallTex) {
+    interiorState.libWallTex = await loadRepeatingInteriorTexture('./assets/library_interior/library_wall.png', {
+      repeatX: 6,
+      repeatY: 6,
+      fallbackFactory: getProceduralLibraryWallTexture
+    });
+  }
+  return {
+    libFloorTex: interiorState.libFloorTex,
+    libWallTex: interiorState.libWallTex
+  };
 }
 
 async function loadSingleGLB(rawPath, fallbackPaths = []) {
@@ -1416,13 +1492,18 @@ function placeFurniture(parent, rawPath, {
   const finalY = typeof override?.y === 'number' ? override.y : y;
   const finalZ = typeof override?.z === 'number' ? override.z : z;
   const finalRotY = typeof override?.rotY === 'number' ? override.rotY : rotY;
+  const userScale = THREE.MathUtils.clamp(
+    typeof override?.scale === 'number' ? override.scale : 1.0,
+    MIN_FURN_SCALE,
+    MAX_FURN_SCALE
+  );
 
   const url = normalizeAssetUrl(rawPath);
   const entry = modelCache.get(url) || createProceduralFallbackTemplate(rawPath);
   const instance = entry.scene.clone(true);
   applyInstanceTint(instance, tint, emissive, emissiveIntensity);
 
-  const s = (entry.rawSize.y > 0.01 ? height / entry.rawSize.y : 1) * scaleMul;
+  const s = (entry.rawSize.y > 0.01 ? height / entry.rawSize.y : 1) * scaleMul * userScale;
   instance.scale.setScalar(s);
   instance.position.set(-entry.rawCenter.x * s, -entry.rawMinY * s, -entry.rawCenter.z * s);
 
@@ -1470,16 +1551,24 @@ function placeFurniture(parent, rawPath, {
 
   if (editable && !isCeilingPendant) {
     const floor = finalY >= LIBRARY_MEZZ_Y - 0.2 ? 2 : 1;
+    const rawStr = String((rawPath && typeof rawPath === 'object' ? rawPath.path : rawPath) || '');
+    const labelStr = editLabel || prettyPropLabel(rawPath);
+    const isSupportSurface = STACKABLE_SUPPORT_REGEX.test(`${rawStr} ${labelStr}`);
+    const canStackOnTable = !NO_STACK_ON_TABLE_REGEX.test(`${rawStr} ${labelStr}`);
     interiorState.editableFurnitureList.push({
       id: itemId,
-      label: editLabel || prettyPropLabel(rawPath),
+      label: labelStr,
+      path: rawStr,
       isCustom: Boolean(isCustom),
       isRug: false,
+      isSupportSurface,
+      canStackOnTable,
       floor,
       x: finalX,
       y: finalY,
       z: finalZ,
       rotY: finalRotY,
+      scale: isCustom ? THREE.MathUtils.clamp(scaleMul, MIN_FURN_SCALE, MAX_FURN_SCALE) : userScale,
       defaultY: y,
       object: holder
     });
@@ -1514,6 +1603,11 @@ function placeRug(parent, rawPath, {
   const finalY = typeof override?.y === 'number' ? override.y : y;
   const finalZ = typeof override?.z === 'number' ? override.z : z;
   const finalRotY = typeof override?.rotY === 'number' ? override.rotY : rotY;
+  const userScale = THREE.MathUtils.clamp(
+    typeof override?.scale === 'number' ? override.scale : 1.0,
+    MIN_FURN_SCALE,
+    MAX_FURN_SCALE
+  );
 
   const url = normalizeAssetUrl(rawPath);
   const entry = modelCache.get(url) || createProceduralFallbackTemplate(rawPath);
@@ -1521,7 +1615,7 @@ function placeRug(parent, rawPath, {
   applyInstanceTint(instance, tint);
 
   const maxHoriz = Math.max(entry.rawSize.x, entry.rawSize.z, 0.05);
-  const s = width / maxHoriz;
+  const s = (width * userScale) / maxHoriz;
   const sY = entry.rawSize.y > 0.005 ? Math.min(s, 0.045 / entry.rawSize.y) : s;
   instance.scale.set(s, sY, s);
   instance.position.set(-entry.rawCenter.x * s, -entry.rawMinY * sY, -entry.rawCenter.z * s);
@@ -1543,16 +1637,21 @@ function placeRug(parent, rawPath, {
 
   if (editable) {
     const floor = finalY >= LIBRARY_MEZZ_Y - 0.2 ? 2 : 1;
+    const rawStr = String((rawPath && typeof rawPath === 'object' ? rawPath.path : rawPath) || '');
     interiorState.editableFurnitureList.push({
       id: itemId,
       label: editLabel || prettyPropLabel(rawPath),
+      path: rawStr,
       isCustom: Boolean(isCustom),
       isRug: true,
+      isSupportSurface: false,
+      canStackOnTable: false,
       floor,
       x: finalX,
       y: finalY,
       z: finalZ,
       rotY: finalRotY,
+      scale: userScale,
       defaultY: y,
       object: holder
     });
@@ -1736,10 +1835,13 @@ function buildEditableWallSegment(parent, {
 
   if (segType === 'window') {
     const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.12 });
-    const wainscotMat = wallTexture
+    const activeWainscotTex = finishDef?.isLibraryTex
+      ? (interiorState.libWallTex || wallTexture || getProceduralLibraryWallTexture())
+      : (finishDef ? null : wallTexture);
+    const wainscotMat = activeWainscotTex
       ? new THREE.MeshStandardMaterial({
-          map: wallTexture,
-          color: finishDef ? finishDef.tint : 0xffffff,
+          map: activeWainscotTex,
+          color: 0xffffff,
           roughness: 0.90,
           metalness: 0.0,
           envMapIntensity: 0.12
@@ -1784,17 +1886,28 @@ function buildEditableWallSegment(parent, {
     const glassPane = addPart(new THREE.PlaneGeometry(1.94, glassH), glassMat, 0, sillH + glassH * 0.5, 0, false);
     glassPane.renderOrder = 8;
   } else {
-    // Solid wall or Doorway base panel (uses crisp repeating wallTexture if provided, e.g., library_wall.png!)
-    if (wallTexture) {
-      const texTint = finishDef ? finishDef.tint : 0xffffff;
+    // Solid wall or Doorway base panel (uses repeating Library Wood/Wall texture when selected or default!)
+    const activeWallTex = finishDef?.isLibraryTex
+      ? (interiorState.libWallTex || wallTexture || getProceduralLibraryWallTexture())
+      : (finishDef ? null : wallTexture);
+
+    if (activeWallTex) {
+      const wGeo = new THREE.BoxGeometry(2.02, WALL_HEIGHT, 0.24);
+      // Map UVs so repeat.set(6, 6) tiles 1x horizontally per 2.0u panel and 1x vertically per wall height!
+      const uvAttr = wGeo.attributes.uv;
+      for (let i = 0; i < uvAttr.count; i++) {
+        uvAttr.setXY(i, (idx + uvAttr.getX(i)) / 6, uvAttr.getY(i) / 6);
+      }
+      uvAttr.needsUpdate = true;
+
       const wMat = new THREE.MeshStandardMaterial({
-        map: wallTexture,
-        color: texTint,
+        map: activeWallTex,
+        color: 0xffffff,
         roughness: 0.90,
         metalness: 0.0,
         envMapIntensity: 0.12
       });
-      const wPanel = new THREE.Mesh(new THREE.BoxGeometry(2.02, WALL_HEIGHT, 0.24), wMat);
+      const wPanel = new THREE.Mesh(wGeo, wMat);
       wPanel.position.set(0, WALL_HEIGHT * 0.5, 0);
       wPanel.castShadow = true;
       wPanel.receiveShadow = true;
@@ -1898,31 +2011,53 @@ function buildEnclosedRoomShell(parent, {
 
   const customData = interiorState.roomCustomData || createEmptyRoomCustomData();
 
-  // Shared repeating matte floor geometry when using custom floorTexture (e.g., library_floor_tile.png)
-  const sharedFloorTileGeo = floorTexture ? new THREE.BoxGeometry(2.01, 0.15, 2.01) : null;
+  // Record exact interior floor top surface elevations for camera eye-height clamping
+  interiorState.floorTopY = { 1: 0, 2: LIBRARY_MEZZ_Y };
 
-  // Helper to place an individually editable 2.0 x 2.0 floor tile
+  // Helper to place an individually editable 2.0 x 2.0 floor tile (supports Library Tile PNG in any room!)
   const addEditableFloorTile = (floorNum, c, r, fx, topY, fz, defaultTint) => {
     const key = `f${floorNum}_${c}_${r}`;
     const styleKey = customData.floorTiles?.[key];
     const styleDef = styleKey ? FLOOR_STYLE_PALETTE.find((s) => s.key === styleKey) : null;
     const resolvedTint = styleDef ? styleDef.tint : defaultTint;
 
-    if (floorTexture && !styleDef) {
+    const useLibraryFloorTex = Boolean(styleDef?.isLibraryTex || (!styleDef && floorTexture));
+    const activeFloorTex = useLibraryFloorTex
+      ? (interiorState.libFloorTex || floorTexture || getProceduralLibraryFloorTexture())
+      : null;
+
+    if (activeFloorTex) {
+      const tileGeo = new THREE.BoxGeometry(2.01, 0.15, 2.01);
+      // Map seamless room-wide UVs so tex.repeat.set(6, 6) tiles cleanly across the full room!
+      const uvAttr = tileGeo.attributes.uv;
+      for (let i = 0; i < uvAttr.count; i++) {
+        const u = (c + uvAttr.getX(i)) / gridCols;
+        const v = (r + uvAttr.getY(i)) / gridRows;
+        uvAttr.setXY(i, u, v);
+      }
+      uvAttr.needsUpdate = true;
+
       const fMat = new THREE.MeshStandardMaterial({
-        map: floorTexture,
+        map: activeFloorTex,
         color: 0xffffff,
         roughness: 0.90,
         metalness: 0.0,
         envMapIntensity: 0.12
       });
-      const tileMesh = new THREE.Mesh(sharedFloorTileGeo, fMat);
+      const tileMesh = new THREE.Mesh(tileGeo, fMat);
       tileMesh.position.set(fx, topY - 0.075, fz);
       tileMesh.castShadow = false;
       tileMesh.receiveShadow = true;
       tileMesh.userData.isRoomProcedural = true;
       shell.add(tileMesh);
     } else if (floorTexture && styleDef) {
+      const tileGeo = new THREE.BoxGeometry(2.01, 0.15, 2.01);
+      const uvAttr = tileGeo.attributes.uv;
+      for (let i = 0; i < uvAttr.count; i++) {
+        uvAttr.setXY(i, (c + uvAttr.getX(i)) / gridCols, (r + uvAttr.getY(i)) / gridRows);
+      }
+      uvAttr.needsUpdate = true;
+
       const fMat = new THREE.MeshStandardMaterial({
         map: floorTexture,
         color: styleDef.tint,
@@ -1930,7 +2065,7 @@ function buildEnclosedRoomShell(parent, {
         metalness: 0.0,
         envMapIntensity: 0.12
       });
-      const tileMesh = new THREE.Mesh(sharedFloorTileGeo, fMat);
+      const tileMesh = new THREE.Mesh(tileGeo, fMat);
       tileMesh.position.set(fx, topY - 0.075, fz);
       tileMesh.castShadow = false;
       tileMesh.receiveShadow = true;
@@ -2389,7 +2524,7 @@ function buildEnclosedRoomShell(parent, {
   });
 
   // Wide solid matte grass meadow outside all 4 walls (sits just beneath interior floor at y = -0.14)
-  const meadow = new THREE.Mesh(new THREE.PlaneGeometry(width + 44, depth + 44), lawnMat);
+  const meadow = new THREE.Mesh(new THREE.PlaneGeometry(width + 80, depth + 80), lawnMat);
   meadow.rotation.x = -Math.PI / 2;
   meadow.position.set(0, -0.14, 0);
   meadow.castShadow = false;
@@ -3037,19 +3172,8 @@ async function buildGrandLibraryRoom(parent) {
     windowBounceIntensity: 0.35
   });
 
-  // Load crisp repeating Library floor & wall textures with safe procedural fallbacks on 404
-  const [libFloorTex, libWallTex] = await Promise.all([
-    loadRepeatingInteriorTexture('./assets/library_interior/library_floor_tile.png', {
-      repeatX: 1,
-      repeatY: 1,
-      fallbackFactory: getProceduralLibraryFloorTexture
-    }),
-    loadRepeatingInteriorTexture('./assets/library_interior/library_wall.png', {
-      repeatX: 1,
-      repeatY: 1,
-      fallbackFactory: getProceduralLibraryWallTexture
-    })
-  ]);
+  // Properly define & load libFloorTex & libWallTex with RepeatWrapping (6, 6) & procedural fallback
+  const { libFloorTex, libWallTex } = await ensureLibraryTexturesLoaded();
 
   // Preload Library Hero .glb assets (assets/library_interior/) + curated cozy .gltf decor sequentially
   await preloadRoomAssets([
@@ -3600,6 +3724,9 @@ function syncHouseStyleUI() {
 function applyFPPToCamera() {
   const cam = interiorState.camera;
   if (!cam) return;
+  // Strictly clamp eye level above the active floor surface (never below floorTopY + 0.35!)
+  interiorState.fpp.pos.y = clampEyeHeightAboveFloor(interiorState.fpp.pos.y, interiorState.currentFloor);
+  interiorState.fpp.pitch = THREE.MathUtils.clamp(interiorState.fpp.pitch, -MAX_DOWN_PITCH_RAD, MAX_UP_PITCH_RAD);
   cam.position.copy(interiorState.fpp.pos);
   cam.rotation.set(interiorState.fpp.pitch, interiorState.fpp.yaw, 0, 'YXZ');
   cam.updateMatrixWorld(true);
@@ -3618,17 +3745,26 @@ async function renderCustomPlacedFurniture(roomGroup) {
     const itemY = typeof item.y === 'number' ? item.y : (item.isRug ? floorBase + 0.012 : floorBase);
 
     let obj;
+    const itemScale = THREE.MathUtils.clamp(
+      typeof item.scale === 'number' ? item.scale : 1.0,
+      MIN_FURN_SCALE,
+      MAX_FURN_SCALE
+    );
+    const onElevatedSurface = itemY > floorBase + 0.15;
+
     if (item.isRug) {
       obj = placeRug(roomGroup, item.path, {
         x: item.x,
         y: itemY,
         z: item.z,
         rotY: item.rotY || 0,
-        width: item.width || def?.width || 3.0,
+        width: (item.width || def?.width || 3.0) * itemScale,
         editId: item.id,
         editLabel: item.label || def?.label || 'Rug',
         isCustom: true
       });
+      const rec = interiorState.editableFurnitureList.find((f) => f.id === item.id);
+      if (rec) rec.scale = itemScale;
     } else {
       obj = placeFurniture(roomGroup, item.path, {
         x: item.x,
@@ -3636,12 +3772,17 @@ async function renderCustomPlacedFurniture(roomGroup) {
         z: item.z,
         rotY: item.rotY || 0,
         height: item.height || def?.height || 0.85,
+        scaleMul: itemScale,
         lampGlow: Boolean(item.lampGlow ?? def?.lampGlow),
-        shadowRadius: def?.shadowRadius ?? 0.55,
+        shadowRadius: onElevatedSurface ? 0 : (def?.shadowRadius ?? 0.55) * itemScale,
         editId: item.id,
         editLabel: item.label || def?.label || 'Furniture',
         isCustom: true
       });
+      if ((item.lampGlow ?? def?.lampGlow) && onElevatedSurface && obj) {
+        obj.traverse((c) => { if (c.isMesh) c.castShadow = false; });
+        addLampTableGlow(roomGroup, item.x, itemY, item.z, 0.56 * itemScale);
+      }
     }
 
     // Make newly placed seats & beds interactive for Sit & Start Focus / Rest!
@@ -3678,6 +3819,13 @@ async function buildActiveRoomContent(roomId, roomGroup) {
 
   if (!interiorState.roomCustomData) {
     interiorState.roomCustomData = loadRoomCustomData(roomId);
+  }
+
+  // Ensure Library Tile / Wall textures are ready if used in this room (even in My House or Cafe!)
+  const usesLibFloor = Object.values(interiorState.roomCustomData.floorTiles || {}).includes('library_tile');
+  const usesLibWall = Object.values(interiorState.roomCustomData.walls || {}).some((w) => w?.finish === 'library_wall');
+  if (roomId === 'library' || usesLibFloor || usesLibWall) {
+    await ensureLibraryTexturesLoaded();
   }
 
   if (roomId === 'cafe') {
@@ -3821,15 +3969,31 @@ export async function enterInterior(buildingTarget) {
 
     await buildActiveRoomContent(roomId, roomGroup);
 
-    // Disable exterior OrbitControls & spawn First-Person Eye-Level Camera (y = 1.55)
+    // Disable exterior OrbitControls & spawn strictly at floorTopY + 1.65 standing eye level!
     if (townContext.controls) townContext.controls.enabled = false;
+    const floor1Top = getFloorTopY(1);
     if (activeRoomMeta?.spawnEyePos) {
-      interiorState.fpp.pos.copy(activeRoomMeta.spawnEyePos);
+      interiorState.fpp.pos.set(
+        activeRoomMeta.spawnEyePos.x,
+        floor1Top + STAND_EYE_Y,
+        activeRoomMeta.spawnEyePos.z
+      );
       interiorState.fpp.yaw = activeRoomMeta.spawnYaw ?? 0;
-      interiorState.fpp.pitch = activeRoomMeta.spawnPitch ?? -0.04;
+      interiorState.fpp.pitch = activeRoomMeta.spawnPitch ?? -0.02;
       interiorState.fpp.targetYaw = interiorState.fpp.yaw;
       interiorState.fpp.targetPitch = interiorState.fpp.pitch;
       interiorState.fpp.autoLookActive = false;
+    }
+
+    // Set smart room defaults in Edit Mode (Library tab & Library Tile/Wall when inside Library)
+    if (roomId === 'library') {
+      interiorState.editFurnitureCategory = 'library';
+      interiorState.editPlaceFurnitureKey = 'lib_bookshelf';
+      interiorState.editFloorStyle = 'library_tile';
+      interiorState.editWallFinish = 'library_wall';
+    } else {
+      interiorState.editFloorStyle = 'oak';
+      interiorState.editWallFinish = 'cream';
     }
     applyFPPToCamera();
 
@@ -4298,11 +4462,15 @@ export function updateInterior(delta) {
     }
   }
 
-  // 4. Smooth Head-Look Damping (clamped +-65 deg pitch)
-  fpp.targetPitch = THREE.MathUtils.clamp(fpp.targetPitch, -MAX_PITCH_RAD, MAX_PITCH_RAD);
+  // 4. Smooth Head-Look Damping & Strict Above-Floor Camera Clamp (NEVER clips below floorTopY + 0.35!)
+  fpp.targetPitch = THREE.MathUtils.clamp(fpp.targetPitch, -MAX_DOWN_PITCH_RAD, MAX_UP_PITCH_RAD);
   const lookSmooth = fpp.autoLookActive ? Math.min(1, dt * 5.2) : Math.min(1, dt * 16);
   fpp.yaw += shortestAngleDelta(fpp.yaw, fpp.targetYaw) * lookSmooth;
-  fpp.pitch = THREE.MathUtils.lerp(fpp.pitch, fpp.targetPitch, lookSmooth);
+  fpp.pitch = THREE.MathUtils.clamp(
+    THREE.MathUtils.lerp(fpp.pitch, fpp.targetPitch, lookSmooth),
+    -MAX_DOWN_PITCH_RAD,
+    MAX_UP_PITCH_RAD
+  );
   if (fpp.autoLookActive && Math.abs(shortestAngleDelta(fpp.yaw, fpp.targetYaw)) < 0.01 && Math.abs(fpp.pitch - fpp.targetPitch) < 0.01) {
     fpp.autoLookActive = false;
   }
@@ -4314,7 +4482,11 @@ export function updateInterior(delta) {
     bobY = Math.sin(fpp.stepPhase) * 0.032;
   }
 
-  interiorState.camera.position.set(fpp.pos.x, fpp.pos.y + bobY, fpp.pos.z);
+  // Enforce strict minimum Y above the current floor surface (floorTopY + 0.35)
+  const clampedCamY = clampEyeHeightAboveFloor(fpp.pos.y + bobY, interiorState.currentFloor);
+  fpp.pos.y = clampEyeHeightAboveFloor(fpp.pos.y, interiorState.currentFloor);
+
+  interiorState.camera.position.set(fpp.pos.x, clampedCamY, fpp.pos.z);
   interiorState.camera.rotation.set(fpp.pitch, fpp.yaw, 0, 'YXZ');
   interiorState.camera.updateMatrixWorld(true);
 
@@ -4476,6 +4648,7 @@ export async function resetInteriorRoomToDefault() {
 }
 
 async function applyFloorTileEdit(tileKey, styleKey) {
+  if (styleKey === 'library_tile') await ensureLibraryTexturesLoaded();
   pushUndoSnapshot('Floor Tile');
   interiorState.roomCustomData.floorTiles[tileKey] = styleKey;
   saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
@@ -4483,6 +4656,7 @@ async function applyFloorTileEdit(tileKey, styleKey) {
 }
 
 async function applyFloorStyleToAll(styleKey) {
+  if (styleKey === 'library_tile') await ensureLibraryTexturesLoaded();
   pushUndoSnapshot('Paint All Floors');
   for (const tile of interiorState.editableFloorMeshes) {
     interiorState.roomCustomData.floorTiles[tile.key] = styleKey;
@@ -4494,6 +4668,7 @@ async function applyFloorStyleToAll(styleKey) {
 }
 
 async function applyWallSegmentEdit(wallKey, wallType, wallFinish) {
+  if (wallFinish === 'library_wall') await ensureLibraryTexturesLoaded();
   pushUndoSnapshot('Wall Edit');
   interiorState.roomCustomData.walls[wallKey] = {
     type: wallType,
@@ -4504,6 +4679,7 @@ async function applyWallSegmentEdit(wallKey, wallType, wallFinish) {
 }
 
 async function applyWallFinishToAll(wallFinish) {
+  if (wallFinish === 'library_wall') await ensureLibraryTexturesLoaded();
   pushUndoSnapshot('Paint All Walls');
   for (const seg of interiorState.editableWallMeshes) {
     const existing = interiorState.roomCustomData.walls[seg.key];
@@ -4538,14 +4714,112 @@ function toggleCeilingVisibilityEdit() {
   renderTwoPassInteriorFrame();
 }
 
-async function placeNewCustomFurniture(paletteKey, point, floorEntry) {
-  const def = INTERIOR_FURNITURE_PALETTE.find((p) => p.key === paletteKey);
-  if (!def || !point || !floorEntry) return;
+function snapTabletopCoord(v) {
+  return Math.round(v / TABLETOP_GRID_SNAP) * TABLETOP_GRID_SNAP;
+}
 
-  const bounds = floorEntry.floor === 2 ? interiorState.mezzBounds : interiorState.roomBounds;
-  const sx = THREE.MathUtils.clamp(snapCoord(point.x), bounds.minX, bounds.maxX);
-  const sz = THREE.MathUtils.clamp(snapCoord(point.z), bounds.minZ, bounds.maxZ);
-  const floorBase = floorEntry.floor === 2 ? LIBRARY_MEZZ_Y : 0;
+/**
+ * Raycasts against BOTH already-placed table/desk/cabinet top surfaces AND the interior floor!
+ * When hovering over a table/desk while placing or moving a stackable prop, snaps cleanly onto
+ * the table's exact top surface (`bbox.max.y`) instead of sinking through to the floor.
+ */
+function raycastPlacementSurface(clientX, clientY, { allowSurfaceStacking = true, excludeFurnitureId = null } = {}) {
+  if (!interiorState.camera) return null;
+  setRayFromPointer(clientX, clientY);
+
+  // 1. Raycast against stackable support furniture (tables, desks, cabinets, counters) first!
+  if (allowSurfaceStacking && interiorState.editableFurnitureList.length > 0) {
+    const supportItems = interiorState.editableFurnitureList.filter(
+      (f) => f.isSupportSurface && f.id !== excludeFurnitureId && f.object?.visible
+    );
+    if (supportItems.length > 0) {
+      const supportRoots = supportItems.map((f) => f.object);
+      const hits = raycaster.intersectObjects(supportRoots, true);
+
+      let matchedSupport = null;
+      let hitPt = null;
+      for (const h of hits) {
+        let cur = h.object;
+        while (cur) {
+          const found = supportItems.find((f) => f.object === cur);
+          if (found) {
+            matchedSupport = found;
+            hitPt = h.point;
+            break;
+          }
+          cur = cur.parent;
+        }
+        if (matchedSupport) break;
+      }
+
+      // Expanded bounding-box ray fallback so thin tabletops are effortless to target
+      if (!matchedSupport) {
+        let bestDistSq = Infinity;
+        const camPos = interiorState.camera.position;
+        for (const f of supportItems) {
+          tmpBox.setFromObject(f.object);
+          if (tmpBox.isEmpty()) continue;
+          if (raycaster.ray.intersectBox(tmpBox, tmpVec2)) {
+            const dSq = camPos.distanceToSquared(tmpVec2);
+            if (dSq < bestDistSq) {
+              bestDistSq = dSq;
+              matchedSupport = f;
+              hitPt = tmpVec2.clone();
+            }
+          }
+        }
+      }
+
+      if (matchedSupport && hitPt) {
+        tmpBox.setFromObject(matchedSupport.object);
+        if (!tmpBox.isEmpty()) {
+          const pad = 0.08;
+          const minX = tmpBox.min.x + pad;
+          const maxX = tmpBox.max.x - pad;
+          const minZ = tmpBox.min.z + pad;
+          const maxZ = tmpBox.max.z - pad;
+          const sx = minX < maxX ? THREE.MathUtils.clamp(snapTabletopCoord(hitPt.x), minX, maxX) : (tmpBox.min.x + tmpBox.max.x) * 0.5;
+          const sz = minZ < maxZ ? THREE.MathUtils.clamp(snapTabletopCoord(hitPt.z), minZ, maxZ) : (tmpBox.min.z + tmpBox.max.z) * 0.5;
+          return {
+            point: new THREE.Vector3(sx, tmpBox.max.y, sz),
+            floor: matchedSupport.floor || 1,
+            onSurface: true,
+            surfaceLabel: matchedSupport.label
+          };
+        }
+      }
+    }
+  }
+
+  // 2. Fallback to interior floor (Ground Floor or Library 2nd-Floor Mezzanine)
+  const floorHit = raycastWalkableFloor(clientX, clientY);
+  if (!floorHit) return null;
+  const floorNum = floorHit.entry.floor;
+  const bounds = floorNum === 2 ? interiorState.mezzBounds : interiorState.roomBounds;
+  const sx = THREE.MathUtils.clamp(snapCoord(floorHit.point.x), bounds.minX, bounds.maxX);
+  const sz = THREE.MathUtils.clamp(snapCoord(floorHit.point.z), bounds.minZ, bounds.maxZ);
+  const floorBase = getFloorTopY(floorNum);
+
+  return {
+    point: new THREE.Vector3(sx, floorBase, sz),
+    floor: floorNum,
+    onSurface: false,
+    surfaceLabel: null
+  };
+}
+
+function canPaletteItemStackOnTable(def) {
+  if (!def || def.isRug || def.kind === 'bed' || def.kind === 'seat') return false;
+  return !NO_STACK_ON_TABLE_REGEX.test(`${def.path || ''} ${def.key || ''} ${def.label || ''}`);
+}
+
+async function placeNewCustomFurniture(paletteKey, surfaceHit) {
+  const def = INTERIOR_FURNITURE_PALETTE.find((p) => p.key === paletteKey);
+  if (!def || !surfaceHit?.point) return;
+
+  const floorBase = getFloorTopY(surfaceHit.floor);
+  const finalY = def.isRug ? (floorBase + 0.012) : surfaceHit.point.y;
+  const placeScale = THREE.MathUtils.clamp(interiorState.editPlaceScale || 1.0, MIN_FURN_SCALE, MAX_FURN_SCALE);
 
   pushUndoSnapshot(`Place ${def.label}`);
   const newId = `cf_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`;
@@ -4558,47 +4832,49 @@ async function placeNewCustomFurniture(paletteKey, point, floorEntry) {
     isRug: Boolean(def.isRug),
     width: def.width || null,
     height: def.height || 0.85,
+    scale: placeScale,
     lampGlow: Boolean(def.lampGlow),
-    floor: floorEntry.floor,
-    x: sx,
-    y: def.isRug ? floorBase + 0.012 : floorBase,
-    z: sz,
+    floor: surfaceHit.floor,
+    x: surfaceHit.point.x,
+    y: finalY,
+    z: surfaceHit.point.z,
     rotY: interiorState.editPlaceRotY
   });
   interiorState.selectedFurnitureId = newId;
   saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
   await rebuildCurrentInteriorInPlace();
+  if (surfaceHit.onSurface) {
+    showToast(`✨ Placed ${def.label} on top of ${surfaceHit.surfaceLabel}`);
+  }
 }
 
-async function moveSelectedFurnitureTo(point, floorEntry) {
+async function moveSelectedFurnitureTo(surfaceHit) {
   const selId = interiorState.selectedFurnitureId;
-  if (!selId || !point || !floorEntry) return;
+  if (!selId || !surfaceHit?.point) return;
   const rec = interiorState.editableFurnitureList.find((f) => f.id === selId);
   if (!rec) return;
 
-  const bounds = floorEntry.floor === 2 ? interiorState.mezzBounds : interiorState.roomBounds;
-  const sx = THREE.MathUtils.clamp(snapCoord(point.x), bounds.minX, bounds.maxX);
-  const sz = THREE.MathUtils.clamp(snapCoord(point.z), bounds.minZ, bounds.maxZ);
-  const floorBase = floorEntry.floor === 2 ? LIBRARY_MEZZ_Y : 0;
-  const newY = rec.isRug ? floorBase + 0.012 : floorBase;
+  const floorBase = getFloorTopY(surfaceHit.floor);
+  const newY = rec.isRug ? (floorBase + 0.012) : surfaceHit.point.y;
 
   pushUndoSnapshot(`Move ${rec.label}`);
   if (rec.isCustom) {
     const entry = interiorState.roomCustomData.customFurniture.find((c) => c.id === selId);
     if (entry) {
-      entry.floor = floorEntry.floor;
-      entry.x = sx;
+      entry.floor = surfaceHit.floor;
+      entry.x = surfaceHit.point.x;
       entry.y = newY;
-      entry.z = sz;
+      entry.z = surfaceHit.point.z;
     }
   } else {
     const prevOv = interiorState.roomCustomData.furnitureOverrides[selId] || {};
     interiorState.roomCustomData.furnitureOverrides[selId] = {
       ...prevOv,
-      x: sx,
+      x: surfaceHit.point.x,
       y: newY,
-      z: sz,
-      rotY: typeof prevOv.rotY === 'number' ? prevOv.rotY : rec.rotY
+      z: surfaceHit.point.z,
+      rotY: typeof prevOv.rotY === 'number' ? prevOv.rotY : rec.rotY,
+      scale: typeof prevOv.scale === 'number' ? prevOv.scale : (rec.scale ?? 1.0)
     };
   }
 
@@ -4606,6 +4882,47 @@ async function moveSelectedFurnitureTo(point, floorEntry) {
   hidePlacementMarker();
   saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
   await rebuildCurrentInteriorInPlace();
+  if (surfaceHit.onSurface) {
+    showToast(`✨ Moved ${rec.label} onto ${surfaceHit.surfaceLabel}`);
+  }
+}
+
+async function scaleSelectedFurniture(deltaStep) {
+  if (interiorState.editFurnitureSubMode === 'place') {
+    const next = Math.round(THREE.MathUtils.clamp((interiorState.editPlaceScale || 1.0) + deltaStep, MIN_FURN_SCALE, MAX_FURN_SCALE) * 100) / 100;
+    interiorState.editPlaceScale = next;
+    syncInteriorEditUI();
+    showToast(`📐 Placement size: ${next.toFixed(2)}×`);
+    return;
+  }
+
+  const selId = interiorState.selectedFurnitureId;
+  if (!selId) return;
+  const rec = interiorState.editableFurnitureList.find((f) => f.id === selId);
+  if (!rec) return;
+
+  const curScale = typeof rec.scale === 'number' ? rec.scale : 1.0;
+  const nextScale = Math.round(THREE.MathUtils.clamp(curScale + deltaStep, MIN_FURN_SCALE, MAX_FURN_SCALE) * 100) / 100;
+  if (Math.abs(nextScale - curScale) < 0.005) return;
+
+  pushUndoSnapshot(`Resize ${rec.label}`);
+  if (rec.isCustom) {
+    const entry = interiorState.roomCustomData.customFurniture.find((c) => c.id === selId);
+    if (entry) entry.scale = nextScale;
+  } else {
+    const prevOv = interiorState.roomCustomData.furnitureOverrides[selId] || {};
+    interiorState.roomCustomData.furnitureOverrides[selId] = {
+      ...prevOv,
+      x: typeof prevOv.x === 'number' ? prevOv.x : rec.x,
+      y: typeof prevOv.y === 'number' ? prevOv.y : rec.y,
+      z: typeof prevOv.z === 'number' ? prevOv.z : rec.z,
+      rotY: typeof prevOv.rotY === 'number' ? prevOv.rotY : rec.rotY,
+      scale: nextScale
+    };
+  }
+  saveRoomCustomData(interiorState.roomId, interiorState.roomCustomData);
+  await rebuildCurrentInteriorInPlace();
+  showToast(`📐 ${rec.label}: ${nextScale.toFixed(2)}×`);
 }
 
 async function rotateSelectedOrPreview(deltaRad = Math.PI / 2) {
@@ -4735,16 +5052,36 @@ function handleInteriorEditHover(clientX, clientY) {
   if (tab === 'furniture') {
     setEditHoverOutline(null);
     if (interiorState.editFurnitureSubMode === 'place' || interiorState.editFurnitureSubMode === 'move') {
-      const floorHit = raycastWalkableFloor(clientX, clientY);
+      const isPlace = interiorState.editFurnitureSubMode === 'place';
+      const activeDef = isPlace
+        ? INTERIOR_FURNITURE_PALETTE.find((p) => p.key === interiorState.editPlaceFurnitureKey)
+        : null;
+      const moveRec = !isPlace
+        ? interiorState.editableFurnitureList.find((f) => f.id === interiorState.selectedFurnitureId)
+        : null;
+      const allowStack = isPlace ? canPaletteItemStackOnTable(activeDef) : Boolean(moveRec?.canStackOnTable);
+
+      const surfaceHit = raycastPlacementSurface(clientX, clientY, {
+        allowSurfaceStacking: allowStack,
+        excludeFurnitureId: isPlace ? null : interiorState.selectedFurnitureId
+      });
+      interiorState.lastHoverSurface = surfaceHit;
+
       const marker = ensurePlacementMarker();
-      if (floorHit && marker) {
-        const bounds = floorHit.entry.floor === 2 ? interiorState.mezzBounds : interiorState.roomBounds;
-        const sx = THREE.MathUtils.clamp(snapCoord(floorHit.point.x), bounds.minX, bounds.maxX);
-        const sz = THREE.MathUtils.clamp(snapCoord(floorHit.point.z), bounds.minZ, bounds.maxZ);
-        const floorBase = floorHit.entry.floor === 2 ? LIBRARY_MEZZ_Y : 0;
-        marker.position.set(sx, floorBase + 0.03, sz);
-        marker.rotation.y = interiorState.editFurnitureSubMode === 'place' ? interiorState.editPlaceRotY : 0;
+      if (surfaceHit && marker) {
+        marker.position.set(surfaceHit.point.x, surfaceHit.point.y + 0.025, surfaceHit.point.z);
+        marker.rotation.y = isPlace ? interiorState.editPlaceRotY : (moveRec?.rotY || 0);
+        // Amber ring when snapping on top of a table/desk, emerald ring when on the floor!
+        if (marker.children[0]?.material?.color) {
+          marker.children[0].material.color.setHex(surfaceHit.onSurface ? 0xffcf70 : 0x67f2b4);
+        }
         marker.visible = true;
+        if (interiorState.ui.furnStatus) {
+          const itemName = isPlace ? (activeDef?.label || 'item') : (moveRec?.label || 'item');
+          interiorState.ui.furnStatus.textContent = surfaceHit.onSurface
+            ? `Snap "${itemName}" onto ${surfaceHit.surfaceLabel} (R rotate · [ / ] size)`
+            : `Click floor or table to ${isPlace ? 'place' : 'move'} "${itemName}"`;
+        }
       } else {
         hidePlacementMarker();
       }
@@ -4793,14 +5130,22 @@ function handleInteriorEditClick(clientX, clientY) {
 
   if (tab === 'furniture') {
     if (interiorState.editFurnitureSubMode === 'place') {
-      const floorHit = raycastWalkableFloor(clientX, clientY);
-      if (floorHit) placeNewCustomFurniture(interiorState.editPlaceFurnitureKey, floorHit.point, floorHit.entry);
+      const activeDef = INTERIOR_FURNITURE_PALETTE.find((p) => p.key === interiorState.editPlaceFurnitureKey);
+      const surfaceHit = raycastPlacementSurface(clientX, clientY, {
+        allowSurfaceStacking: canPaletteItemStackOnTable(activeDef),
+        excludeFurnitureId: null
+      });
+      if (surfaceHit) placeNewCustomFurniture(interiorState.editPlaceFurnitureKey, surfaceHit);
       return;
     }
 
     if (interiorState.editFurnitureSubMode === 'move' && interiorState.selectedFurnitureId) {
-      const floorHit = raycastWalkableFloor(clientX, clientY);
-      if (floorHit) moveSelectedFurnitureTo(floorHit.point, floorHit.entry);
+      const moveRec = interiorState.editableFurnitureList.find((f) => f.id === interiorState.selectedFurnitureId);
+      const surfaceHit = raycastPlacementSurface(clientX, clientY, {
+        allowSurfaceStacking: Boolean(moveRec?.canStackOnTable),
+        excludeFurnitureId: interiorState.selectedFurnitureId
+      });
+      if (surfaceHit) moveSelectedFurnitureTo(surfaceHit);
       return;
     }
 
@@ -4883,13 +5228,14 @@ function syncInteriorEditUI() {
   if (ui.furnStatus) {
     if (interiorState.editFurnitureSubMode === 'place') {
       const def = INTERIOR_FURNITURE_PALETTE.find((p) => p.key === interiorState.editPlaceFurnitureKey);
-      ui.furnStatus.textContent = `Click floor to place ${def?.label || 'item'} (R to rotate)`;
+      ui.furnStatus.textContent = `Place ${def?.label || 'item'} (${(interiorState.editPlaceScale || 1).toFixed(2)}×) — click floor or table`;
     } else if (interiorState.editFurnitureSubMode === 'move' && selRec) {
-      ui.furnStatus.textContent = `Click floor to move "${selRec.label}"`;
+      ui.furnStatus.textContent = `Click floor or table to move "${selRec.label}"`;
     } else if (selRec) {
-      ui.furnStatus.textContent = `Selected: ${selRec.label}`;
+      const scStr = (typeof selRec.scale === 'number' ? selRec.scale : 1.0).toFixed(2);
+      ui.furnStatus.textContent = `Selected: ${selRec.label} (${scStr}×)`;
     } else {
-      ui.furnStatus.textContent = 'Click any furniture to select, or pick one below to place';
+      ui.furnStatus.textContent = 'Click furniture to select/resize, or pick a category below to place';
     }
   }
 
@@ -4898,11 +5244,16 @@ function syncInteriorEditUI() {
     ui.btnFurnMove.disabled = !selRec;
     ui.btnFurnMove.classList.toggle('is-active', interiorState.editFurnitureSubMode === 'move');
   }
-  if (ui.btnFurnRotate) {
-    ui.btnFurnRotate.disabled = !selRec && interiorState.editFurnitureSubMode !== 'place';
-  }
-  if (ui.btnFurnDelete) {
-    ui.btnFurnDelete.disabled = !selRec;
+  const canTransform = Boolean(selRec) || interiorState.editFurnitureSubMode === 'place';
+  if (ui.btnFurnRotate) ui.btnFurnRotate.disabled = !canTransform;
+  if (ui.btnFurnScaleDown) ui.btnFurnScaleDown.disabled = !canTransform;
+  if (ui.btnFurnScaleUp) ui.btnFurnScaleUp.disabled = !canTransform;
+  if (ui.btnFurnDelete) ui.btnFurnDelete.disabled = !selRec;
+
+  if (ui.furnCatTabs) {
+    ui.furnCatTabs.querySelectorAll('.int-ed-chip').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.furnCat === interiorState.editFurnitureCategory);
+    });
   }
   if (ui.furnPalette) {
     ui.furnPalette.querySelectorAll('.int-ed-chip').forEach((btn) => {
@@ -4976,24 +5327,93 @@ function populateInteriorEditBarControls() {
     });
   }
 
-  if (ui.furnPalette) {
-    ui.furnPalette.innerHTML = '';
-    INTERIOR_FURNITURE_PALETTE.forEach((opt) => {
+  // Dynamically inject Size - and Size + buttons next to Rotate (R) & Delete (zero index.html edits needed!)
+  if (ui.btnFurnRotate && ui.btnFurnRotate.parentElement && !document.getElementById('btn-int-furn-scale-down')) {
+    const actionsRow = ui.btnFurnRotate.parentElement;
+    const btnDown = document.createElement('button');
+    btnDown.type = 'button';
+    btnDown.id = 'btn-int-furn-scale-down';
+    btnDown.className = 'int-ed-btn';
+    btnDown.disabled = true;
+    btnDown.title = 'Shrink selected ([)';
+    btnDown.textContent = 'Size −';
+    btnDown.addEventListener('click', () => scaleSelectedFurniture(-FURN_SCALE_STEP));
+
+    const btnUp = document.createElement('button');
+    btnUp.type = 'button';
+    btnUp.id = 'btn-int-furn-scale-up';
+    btnUp.className = 'int-ed-btn';
+    btnUp.disabled = true;
+    btnUp.title = 'Enlarge selected (])';
+    btnUp.textContent = 'Size +';
+    btnUp.addEventListener('click', () => scaleSelectedFurniture(FURN_SCALE_STEP));
+
+    if (ui.btnFurnDelete && ui.btnFurnDelete.parentElement === actionsRow) {
+      actionsRow.insertBefore(btnDown, ui.btnFurnDelete);
+      actionsRow.insertBefore(btnUp, ui.btnFurnDelete);
+    } else {
+      actionsRow.append(btnDown, btnUp);
+    }
+    ui.btnFurnScaleDown = btnDown;
+    ui.btnFurnScaleUp = btnUp;
+  }
+
+  // Dynamically inject clean Furniture Category Filter Tabs right above the palette row!
+  if (ui.furnPalette && ui.furnPalette.parentElement) {
+    let catTabs = document.getElementById('int-furn-cat-tabs');
+    if (!catTabs) {
+      catTabs = document.createElement('div');
+      catTabs.id = 'int-furn-cat-tabs';
+      catTabs.className = 'int-ed-row';
+      catTabs.setAttribute('role', 'tablist');
+      catTabs.setAttribute('aria-label', 'Furniture Categories');
+      ui.furnPalette.parentElement.insertBefore(catTabs, ui.furnPalette);
+    }
+    ui.furnCatTabs = catTabs;
+    catTabs.innerHTML = '';
+
+    FURNITURE_CATEGORY_TABS.forEach((cat) => {
+      const count = INTERIOR_FURNITURE_PALETTE.filter((p) => p.category === cat.key).length;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'int-ed-chip';
-      btn.dataset.furnKey = opt.key;
-      btn.textContent = `+ ${opt.label}`;
+      btn.dataset.furnCat = cat.key;
+      btn.textContent = `${cat.label} (${count})`;
       btn.addEventListener('click', () => {
-        interiorState.editPlaceFurnitureKey = opt.key;
-        interiorState.editFurnitureSubMode = 'place';
-        interiorState.selectedFurnitureId = null;
-        clearSelectionBoxVisual();
+        interiorState.editFurnitureCategory = cat.key;
+        renderFilteredFurniturePalette();
         syncInteriorEditUI();
       });
-      ui.furnPalette.appendChild(btn);
+      catTabs.appendChild(btn);
     });
+
+    renderFilteredFurniturePalette();
   }
+}
+
+function renderFilteredFurniturePalette() {
+  const ui = interiorState.ui;
+  if (!ui.furnPalette) return;
+  ui.furnPalette.innerHTML = '';
+
+  const activeCat = interiorState.editFurnitureCategory || 'library';
+  const items = INTERIOR_FURNITURE_PALETTE.filter((opt) => opt.category === activeCat);
+  items.forEach((opt) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'int-ed-chip';
+    btn.dataset.furnKey = opt.key;
+    btn.textContent = `+ ${opt.label}`;
+    btn.addEventListener('click', () => {
+      interiorState.editPlaceFurnitureKey = opt.key;
+      interiorState.editPlaceScale = 1.0;
+      interiorState.editFurnitureSubMode = 'place';
+      interiorState.selectedFurnitureId = null;
+      clearSelectionBoxVisual();
+      syncInteriorEditUI();
+    });
+    ui.furnPalette.appendChild(btn);
+  });
 }
 
 export function initInteriors() {
@@ -5132,6 +5552,16 @@ export function initInteriors() {
         rotateSelectedOrPreview(Math.PI / 2);
         return;
       }
+      if (key === '[' && interiorState.editTab === 'furniture') {
+        e.preventDefault();
+        scaleSelectedFurniture(-FURN_SCALE_STEP);
+        return;
+      }
+      if (key === ']' && interiorState.editTab === 'furniture') {
+        e.preventDefault();
+        scaleSelectedFurniture(FURN_SCALE_STEP);
+        return;
+      }
       if ((key === 'delete' || key === 'backspace') && interiorState.editTab === 'furniture' && interiorState.selectedFurnitureId) {
         e.preventDefault();
         deleteSelectedFurniture();
@@ -5207,8 +5637,8 @@ export function initInteriors() {
           interiorState.fpp.targetYaw += dx * LOOK_SENSITIVITY_X;
           interiorState.fpp.targetPitch = THREE.MathUtils.clamp(
             interiorState.fpp.targetPitch + dy * LOOK_SENSITIVITY_Y,
-            -MAX_PITCH_RAD,
-            MAX_PITCH_RAD
+            -MAX_DOWN_PITCH_RAD,
+            MAX_UP_PITCH_RAD
           );
         }
         return;
@@ -5281,6 +5711,7 @@ export function initInteriors() {
     cycleMyHouseStyle,
     setInteriorEditMode,
     undoInteriorEdit,
+    scaleSelectedFurniture,
     resetInteriorRoomToDefault,
     isInteriorActive
   };
