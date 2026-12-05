@@ -1,0 +1,47 @@
+name: Auto-Optimize GLB Models
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'assets/**/*.glb'
+
+permissions:
+  contents: write
+
+jobs:
+  optimize-glb:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install gltf-transform CLI
+        run: npm install -g @gltf-transform/cli
+
+      - name: Optimize large GLB files (> 1.5 MB)
+        run: |
+          find assets -type f -name "*.glb" -size +1500k | while read -r file; do
+            echo "Optimizing: $file"
+            gltf-transform optimize "$file" "${file}.tmp.glb" \
+              --texture-compress webp \
+              --texture-size 512 \
+              --simplify 0.35
+            mv "${file}.tmp.glb" "$file"
+          done
+
+      - name: Commit and push optimized GLBs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/**/*.glb
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: auto-optimize GLB textures to 512px WebP"
+            git push
+          fi
