@@ -79,13 +79,87 @@ const CEILING_STYLE_PALETTE = Object.freeze([
 ]);
 
 const INTERIOR_FURNITURE_PALETTE = Object.freeze([
-  { key: 'desk',           label: 'Study Desk',      path: './assets/interior/desk.glb',               height: 0.84, kind: 'prop', shadowRadius: 0.95 },
+  // --- Library Hero .glb Assets (assets/library_interior/) ---
+  { key: 'lib_staircase',   label: 'Grand Staircase',  path: './assets/library_interior/staircase.glb',    height: 2.80, kind: 'prop', shadowRadius: 1.35 },
+  { key: 'lib_bookshelf',   label: 'Library Shelf',    path: './assets/library_interior/bookshelf.glb',    height: 2.45, kind: 'prop', shadowRadius: 0.95 },
+  { key: 'lib_table_big',   label: 'Big Study Table',  path: './assets/library_interior/table_big.glb',    height: 0.80, kind: 'prop', shadowRadius: 1.25 },
+  { key: 'lib_table1',      label: 'Study Desk',       path: './assets/library_interior/table1.glb',       height: 0.82, kind: 'prop', shadowRadius: 0.88 },
+  { key: 'lib_chair1',      label: 'Reading Chair',    path: './assets/library_interior/chair1.glb',       height: 0.90, kind: 'seat', shadowRadius: 0.46 },
+  { key: 'lib_banker_lamp', label: 'Banker Lamp',      path: './assets/library_interior/banker_lamp.glb',  height: 0.42, kind: 'prop', lampGlow: true, shadowRadius: 0.24 },
+  { key: 'lib_desk_lamp',   label: 'Desk Lamp',        path: './assets/library_interior/desk_lamp.glb',    height: 0.44, kind: 'prop', lampGlow: true, shadowRadius: 0.24 },
+  { key: 'lib_book',        label: 'Closed Book',      path: './assets/library_interior/book.glb',         height: 0.14, kind: 'prop', shadowRadius: 0.18 },
+  { key: 'lib_open_book',   label: 'Open Book',        path: './assets/library_interior/open_book.glb',    height: 0.12, kind: 'prop', shadowRadius: 0.20 },
+  { key: 'lib_laptop',      label: 'Library Laptop',   path: './assets/library_interior/laptop.glb',       height: 0.26, kind: 'prop', shadowRadius: 0.24 },
+
+  // --- Modular .gltf Furniture & Decor Catalog: Seating & Beds ---
+  { key: 'gltf_armchair',         label: 'Armchair',            path: './assets/furniture/armchair.gltf',         height: 0.92, kind: 'seat', shadowRadius: 0.62 },
+  { key: 'gltf_armchair_pillows', label: 'Armchair Pillows',    path: './assets/furniture/armchair_pillows.gltf', height: 0.94, kind: 'seat', shadowRadius: 0.64 },
+  { key: 'gltf_chair_A',          label: 'Chair A',             path: './assets/furniture/chair_A.gltf',          height: 0.88, kind: 'seat', shadowRadius: 0.45 },
+  { key: 'gltf_chair_A_wood',     label: 'Chair A (Wood)',      path: './assets/furniture/chair_A_wood.gltf',     height: 0.88, kind: 'seat', shadowRadius: 0.45 },
+  { key: 'gltf_chair_B',          label: 'Chair B',             path: './assets/furniture/chair_B.gltf',          height: 0.88, kind: 'seat', shadowRadius: 0.45 },
+  { key: 'gltf_chair_B_wood',     label: 'Chair B (Wood)',      path: './assets/furniture/chair_B_wood.gltf',     height: 0.88, kind: 'seat', shadowRadius: 0.45 },
+  { key: 'gltf_chair_C',          label: 'Chair C',             path: './assets/furniture/chair_C.gltf',          height: 0.88, kind: 'seat', shadowRadius: 0.45 },
+  { key: 'gltf_chair_stool',      label: 'Stool',               path: './assets/furniture/chair_stool.gltf',      height: 0.56, kind: 'seat', shadowRadius: 0.34 },
+  { key: 'gltf_chair_stool_wood', label: 'Wood Stool',          path: './assets/furniture/chair_stool_wood.gltf', height: 0.56, kind: 'seat', shadowRadius: 0.34 },
+  { key: 'gltf_couch',            label: 'Couch',               path: './assets/furniture/couch.gltf',            height: 0.92, kind: 'seat', shadowRadius: 1.05 },
+  { key: 'gltf_couch_pillows',    label: 'Couch Pillows',       path: './assets/furniture/couch_pillows.gltf',    height: 0.94, kind: 'seat', shadowRadius: 1.08 },
+  { key: 'gltf_pillow_A',         label: 'Pillow A',            path: './assets/furniture/pillow_A.gltf',         height: 0.24, kind: 'prop', shadowRadius: 0.20 },
+  { key: 'gltf_pillow_B',         label: 'Pillow B',            path: './assets/furniture/pillow_B.gltf',         height: 0.24, kind: 'prop', shadowRadius: 0.20 },
+  { key: 'gltf_bed_single_A',     label: 'Single Bed A',        path: './assets/furniture/bed_single_A.gltf',     height: 0.82, kind: 'bed',  shadowRadius: 1.05 },
+  { key: 'gltf_bed_single_B',     label: 'Single Bed B',        path: './assets/furniture/bed_single_B.gltf',     height: 0.82, kind: 'bed',  shadowRadius: 1.05 },
+  { key: 'gltf_bed_double_A',     label: 'Double Bed A',        path: './assets/furniture/bed_double_A.gltf',     height: 0.85, kind: 'bed',  shadowRadius: 1.38 },
+  { key: 'gltf_bed_double_B',     label: 'Double Bed B',        path: './assets/furniture/bed_double_B.gltf',     height: 0.85, kind: 'bed',  shadowRadius: 1.38 },
+
+  // --- Modular .gltf Furniture & Decor Catalog: Tables & Cabinets ---
+  { key: 'gltf_table_low',                label: 'Low Coffee Table',     path: './assets/furniture/table_low.gltf',                height: 0.48, kind: 'prop', shadowRadius: 0.72 },
+  { key: 'gltf_table_medium',             label: 'Medium Table',         path: './assets/furniture/table_medium.gltf',             height: 0.78, kind: 'prop', shadowRadius: 0.85 },
+  { key: 'gltf_table_medium_long',        label: 'Long Table',           path: './assets/furniture/table_medium_long.gltf',        height: 0.78, kind: 'prop', shadowRadius: 1.10 },
+  { key: 'gltf_table_small',              label: 'Small Side Table',     path: './assets/furniture/table_small.gltf',              height: 0.62, kind: 'prop', shadowRadius: 0.48 },
+  { key: 'gltf_cabinet_small',            label: 'Small Cabinet',        path: './assets/furniture/cabinet_small.gltf',            height: 0.78, kind: 'prop', shadowRadius: 0.56 },
+  { key: 'gltf_cabinet_small_decorated',  label: 'Small Cabinet (Dec)',  path: './assets/furniture/cabinet_small_decorated.gltf',  height: 0.92, kind: 'prop', shadowRadius: 0.56 },
+  { key: 'gltf_cabinet_medium',           label: 'Medium Cabinet',       path: './assets/furniture/cabinet_medium.gltf',           height: 0.88, kind: 'prop', shadowRadius: 0.72 },
+  { key: 'gltf_cabinet_medium_decorated', label: 'Medium Cabinet (Dec)', path: './assets/furniture/cabinet_medium_decorated.gltf', height: 1.05, kind: 'prop', shadowRadius: 0.72 },
+
+  // --- Modular .gltf Furniture & Decor Catalog: Shelves, Books & Frames ---
+  { key: 'gltf_shelf_A_big',              label: 'Big Shelf A',          path: './assets/furniture/shelf_A_big.gltf',              height: 2.25, kind: 'prop', shadowRadius: 0.85 },
+  { key: 'gltf_shelf_A_small',            label: 'Small Shelf A',        path: './assets/furniture/shelf_A_small.gltf',            height: 1.25, kind: 'prop', shadowRadius: 0.62 },
+  { key: 'gltf_shelf_B_large',            label: 'Large Shelf B',        path: './assets/furniture/shelf_B_large.gltf',            height: 2.25, kind: 'prop', shadowRadius: 0.88 },
+  { key: 'gltf_shelf_B_large_decorated',  label: 'Decorated Shelf B',    path: './assets/furniture/shelf_B_large_decorated.gltf',  height: 2.30, kind: 'prop', shadowRadius: 0.88 },
+  { key: 'gltf_shelf_B_small',            label: 'Small Shelf B',        path: './assets/furniture/shelf_B_small.gltf',            height: 1.25, kind: 'prop', shadowRadius: 0.60 },
+  { key: 'gltf_shelf_B_small_decorated',  label: 'Small Shelf B (Dec)',  path: './assets/furniture/shelf_B_small_decorated.gltf',  height: 1.32, kind: 'prop', shadowRadius: 0.60 },
+  { key: 'gltf_book_set',                 label: 'Book Set',             path: './assets/furniture/book_set.gltf',                 height: 0.30, kind: 'prop', shadowRadius: 0.22 },
+  { key: 'gltf_book_single',              label: 'Single Book',          path: './assets/furniture/book_single.gltf',              height: 0.24, kind: 'prop', shadowRadius: 0.16 },
+  { key: 'gltf_frame_large_A',            label: 'Large Frame A',        path: './assets/furniture/pictureframe_large_A.gltf',     height: 1.05, kind: 'prop', shadowRadius: 0.0 },
+  { key: 'gltf_frame_large_B',            label: 'Large Frame B',        path: './assets/furniture/pictureframe_large_B.gltf',     height: 1.05, kind: 'prop', shadowRadius: 0.0 },
+  { key: 'gltf_frame_medium',             label: 'Medium Frame',         path: './assets/furniture/pictureframe_medium.gltf',      height: 0.78, kind: 'prop', shadowRadius: 0.0 },
+  { key: 'gltf_frame_small_A',            label: 'Small Frame A',        path: './assets/furniture/pictureframe_small_A.gltf',     height: 0.52, kind: 'prop', shadowRadius: 0.0 },
+  { key: 'gltf_frame_small_B',            label: 'Small Frame B',        path: './assets/furniture/pictureframe_small_B.gltf',     height: 0.52, kind: 'prop', shadowRadius: 0.0 },
+  { key: 'gltf_frame_small_C',            label: 'Small Frame C',        path: './assets/furniture/pictureframe_small_C.gltf',     height: 0.52, kind: 'prop', shadowRadius: 0.0 },
+  { key: 'gltf_frame_standing_A',         label: 'Standing Frame A',     path: './assets/furniture/pictureframe_standing_A.gltf',  height: 0.34, kind: 'prop', shadowRadius: 0.18 },
+  { key: 'gltf_frame_standing_B',         label: 'Standing Frame B',     path: './assets/furniture/pictureframe_standing_B.gltf',  height: 0.34, kind: 'prop', shadowRadius: 0.18 },
+
+  // --- Modular .gltf Furniture & Decor Catalog: Rugs, Plants & Lamps ---
+  { key: 'gltf_rug_oval_A',               label: 'Oval Rug A',           path: './assets/furniture/rug_oval_A.gltf',               isRug: true, width: 3.4, kind: 'prop' },
+  { key: 'gltf_rug_oval_B',               label: 'Oval Rug B',           path: './assets/furniture/rug_oval_B.gltf',               isRug: true, width: 3.4, kind: 'prop' },
+  { key: 'gltf_rug_rect_A',               label: 'Rect Rug A',           path: './assets/furniture/rug_rectangle_A.gltf',          isRug: true, width: 4.2, kind: 'prop' },
+  { key: 'gltf_rug_rect_B',               label: 'Rect Rug B',           path: './assets/furniture/rug_rectangle_B.gltf',          isRug: true, width: 4.2, kind: 'prop' },
+  { key: 'gltf_rug_stripes_A',            label: 'Striped Rug A',        path: './assets/furniture/rug_rectangle_stripes_A.gltf',  isRug: true, width: 4.0, kind: 'prop' },
+  { key: 'gltf_rug_stripes_B',            label: 'Striped Rug B',        path: './assets/furniture/rug_rectangle_stripes_B.gltf',  isRug: true, width: 4.0, kind: 'prop' },
+  { key: 'gltf_cactus_med_A',             label: 'Medium Cactus A',      path: './assets/furniture/cactus_medium_A.gltf',          height: 0.96, kind: 'prop', shadowRadius: 0.36 },
+  { key: 'gltf_cactus_med_B',             label: 'Medium Cactus B',      path: './assets/furniture/cactus_medium_B.gltf',          height: 0.96, kind: 'prop', shadowRadius: 0.36 },
+  { key: 'gltf_cactus_small_A',           label: 'Small Cactus A',       path: './assets/furniture/cactus_small_A.gltf',           height: 0.44, kind: 'prop', shadowRadius: 0.22 },
+  { key: 'gltf_cactus_small_B',           label: 'Small Cactus B',       path: './assets/furniture/cactus_small_B.gltf',           height: 0.44, kind: 'prop', shadowRadius: 0.22 },
+  { key: 'gltf_lamp_standing',            label: 'Standing Lamp',        path: './assets/furniture/lamp_standing.gltf',            height: 1.78, kind: 'prop', lampGlow: true, shadowRadius: 0.36 },
+  { key: 'gltf_lamp_table',               label: 'Table Lamp',           path: './assets/furniture/lamp_table.gltf',               height: 0.48, kind: 'prop', lampGlow: true, shadowRadius: 0.26 },
+
+  // --- Classic Interior .glb Staples (assets/interior/) ---
+  { key: 'desk',           label: 'Modern Desk',     path: './assets/interior/desk.glb',               height: 0.84, kind: 'prop', shadowRadius: 0.95 },
   { key: 'chairDesk',      label: 'Desk Chair',      path: './assets/interior/chairDesk.glb',          height: 0.90, kind: 'seat', shadowRadius: 0.48 },
   { key: 'loungeChair',    label: 'Lounge Chair',    path: './assets/interior/loungeChair.glb',        height: 0.90, kind: 'seat', shadowRadius: 0.56 },
   { key: 'chairCushion',   label: 'Cushion Chair',   path: './assets/interior/chairCushion.glb',       height: 0.88, kind: 'seat', shadowRadius: 0.46 },
   { key: 'benchCushion',   label: 'Window Bench',    path: './assets/interior/benchCushion.glb',       height: 0.78, kind: 'seat', shadowRadius: 0.88 },
   { key: 'tableRound',     label: 'Round Table',     path: './assets/interior/tableRound.glb',         height: 0.76, kind: 'prop', shadowRadius: 0.72 },
-  { key: 'tableCross',     label: 'Reading Table',   path: './assets/interior/tableCross.glb',         height: 0.82, kind: 'prop', shadowRadius: 1.00 },
+  { key: 'tableCross',     label: 'Cross Table',     path: './assets/interior/tableCross.glb',         height: 0.82, kind: 'prop', shadowRadius: 1.00 },
   { key: 'bedDouble',      label: 'Double Bed',      path: './assets/interior/bedDouble.glb',          height: 0.82, kind: 'bed',  shadowRadius: 1.35 },
   { key: 'sideTable',      label: 'Side Table',      path: './assets/interior/sideTableDrawers.glb',   height: 0.64, kind: 'prop', shadowRadius: 0.50 },
   { key: 'bookcaseWide',   label: 'Tall Bookcase',   path: './assets/interior/bookcaseClosedWide.glb', height: 2.35, kind: 'prop', shadowRadius: 0.90 },
@@ -169,7 +243,56 @@ function addContactShadow(parent, x, y, z, radiusX = 0.72, radiusZ = null) {
   const disc = new THREE.Mesh(geo, mat);
   disc.position.set(x, y + 0.014, z);
   disc.scale.set(radiusX * 2, 1, (radiusZ ?? radiusX) * 2);
+  disc.castShadow = false;
+  disc.receiveShadow = false;
   disc.renderOrder = 2;
+  parent.add(disc);
+  return disc;
+}
+
+// Shared tiny 64x64 radial warm amber floor glow pool beneath interior lamps (~0 VRAM)
+let sharedLampGlowGeo = null;
+let sharedLampGlowMat = null;
+
+function getLampFloorGlowResources() {
+  if (sharedLampGlowGeo && sharedLampGlowMat) {
+    return { geo: sharedLampGlowGeo, mat: sharedLampGlowMat };
+  }
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(32, 32, 3, 32, 32, 31);
+  grad.addColorStop(0, 'rgba(255, 207, 135, 0.34)');
+  grad.addColorStop(0.5, 'rgba(255, 198, 118, 0.14)');
+  grad.addColorStop(1, 'rgba(255, 190, 100, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+
+  sharedLampGlowGeo = new THREE.PlaneGeometry(1, 1);
+  sharedLampGlowGeo.rotateX(-Math.PI / 2);
+  sharedLampGlowMat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    opacity: 0.75
+  });
+  return { geo: sharedLampGlowGeo, mat: sharedLampGlowMat };
+}
+
+function addLampFloorGlow(parent, x, floorY, z, radius = 1.35) {
+  const { geo, mat } = getLampFloorGlowResources();
+  const disc = new THREE.Mesh(geo, mat);
+  disc.position.set(x, floorY + 0.022, z);
+  disc.scale.set(radius * 2, 1, radius * 2);
+  disc.castShadow = false;
+  disc.receiveShadow = false;
+  disc.renderOrder = 3;
   parent.add(disc);
   return disc;
 }
@@ -410,18 +533,26 @@ function downscaleTextureIfNeeded(tex) {
 }
 
 function fixTemplateMaterials(root) {
+  const glassRegex = /(glass|window|transparent|lens|water|screen_glare)/i;
   root.traverse((child) => {
     if (!child.isMesh) return;
-    child.castShadow = false;
-    child.receiveShadow = false;
+    const matsList = Array.isArray(child.material) ? child.material : [child.material];
+    const isGlassMesh =
+      glassRegex.test(child.name || '') ||
+      matsList.some((m) => m && (glassRegex.test(m.name || '') || (m.transparent && m.opacity < 0.8)));
+
+    child.castShadow = !isGlassMesh;
+    child.receiveShadow = !isGlassMesh;
 
     const hasVertColors = Boolean(child.geometry?.attributes?.color);
     const fixMat = (mat) => {
       if (!mat) return mat;
       if (hasVertColors && 'vertexColors' in mat) mat.vertexColors = true;
-      if ('metalness' in mat) mat.metalness = Math.min(mat.metalness ?? 0, 0.05);
-      if ('roughness' in mat) mat.roughness = Math.max(mat.roughness ?? 0.9, 0.88);
-      if ('envMapIntensity' in mat) mat.envMapIntensity = 0.12;
+      if (!isGlassMesh) {
+        if ('metalness' in mat) mat.metalness = 0.0;
+        if ('roughness' in mat) mat.roughness = Math.max(mat.roughness ?? 0.9, 0.88);
+        if ('envMapIntensity' in mat) mat.envMapIntensity = 0.12;
+      }
       if ('metalnessMap' in mat && mat.metalnessMap) mat.metalnessMap = null;
       if (mat.map) {
         downscaleTextureIfNeeded(mat.map);
@@ -484,6 +615,11 @@ function disposeRoomGroup(group) {
   const disposedMats = new Set();
 
   group.traverse((node) => {
+    if (node.isLight && node.shadow && node.shadow.map) {
+      node.shadow.map.dispose();
+      node.shadow.map = null;
+      return;
+    }
     if (!node.isMesh) return;
     if (node.userData?.isRoomProcedural && node.geometry && !disposedGeos.has(node.geometry)) {
       disposedGeos.add(node.geometry);
@@ -512,17 +648,25 @@ function prepareExteriorForLiveVista(buildingTarget) {
   if (renderer) {
     interiorState.savedExteriorPixelRatio = renderer.getPixelRatio();
     interiorState.savedExteriorShadowEnabled = Boolean(renderer.shadowMap?.enabled);
-    renderer.shadowMap.enabled = false;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.02;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
   }
 
+  // Pause exterior sun shadow map while indoors so strictly ONLY ONE 1024x1024 shadow map is active!
   if (extScene) {
     extScene.visible = true;
     extScene.traverse((obj) => {
-      if (obj.isLight && obj.shadow && obj.shadow.map) {
-        obj.shadow.map.dispose();
-        obj.shadow.map = null;
+      if (obj.isLight && obj.castShadow) {
+        obj.userData.__savedCastShadow = true;
+        obj.castShadow = false;
+        if (obj.shadow && obj.shadow.map) {
+          obj.shadow.map.dispose();
+          obj.shadow.map = null;
+        }
       }
     });
   }
@@ -548,13 +692,22 @@ function restoreExteriorAfterInterior() {
     interiorState.hiddenExteriorBuilding.visible = true;
     interiorState.hiddenExteriorBuilding = null;
   }
-  if (extScene) extScene.visible = true;
+  if (extScene) {
+    extScene.visible = true;
+    extScene.traverse((obj) => {
+      if (obj.isLight && obj.userData?.__savedCastShadow) {
+        obj.castShadow = true;
+        delete obj.userData.__savedCastShadow;
+      }
+    });
+  }
   if (renderer) {
     renderer.autoClear = true;
-    renderer.shadowMap.enabled = interiorState.savedExteriorShadowEnabled;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.needsUpdate = true;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.96;
+    renderer.toneMappingExposure = 1.02;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.renderLists?.dispose?.();
@@ -566,11 +719,9 @@ function restoreExteriorAfterInterior() {
    ========================================================= */
 
 /**
- * Keeps every interior room 100% FLAT & LEVEL (rotation.x = 0, rotation.z = 0 — ZERO tilt/roll!).
- * Anchors Cozy Cafe and Two-Story Library right around their real-world building XZ positions on the
- * island with only a modest elevation lift (+3.6 to +6.4 units above local ground, with Library's 2nd-floor
- * mezzanine naturally rising +2.8 units) so each vista feels grounded in its exact location while clearing
- * nearby lampposts, hedges, and street props.
+ * Keeps every interior room 100% GROUNDED at its building's real-world elevation and strictly
+ * FLAT & LEVEL (rotation.x = 0, rotation.z = 0 — ZERO artificial sky lift or tilt/roll!).
+ * On Two-Story Library Floor 2, the 2.8u mezzanine naturally rises above Floor 1.
  */
 function computeVistaAnchorForRoom(roomId, buildingTarget, halfD) {
   const bc = buildingTarget?.center;
@@ -581,25 +732,27 @@ function computeVistaAnchorForRoom(roomId, buildingTarget, halfD) {
   let forwardNudge = 0;
 
   if (roomId === 'my_house') {
-    // Grounded East Sakura Hill hilltop terrace (right near My House, ~+2u above hill crest)
-    // framing cherry blossom trees, twin river bridges, red-roofed cottage, windmill & ocean
-    anchorPos = new THREE.Vector3(29.5, 13.5, -10.5);
-    lookTarget = new THREE.Vector3(-6.0, 2.0, 14.0);
+    // Grounded at My House's natural East Sakura Hill elevation (baseY + eye level)
+    const hx = bc ? bc.x : 32.5;
+    const hz = bc ? bc.z : -18.5;
+    const hy = bc ? baseY : 11.5;
+    anchorPos = new THREE.Vector3(hx, hy + STAND_EYE_Y, hz);
+    lookTarget = new THREE.Vector3(-4.0, 2.0, 10.0);
+    forwardNudge = 1.8;
   } else if (roomId === 'cafe') {
-    // Grounded right at Cozy Cafe's real XZ with a modest +4.2u lift overlooking the Central Fountain Plaza
+    // Grounded at Cozy Cafe's natural plaza elevation looking across the Central Fountain Plaza
     const cx = bc ? bc.x : 8.4;
     const cz = bc ? bc.z : 0.5;
-    anchorPos = new THREE.Vector3(cx, baseY + 4.2, cz);
-    lookTarget = new THREE.Vector3(-1.5, 0.6, 2.0);
-    forwardNudge = 1.4;
+    anchorPos = new THREE.Vector3(cx, baseY + STAND_EYE_Y, cz);
+    lookTarget = new THREE.Vector3(-1.5, 0.8, 2.0);
+    forwardNudge = 1.6;
   } else {
-    // Grounded right at Library's real XZ (+3.6u on Floor 1, rising naturally +2.8u to +6.4u on 2F balcony!)
-    // looking south across the Central Fountain Plaza, cottages & sea horizon
+    // Grounded at Two-Story Library's normal Floor-1 elevation (0 artificial sky lift; 2F rises +2.8u naturally!)
     const lx = bc ? bc.x : 3.5;
     const lz = bc ? bc.z : -7.5;
-    anchorPos = new THREE.Vector3(lx, baseY + 3.6, lz);
-    lookTarget = new THREE.Vector3(-1.0, 0.6, 6.0);
-    forwardNudge = 1.5;
+    anchorPos = new THREE.Vector3(lx, baseY + STAND_EYE_Y, lz);
+    lookTarget = new THREE.Vector3(-1.0, 0.8, 6.0);
+    forwardNudge = 1.6;
   }
 
   const dx = lookTarget.x - anchorPos.x;
@@ -670,79 +823,212 @@ function renderTwoPassInteriorFrame() {
 }
 
 /* =========================================================
-   Zero-404 Verified Catalog Resolver + Sequential Meshopt GLB Loader
+   Zero-404 Verified Repo Asset Resolver + Repeating Texture Cache
+   + Sequential Meshopt GLB/GLTF Loader
    ========================================================= */
 
-let verifiedCatalogExact = null;   // Set<normalizedLowerPath>
-let verifiedCatalogByFile = null;  // Map<lowercaseFilename, exactPath>
+const REPO_TREE_CACHE_KEY = 'sunrail_interior_repo_tree_v1';
+const REPO_TREE_API_URL = 'https://api.github.com/repos/daisywu80-design/sunrail-town/git/trees/main?recursive=1';
 
-function ensureVerifiedCatalogIndex() {
-  const editorCatalog = window.SunrailEditor?.editorState?.catalog;
-  if (Array.isArray(editorCatalog) && editorCatalog.length > 0) {
-    if (!verifiedCatalogExact || verifiedCatalogExact.size !== editorCatalog.length) {
-      verifiedCatalogExact = new Set();
-      verifiedCatalogByFile = new Map();
-      for (const entry of editorCatalog) {
-        const p = String(entry?.path || '').trim().replace(/\\/g, '/');
-        if (!p) continue;
-        const norm = p.startsWith('./') ? p : (p.startsWith('/') ? `.${p}` : `./${p}`);
-        const decodedLower = safeDecodeURI(norm).toLowerCase();
-        verifiedCatalogExact.add(decodedLower);
-        const fname = decodedLower.split('/').pop();
-        if (fname && !verifiedCatalogByFile.has(fname)) {
-          verifiedCatalogByFile.set(fname, norm);
-        }
-      }
-    }
-    return true;
+let verifiedCatalogExact = new Set();   // Set<normalizedDecodedLowerPath>
+let verifiedCatalogByFile = new Map();  // Map<lowercaseFilename, Array<exactPath>>
+let repoTreeHydrated = false;
+let repoTreeHydratePromise = null;
+
+const interiorTextureLoader = new THREE.TextureLoader(interiorLoadingManager);
+const interiorTextureCache = new Map(); // encodedUrl -> Promise<THREE.Texture | null>
+
+function registerVerifiedAssetPath(rawPath) {
+  const str = String(rawPath || '').trim().replace(/\\/g, '/');
+  if (!str) return;
+  const norm = str.startsWith('./') ? str : (str.startsWith('/') ? `.${str}` : `./${str}`);
+  const lower = safeDecodeURI(norm).toLowerCase();
+  verifiedCatalogExact.add(lower);
+  const fname = lower.split('/').pop();
+  if (!fname) return;
+  if (!verifiedCatalogByFile.has(fname)) {
+    verifiedCatalogByFile.set(fname, []);
   }
-  return false;
+  const arr = verifiedCatalogByFile.get(fname);
+  if (!arr.some((p) => safeDecodeURI(p).toLowerCase() === lower)) {
+    arr.push(norm);
+  }
+}
+
+function indexEditorCatalogEntries() {
+  const editorCatalog = window.SunrailEditor?.editorState?.catalog;
+  if (!Array.isArray(editorCatalog) || editorCatalog.length === 0) return false;
+  for (const entry of editorCatalog) {
+    if (entry?.path) registerVerifiedAssetPath(entry.path);
+  }
+  return true;
 }
 
 /**
- * Resolves a requested interior .glb path against the live repo catalog BEFORE issuing
- * any network request so missing/misnamed paths NEVER produce 404 errors in DevTools!
+ * Hydrates exact on-disk paths under `assets/` from:
+ *  1) `window.SunrailEditor.editorState.catalog` (`./data/asset_catalog.json`)
+ *  2) Session-cached GitHub repository tree (`assets/` `.glb`, `.gltf`, `.png`) so newly uploaded
+ *     `assets/library_interior/` and any subfolder holding the 48+ `.gltf` files resolve to their
+ *     exact path on disk BEFORE GLTFLoader fetches them — guaranteeing ZERO 404s!
  */
-function resolveVerifiedCandidates(rawPath, fallbackPaths = []) {
-  const rawList = [rawPath, ...fallbackPaths].filter(Boolean);
-  if (!ensureVerifiedCatalogIndex()) {
-    // Catalog not loaded yet: return provided candidates directly
-    return rawList;
+async function ensureRepoAssetIndexReady() {
+  indexEditorCatalogEntries();
+  if (repoTreeHydrated) return;
+  if (repoTreeHydratePromise) return repoTreeHydratePromise;
+
+  repoTreeHydratePromise = (async () => {
+    // 1. Check sessionStorage cache first (0ms on repeat visits)
+    let paths = null;
+    try {
+      const cached = window.sessionStorage.getItem(REPO_TREE_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) paths = parsed;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    // 2. If not cached yet, query GitHub git/trees API once for exact `assets/` folder layout
+    if (!paths) {
+      try {
+        const controller = new AbortController();
+        const tid = window.setTimeout(() => controller.abort(), 5500);
+        const res = await fetch(REPO_TREE_API_URL, {
+          headers: { Accept: 'application/vnd.github+json' },
+          signal: controller.signal
+        });
+        window.clearTimeout(tid);
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data?.tree)) {
+            paths = data.tree
+              .filter((n) => n.type === 'blob' && /^assets\/.+\.(glb|gltf|png|jpg|jpeg)$/i.test(n.path))
+              .map((n) => `./${n.path}`);
+            try {
+              window.sessionStorage.setItem(REPO_TREE_CACHE_KEY, JSON.stringify(paths));
+            } catch {
+              // Ignore quota errors
+            }
+          }
+        }
+      } catch (err) {
+        console.info('[Interior] Repo tree discovery skipped (offline/rate-limit):', err?.message || err);
+      }
+    }
+
+    if (Array.isArray(paths)) {
+      for (const p of paths) registerVerifiedAssetPath(p);
+      console.info(`[Interior] Indexed ${paths.length} verified asset paths under ./assets/ (zero-404 mode).`);
+    }
+    repoTreeHydrated = true;
+  })();
+
+  return repoTreeHydratePromise;
+}
+
+function pickBestPathForRequested(normPath, lowerPath, matches) {
+  if (!matches || matches.length === 0) return null;
+  if (matches.length === 1) return matches[0];
+
+  // Prefer matching subfolder hint (e.g., library_interior for library_interior/laptop.glb vs interior/laptop.glb)
+  const parts = lowerPath.split('/');
+  const folderHint = parts.length >= 3 ? parts[parts.length - 2] : '';
+  if (folderHint) {
+    const folderHit = matches.find((m) => safeDecodeURI(m).toLowerCase().includes(`/${folderHint}/`));
+    if (folderHit) return folderHit;
   }
+  return matches[0];
+}
+
+function resolveVerifiedCandidates(rawPath, fallbackPaths = []) {
+  indexEditorCatalogEntries();
+  const rawList = [rawPath, ...fallbackPaths].filter(Boolean);
+  const hasIndex = verifiedCatalogExact.size > 0;
 
   const verified = [];
   const seen = new Set();
+  const pushUnique = (p) => {
+    const l = safeDecodeURI(p).toLowerCase();
+    if (!seen.has(l)) {
+      seen.add(l);
+      verified.push(p);
+    }
+  };
+
   for (const cand of rawList) {
     const str = String(cand).trim().replace(/\\/g, '/');
     const norm = str.startsWith('./') ? str : (str.startsWith('/') ? `.${str}` : `./${str}`);
     const lower = safeDecodeURI(norm).toLowerCase();
 
     if (verifiedCatalogExact.has(lower)) {
-      if (!seen.has(lower)) {
-        seen.add(lower);
-        verified.push(norm);
-      }
+      pushUnique(norm);
       continue;
     }
 
-    // Check if the exact filename exists in another folder (e.g. assets/shop interior/floor-wood.glb)
     const fname = lower.split('/').pop();
     if (fname && verifiedCatalogByFile.has(fname)) {
-      const realPath = verifiedCatalogByFile.get(fname);
-      const realLower = safeDecodeURI(realPath).toLowerCase();
-      if (!seen.has(realLower)) {
-        seen.add(realLower);
-        verified.push(realPath);
+      const best = pickBestPathForRequested(norm, lower, verifiedCatalogByFile.get(fname));
+      if (best) {
+        pushUnique(best);
+        continue;
       }
+    }
+
+    // If repo tree wasn't available (offline/local), still allow direct attempt on provided path
+    if (!repoTreeHydrated || !hasIndex) {
+      pushUnique(norm);
     }
   }
 
   return verified;
 }
 
+async function loadRepeatingInteriorTexture(rawPath, { repeatX = 1, repeatY = 1 } = {}) {
+  await ensureRepoAssetIndexReady();
+  const candidates = resolveVerifiedCandidates(rawPath);
+  if (candidates.length === 0) return null;
+
+  const resolvedPath = candidates[0];
+  const url = normalizeAssetUrl(resolvedPath);
+
+  if (!interiorTextureCache.has(url)) {
+    const p = new Promise((resolve) => {
+      interiorTextureLoader.load(
+        url,
+        (tex) => {
+          downscaleTextureIfNeeded(tex);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.RepeatWrapping;
+          tex.anisotropy = 2;
+          tex.needsUpdate = true;
+          resolve(tex);
+        },
+        undefined,
+        () => resolve(null)
+      );
+    });
+    interiorTextureCache.set(url, p);
+  }
+
+  const baseTex = await interiorTextureCache.get(url);
+  if (!baseTex) return null;
+  if (repeatX === 1 && repeatY === 1) return baseTex;
+
+  const cloned = baseTex.clone();
+  cloned.wrapS = THREE.RepeatWrapping;
+  cloned.wrapT = THREE.RepeatWrapping;
+  cloned.repeat.set(repeatX, repeatY);
+  cloned.needsUpdate = true;
+  return cloned;
+}
+
 async function loadSingleGLB(rawPath, fallbackPaths = []) {
   const primaryUrl = normalizeAssetUrl(rawPath);
   if (modelCache.has(primaryUrl)) return modelCache.get(primaryUrl);
+
+  await ensureRepoAssetIndexReady();
 
   try {
     await MeshoptDecoder?.ready;
@@ -848,6 +1134,12 @@ function placeFloorTile(parent, rawPath, { x = 0, topY = 0, z = 0, sizeX = 2.0, 
     -entry.rawCenter.z * sz
   );
 
+  instance.traverse((c) => {
+    if (c.isMesh) {
+      c.castShadow = false;
+      c.receiveShadow = true;
+    }
+  });
   const holder = new THREE.Group();
   holder.position.set(x, topY, z);
   holder.add(instance);
@@ -954,21 +1246,27 @@ function placeFurniture(parent, rawPath, {
   holder.add(instance);
 
   if (lampGlow) {
-    const bulbR = isCeilingPendant ? 0.16 : Math.min(0.16, Math.max(0.08, height * 0.14));
+    const bulbR = isCeilingPendant ? 0.16 : Math.min(0.15, Math.max(0.08, height * 0.14));
     const bulbY = isCeilingPendant ? height * 0.26 : height * 0.74;
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfff0c4, transparent: true, opacity: 0.96 });
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffcf87, transparent: true, opacity: 0.96 });
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(bulbR, 10, 8), bulbMat);
     bulb.position.set(0, bulbY, 0);
+    bulb.castShadow = false;
+    bulb.receiveShadow = false;
     bulb.userData.isRoomProcedural = true;
 
-    const innerHaloMat = new THREE.MeshBasicMaterial({ color: 0xffcf73, transparent: true, opacity: 0.34, depthWrite: false });
-    const innerHalo = new THREE.Mesh(new THREE.SphereGeometry(bulbR * 1.9, 10, 8), innerHaloMat);
+    const innerHaloMat = new THREE.MeshBasicMaterial({ color: 0xffcf87, transparent: true, opacity: 0.36, depthWrite: false });
+    const innerHalo = new THREE.Mesh(new THREE.SphereGeometry(bulbR * 1.95, 10, 8), innerHaloMat);
     innerHalo.position.set(0, bulbY, 0);
+    innerHalo.castShadow = false;
+    innerHalo.receiveShadow = false;
     innerHalo.userData.isRoomProcedural = true;
 
-    const outerHaloMat = new THREE.MeshBasicMaterial({ color: 0xffb854, transparent: true, opacity: 0.15, depthWrite: false });
-    const outerHalo = new THREE.Mesh(new THREE.SphereGeometry(bulbR * 3.3, 10, 8), outerHaloMat);
+    const outerHaloMat = new THREE.MeshBasicMaterial({ color: 0xffbe6b, transparent: true, opacity: 0.16, depthWrite: false });
+    const outerHalo = new THREE.Mesh(new THREE.SphereGeometry(bulbR * 3.4, 10, 8), outerHaloMat);
     outerHalo.position.set(0, bulbY, 0);
+    outerHalo.castShadow = false;
+    outerHalo.receiveShadow = false;
     outerHalo.userData.isRoomProcedural = true;
 
     holder.add(bulb, innerHalo, outerHalo);
@@ -976,6 +1274,10 @@ function placeFurniture(parent, rawPath, {
 
   parent.add(holder);
   if (shadowRadius > 0) addContactShadow(parent, finalX, finalY, finalZ, shadowRadius);
+  if (lampGlow) {
+    const glowFloorY = finalY >= LIBRARY_MEZZ_Y - 0.1 ? LIBRARY_MEZZ_Y : 0;
+    addLampFloorGlow(parent, finalX, glowFloorY, finalZ, height > 1.2 ? 1.55 : 1.15);
+  }
 
   if (editable && !isCeilingPendant) {
     const floor = finalY >= LIBRARY_MEZZ_Y - 0.2 ? 2 : 1;
@@ -1035,6 +1337,12 @@ function placeRug(parent, rawPath, {
   instance.scale.set(s, sY, s);
   instance.position.set(-entry.rawCenter.x * s, -entry.rawMinY * sY, -entry.rawCenter.z * s);
 
+  instance.traverse((c) => {
+    if (c.isMesh) {
+      c.castShadow = false;
+      c.receiveShadow = true;
+    }
+  });
   const holder = new THREE.Group();
   holder.position.set(finalX, finalY, finalZ);
   holder.rotation.y = finalRotY;
@@ -1064,6 +1372,74 @@ function placeRug(parent, rawPath, {
 }
 
 /**
+ * Adds a soft, non-shadow-casting warm amber tabletop light pool directly on a desk/table surface
+ * beneath banker_lamp.glb, desk_lamp.glb, or lamp_table.glb for rich cozy depth.
+ */
+function addLampTableGlow(parent, x, tableTopY, z, radius = 0.62) {
+  const { geo, mat } = getLampFloorGlowResources();
+  const disc = new THREE.Mesh(geo, mat);
+  disc.position.set(x, tableTopY + 0.008, z);
+  disc.scale.set(radius * 2, 1, radius * 2);
+  disc.castShadow = false;
+  disc.receiveShadow = false;
+  disc.renderOrder = 4;
+  parent.add(disc);
+  return disc;
+}
+
+/**
+ * Auto-snaps tabletop props (banker_lamp.glb, desk_lamp.glb, book.glb, open_book.glb, laptop.glb,
+ * cactus_small_A.gltf, pictureframe_standing_A.gltf, lamp_table.gltf) onto the EXACT world-space
+ * top bounding box (`Box3.max.y`) of a host table/desk so nothing ever floats or sinks!
+ */
+function placeOnTableTop(parent, tableHolder, rawPath, {
+  offsetX = 0,
+  offsetZ = 0,
+  rotY = 0,
+  height = 0.28,
+  scaleMul = 1.0,
+  tint = null,
+  emissive = null,
+  emissiveIntensity = 0,
+  lampGlow = false,
+  tableGlowRadius = 0.58,
+  editLabel = null
+} = {}) {
+  if (!tableHolder || tableHolder.userData?.__deletedItem) return null;
+
+  tableHolder.updateMatrixWorld(true);
+  const tBox = new THREE.Box3().setFromObject(tableHolder);
+  const topY = tBox.isEmpty() ? (tableHolder.position.y + 0.8) : tBox.max.y;
+  const hostRot = tableHolder.rotation.y || 0;
+  const cosR = Math.cos(hostRot);
+  const sinR = Math.sin(hostRot);
+
+  const wx = tableHolder.position.x + offsetX * cosR + offsetZ * sinR;
+  const wz = tableHolder.position.z - offsetX * sinR + offsetZ * cosR;
+  const finalRotY = hostRot + rotY;
+
+  const prop = placeFurniture(parent, rawPath, {
+    x: wx,
+    y: topY,
+    z: wz,
+    rotY: finalRotY,
+    height,
+    scaleMul,
+    tint,
+    emissive: lampGlow ? (emissive ?? 0xffcf87) : emissive,
+    emissiveIntensity: lampGlow ? Math.max(0.55, emissiveIntensity) : emissiveIntensity,
+    lampGlow,
+    shadowRadius: 0,
+    editLabel
+  });
+
+  if (lampGlow && prop && !prop.userData?.__deletedItem) {
+    addLampTableGlow(parent, prop.position.x, topY, prop.position.z, tableGlowRadius);
+  }
+  return prop;
+}
+
+/**
  * Wide Floor-to-Ceiling Panoramic Glass Window Wall (y = 0.25 .. y = 3.25)
  * Sleek dark oak/charcoal architectural mullions + transparent tinted glass (opacity: 0.14)
  * looking directly out onto the ACTUAL live Sunrail Town island!
@@ -1082,7 +1458,7 @@ function buildPanoramicGlassWall(parent, {
   group.name = 'panoramic-glass-wall';
 
   const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.88, metalness: 0.05, envMapIntensity: 0.12 });
-  const pillarMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
+  const pillarMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.12 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0xdff4ff,
     roughness: 0.08,
@@ -1153,6 +1529,7 @@ function buildEditableWallSegment(parent, {
   rotY = 0,
   defaultType = 'solid',
   defaultWallTint = 0xfef4e4,
+  wallTexture = null,
   frameColor = 0x5c4636,
   trimColor = 0x855a3a,
   baseboardColor = 0xf4ead8
@@ -1168,15 +1545,17 @@ function buildEditableWallSegment(parent, {
   segGroup.userData.editWallKey = key;
 
   if (segType === 'window') {
-    const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.88, metalness: 0.05, envMapIntensity: 0.12 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.12 });
     const glassMat = new THREE.MeshStandardMaterial({
-      color: 0xdff4ff, roughness: 0.08, metalness: 0.12,
+      color: 0xdff4ff, roughness: 0.08, metalness: 0.05,
       transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide
     });
 
-    const addPart = (geo, mat, px, py, pz) => {
+    const addPart = (geo, mat, px, py, pz, castShad = true) => {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(px, py, pz);
+      m.castShadow = castShad;
+      m.receiveShadow = castShad;
       m.userData.isRoomProcedural = true;
       segGroup.add(m);
       return m;
@@ -1186,27 +1565,45 @@ function buildEditableWallSegment(parent, {
     const headerH = 0.20;
     const glassH = WALL_HEIGHT - sillH - headerH;
 
-    addPart(new THREE.BoxGeometry(2.04, sillH, 0.26), frameMat, 0, sillH * 0.5, 0);
-    addPart(new THREE.BoxGeometry(2.04, headerH, 0.28), frameMat, 0, WALL_HEIGHT - headerH * 0.5, 0);
-    addPart(new THREE.BoxGeometry(2.0, 0.055, 0.12), frameMat, 0, WALL_HEIGHT - 0.68, 0);
-    addPart(new THREE.BoxGeometry(0.085, glassH + 0.04, 0.18), frameMat, -0.98, sillH + glassH * 0.5, 0);
-    addPart(new THREE.BoxGeometry(0.085, glassH + 0.04, 0.18), frameMat, 0.98, sillH + glassH * 0.5, 0);
+    addPart(new THREE.BoxGeometry(2.04, sillH, 0.26), frameMat, 0, sillH * 0.5, 0, true);
+    addPart(new THREE.BoxGeometry(2.04, headerH, 0.28), frameMat, 0, WALL_HEIGHT - headerH * 0.5, 0, true);
+    addPart(new THREE.BoxGeometry(2.0, 0.055, 0.12), frameMat, 0, WALL_HEIGHT - 0.68, 0, true);
+    addPart(new THREE.BoxGeometry(0.085, glassH + 0.04, 0.18), frameMat, -0.98, sillH + glassH * 0.5, 0, true);
+    addPart(new THREE.BoxGeometry(0.085, glassH + 0.04, 0.18), frameMat, 0.98, sillH + glassH * 0.5, 0, true);
 
-    const glassPane = addPart(new THREE.PlaneGeometry(1.94, glassH), glassMat, 0, sillH + glassH * 0.5, 0);
+    // Transparent glass never casts shadows so golden sunlight streams freely across the floor!
+    const glassPane = addPart(new THREE.PlaneGeometry(1.94, glassH), glassMat, 0, sillH + glassH * 0.5, 0, false);
     glassPane.renderOrder = 8;
   } else {
-    // Solid wall or Doorway base panel
-    placeWallPanel(segGroup, './assets/interior/wall.glb', {
-      x: 0, y: 0, z: 0, rotY: 0, width: 2.0, height: WALL_HEIGHT, tint: resolvedTint
-    });
+    // Solid wall or Doorway base panel (uses crisp repeating wallTexture if provided, e.g., library_wall.png!)
+    if (wallTexture) {
+      const texTint = finishDef ? finishDef.tint : 0xffffff;
+      const wMat = new THREE.MeshStandardMaterial({
+        map: wallTexture,
+        color: texTint,
+        roughness: 0.90,
+        metalness: 0.0,
+        envMapIntensity: 0.12
+      });
+      const wPanel = new THREE.Mesh(new THREE.BoxGeometry(2.02, WALL_HEIGHT, 0.24), wMat);
+      wPanel.position.set(0, WALL_HEIGHT * 0.5, 0);
+      wPanel.castShadow = true;
+      wPanel.receiveShadow = true;
+      wPanel.userData.isRoomProcedural = true;
+      segGroup.add(wPanel);
+    } else {
+      placeWallPanel(segGroup, './assets/interior/wall.glb', {
+        x: 0, y: 0, z: 0, rotY: 0, width: 2.0, height: WALL_HEIGHT, tint: resolvedTint
+      });
+    }
 
     if (segType === 'doorway') {
-      const doorMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
+      const doorMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.12 });
       const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.38, 2.35, 0.08), doorMat);
       doorLeaf.position.set(0, 1.175, 0.16);
       doorLeaf.userData.isRoomProcedural = true;
 
-      const fMat = new THREE.MeshStandardMaterial({ color: baseboardColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
+      const fMat = new THREE.MeshStandardMaterial({ color: baseboardColor, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.12 });
       const topTrim = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.12, 0.12), fMat);
       topTrim.position.set(0, 2.4, 0.16);
       topTrim.userData.isRoomProcedural = true;
@@ -1251,6 +1648,8 @@ function buildEnclosedRoomShell(parent, {
   gridCols = 5,
   gridRows = 5,
   floorPath = './assets/shop interior/floor-wood.glb',
+  floorTexture = null,
+  wallTexture = null,
   floorTint = null,
   wallTint = null,
   ceilingColor = 0xf7eee0,
@@ -1259,6 +1658,7 @@ function buildEnclosedRoomShell(parent, {
   trimColor = 0x855a3a,
   baseboardColor = 0xf4ead8,
   hasMezzanine = false,
+  mezzRows = 3,
   mezzFloorTint = null,
   brassRailing = false,
   includeWoodSlats = false,
@@ -1269,6 +1669,7 @@ function buildEnclosedRoomShell(parent, {
   const halfW = width * 0.5;
   const halfD = depth * 0.5;
   const totalCeilingY = hasMezzanine ? (LIBRARY_MEZZ_Y + WALL_HEIGHT) : WALL_HEIGHT;
+  const mezzFrontEdgeZ = -halfD + mezzRows * 2.0;
 
   interiorState.roomBounds = {
     minX: -halfW + 0.72,
@@ -1280,13 +1681,16 @@ function buildEnclosedRoomShell(parent, {
     minX: -halfW + 0.72,
     maxX: halfW - 0.72,
     minZ: -halfD + 0.72,
-    maxZ: -0.55
+    maxZ: mezzFrontEdgeZ - 0.55
   };
 
   const shell = new THREE.Group();
   shell.name = 'enclosed-room-shell';
 
   const customData = interiorState.roomCustomData || createEmptyRoomCustomData();
+
+  // Shared repeating matte floor geometry when using custom floorTexture (e.g., library_floor_tile.png)
+  const sharedFloorTileGeo = floorTexture ? new THREE.BoxGeometry(2.01, 0.15, 2.01) : null;
 
   // Helper to place an individually editable 2.0 x 2.0 floor tile
   const addEditableFloorTile = (floorNum, c, r, fx, topY, fz, defaultTint) => {
@@ -1295,9 +1699,39 @@ function buildEnclosedRoomShell(parent, {
     const styleDef = styleKey ? FLOOR_STYLE_PALETTE.find((s) => s.key === styleKey) : null;
     const resolvedTint = styleDef ? styleDef.tint : defaultTint;
 
-    placeFloorTile(shell, floorPath, {
-      x: fx, topY, z: fz, sizeX: 2.0, sizeZ: 2.0, thickness: 0.15, tint: resolvedTint
-    });
+    if (floorTexture && !styleDef) {
+      const fMat = new THREE.MeshStandardMaterial({
+        map: floorTexture,
+        color: 0xffffff,
+        roughness: 0.90,
+        metalness: 0.0,
+        envMapIntensity: 0.12
+      });
+      const tileMesh = new THREE.Mesh(sharedFloorTileGeo, fMat);
+      tileMesh.position.set(fx, topY - 0.075, fz);
+      tileMesh.castShadow = false;
+      tileMesh.receiveShadow = true;
+      tileMesh.userData.isRoomProcedural = true;
+      shell.add(tileMesh);
+    } else if (floorTexture && styleDef) {
+      const fMat = new THREE.MeshStandardMaterial({
+        map: floorTexture,
+        color: styleDef.tint,
+        roughness: 0.90,
+        metalness: 0.0,
+        envMapIntensity: 0.12
+      });
+      const tileMesh = new THREE.Mesh(sharedFloorTileGeo, fMat);
+      tileMesh.position.set(fx, topY - 0.075, fz);
+      tileMesh.castShadow = false;
+      tileMesh.receiveShadow = true;
+      tileMesh.userData.isRoomProcedural = true;
+      shell.add(tileMesh);
+    } else {
+      placeFloorTile(shell, floorPath, {
+        x: fx, topY, z: fz, sizeX: 2.0, sizeZ: 2.0, thickness: 0.15, tint: resolvedTint
+      });
+    }
 
     const hitMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(1.96, 1.96),
@@ -1359,6 +1793,7 @@ function buildEnclosedRoomShell(parent, {
       rotY: 0,
       defaultType: isWindowDefault ? 'window' : 'solid',
       defaultWallTint: isWindowDefault ? panoramicPillarColor : wallTint,
+      wallTexture,
       frameColor: panoramicFrameColor,
       trimColor,
       baseboardColor
@@ -1379,6 +1814,7 @@ function buildEnclosedRoomShell(parent, {
       rotY: Math.PI,
       defaultType: c === centerCol ? 'doorway' : 'solid',
       defaultWallTint: wallTint,
+      wallTexture,
       frameColor: panoramicFrameColor,
       trimColor,
       baseboardColor
@@ -1399,6 +1835,7 @@ function buildEnclosedRoomShell(parent, {
       rotY: Math.PI / 2,
       defaultType: 'solid',
       defaultWallTint: wallTint,
+      wallTexture,
       frameColor: panoramicFrameColor,
       trimColor,
       baseboardColor
@@ -1414,6 +1851,7 @@ function buildEnclosedRoomShell(parent, {
       rotY: -Math.PI / 2,
       defaultType: 'solid',
       defaultWallTint: wallTint,
+      wallTexture,
       frameColor: panoramicFrameColor,
       trimColor,
       baseboardColor
@@ -1421,13 +1859,12 @@ function buildEnclosedRoomShell(parent, {
   }
 
   // 3. Optional 2nd-Floor Mezzanine Balcony & Upper Editable Walls (Two-Story Library)
-  const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.12 });
   if (hasMezzanine) {
     const mezzY = LIBRARY_MEZZ_Y;
-    const mezzRows = 3;
     for (let r = 0; r < mezzRows; r++) {
       for (let c = 0; c < gridCols; c++) {
-        if (c === 0 && r === mezzRows - 1) continue; // Stair opening
+        if (c === 0 && r === mezzRows - 1) continue; // Stair landing opening on left side
         const fx = -halfW + (c + 0.5) * 2.0;
         const fz = -halfD + (r + 0.5) * 2.0;
         addEditableFloorTile(2, c, r, fx, mezzY, fz, mezzFloorTint || floorTint);
@@ -1449,6 +1886,7 @@ function buildEnclosedRoomShell(parent, {
         rotY: 0,
         defaultType: isWin ? 'window' : 'solid',
         defaultWallTint: isWin ? panoramicPillarColor : wallTint,
+        wallTexture,
         frameColor: panoramicFrameColor,
         trimColor,
         baseboardColor
@@ -1464,6 +1902,7 @@ function buildEnclosedRoomShell(parent, {
         rotY: Math.PI,
         defaultType: 'solid',
         defaultWallTint: wallTint,
+        wallTexture,
         frameColor: panoramicFrameColor,
         trimColor,
         baseboardColor
@@ -1482,6 +1921,7 @@ function buildEnclosedRoomShell(parent, {
         rotY: Math.PI / 2,
         defaultType: 'solid',
         defaultWallTint: wallTint,
+        wallTexture,
         frameColor: panoramicFrameColor,
         trimColor,
         baseboardColor
@@ -1497,16 +1937,17 @@ function buildEnclosedRoomShell(parent, {
         rotY: -Math.PI / 2,
         defaultType: 'solid',
         defaultWallTint: wallTint,
+        wallTexture,
         frameColor: panoramicFrameColor,
         trimColor,
         baseboardColor
       });
     }
 
-    // Mezzanine Wooden & Brass Balcony Railing
-    const railSpan = width - 2.3;
+    // Mezzanine Wooden & Brass Balcony Railing spanning from stair opening to right wall
+    const railSpan = width - 2.4;
     const railCenterX = 1.15;
-    const railZ = -0.08;
+    const railZ = mezzFrontEdgeZ - 0.08;
     const brassMat = new THREE.MeshStandardMaterial({
       color: brassRailing ? 0xe5b85c : trimColor,
       roughness: 0.45,
@@ -1557,19 +1998,21 @@ function buildEnclosedRoomShell(parent, {
   const ceilMat = new THREE.MeshStandardMaterial({
     color: resolvedCeilColor,
     roughness: 0.92,
-    metalness: 0.03,
+    metalness: 0.0,
     envMapIntensity: 0.12,
     side: THREE.DoubleSide
   });
   const beamMat = new THREE.MeshStandardMaterial({
     color: resolvedBeamColor,
     roughness: 0.9,
-    metalness: 0.04,
+    metalness: 0.0,
     envMapIntensity: 0.12
   });
 
   const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(width + 0.45, 0.22, depth + 0.45), ceilMat);
   roofSlab.position.set(0, totalCeilingY + 0.08, 0);
+  roofSlab.castShadow = true;
+  roofSlab.receiveShadow = true;
   roofSlab.userData.isRoomProcedural = true;
   ceilingGroup.add(roofSlab);
 
@@ -1601,10 +2044,10 @@ function buildEnclosedRoomShell(parent, {
   const addWarmPendant = (px, py, pz, scale = 1.0) => {
     const pGroup = new THREE.Group();
     pGroup.position.set(px, py, pz);
-    const cordMat = new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.9, metalness: 0.05, envMapIntensity: 0.12 });
+    const cordMat = new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.12 });
     const shadeMat = new THREE.MeshStandardMaterial({
-      color: 0xf4dcac, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.12,
-      emissive: 0xffcf7a, emissiveIntensity: 0.45
+      color: 0xf5dfb2, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.12,
+      emissive: 0xffcf87, emissiveIntensity: 0.5
     });
     const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.48 * scale, 6), cordMat);
     cord.position.y = -0.24 * scale;
@@ -1612,21 +2055,25 @@ function buildEnclosedRoomShell(parent, {
     const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.34 * scale, 0.24 * scale, 12), shadeMat);
     shade.position.y = -0.52 * scale;
     shade.userData.isRoomProcedural = true;
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11 * scale, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff0c4 }));
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11 * scale, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffcf87 }));
     bulb.position.y = -0.60 * scale;
     bulb.userData.isRoomProcedural = true;
     const halo = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32 * scale, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffcc70, transparent: true, opacity: 0.2, depthWrite: false })
+      new THREE.SphereGeometry(0.34 * scale, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffcf87, transparent: true, opacity: 0.22, depthWrite: false })
     );
     halo.position.y = -0.60 * scale;
     halo.userData.isRoomProcedural = true;
     pGroup.add(cord, shade, bulb, halo);
     ceilingGroup.add(pGroup);
+
+    // Subtle warm golden glow pool cast onto the floor directly beneath each hanging pendant
+    const glowY = (hasMezzanine && pz < -0.3) ? LIBRARY_MEZZ_Y : 0;
+    addLampFloorGlow(shell, px, glowY, pz, 1.85 * scale);
   };
 
   const pendantPositions = hasMezzanine
-    ? [[-2.4, -2.0, 1.1], [2.4, -2.0, 1.1], [0, 1.8, 1.35]]
+    ? [[-3.4, -3.2, 1.15], [3.4, -3.2, 1.15], [-2.4, 2.2, 1.25], [2.8, 2.2, 1.25]]
     : [[-2.0, -0.6, 1.0], [2.0, 1.0, 1.0]];
   for (const [px, pz, sc] of pendantPositions) {
     addWarmPendant(px, totalCeilingY, pz, sc);
@@ -1636,7 +2083,7 @@ function buildEnclosedRoomShell(parent, {
   interiorState.ceilingGroup = ceilingGroup;
 
   // 5. Baseboards + Optional Modern Wood Slats + Framed Art (skipping any wall segment converted to window/doorway)
-  const baseMat = new THREE.MeshStandardMaterial({ color: baseboardColor, roughness: 0.9, metalness: 0.04, envMapIntensity: 0.12 });
+  const baseMat = new THREE.MeshStandardMaterial({ color: baseboardColor, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.12 });
   const addBox = (w, h, d, mat, x, y, z) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
@@ -1657,8 +2104,8 @@ function buildEnclosedRoomShell(parent, {
   }
 
   if (includeWoodSlats && wallTypeOf('w1_left_2', 'solid') === 'solid' && wallTypeOf('w1_left_3', 'solid') === 'solid') {
-    const slatMat = new THREE.MeshStandardMaterial({ color: 0xc99663, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.12 });
-    const slatBack = new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.85, metalness: 0.05, envMapIntensity: 0.12 });
+    const slatMat = new THREE.MeshStandardMaterial({ color: 0xc99663, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.12 });
+    const slatBack = new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.12 });
     addBox(0.04, 2.85, 3.3, slatBack, -halfW + 0.15, 1.62, 0.9);
     for (let i = 0; i < 14; i++) {
       addBox(0.07, 2.82, 0.11, slatMat, -halfW + 0.18, 1.62, -0.6 + i * 0.23);
@@ -1859,26 +2306,44 @@ function ensureInteriorRendererScene() {
 }
 
 function addBrightCozyRoomLights(parent, {
-  hemiSky = 0xfff4e0,
-  hemiGround = 0x7a5c4b,
-  hemiIntensity = 0.95,
-  sunColor = 0xffdfaa,
-  sunIntensity = 1.35,
+  hemiSky = 0xfff5e4,
+  hemiGround = 0x7a5642,
+  hemiIntensity = 0.85,
+  sunColor = 0xffe0ad,
+  sunIntensity = 1.65,
   windowBounceColor = 0xffdba4,
-  windowBounceIntensity = 0.42
+  windowBounceIntensity = 0.30
 } = {}) {
-  // Golden-hour miniature lighting matching the warm exterior sun + cozy window bounce (0 shadow lights)
+  // Warm sky-to-earth terracotta bounce so shaded areas stay warm amber, never cold grey
   const hemi = new THREE.HemisphereLight(hemiSky, hemiGround, hemiIntensity);
+  hemi.castShadow = false;
 
+  // ONLY ONE primary shadow-casting golden-hour sun (compact 1024x1024 PCFSoft shadow map)
+  // Angled outside the back panoramic glass window so golden shafts of light stream across the floor!
   const goldenSun = new THREE.DirectionalLight(sunColor, sunIntensity);
-  goldenSun.position.set(-14, 18, 10);
-  goldenSun.castShadow = false;
+  goldenSun.position.set(7.5, 6.4, -13.5);
+  goldenSun.castShadow = true;
+  goldenSun.shadow.mapSize.width = 1024;
+  goldenSun.shadow.mapSize.height = 1024;
+  goldenSun.shadow.camera.near = 2;
+  goldenSun.shadow.camera.far = 36;
+  goldenSun.shadow.camera.left = -15;
+  goldenSun.shadow.camera.right = 15;
+  goldenSun.shadow.camera.top = 15;
+  goldenSun.shadow.camera.bottom = -15;
+  goldenSun.shadow.bias = -0.0005;
+  goldenSun.shadow.normalBias = 0.02;
 
-  const windowBounce = new THREE.DirectionalLight(windowBounceColor, windowBounceIntensity);
-  windowBounce.position.set(4.0, 6.5, -10.5);
-  windowBounce.castShadow = false;
+  const sunTarget = new THREE.Object3D();
+  sunTarget.position.set(0, 0.4, 0.5);
+  goldenSun.target = sunTarget;
 
-  parent.add(hemi, goldenSun, windowBounce);
+  // Soft non-shadow interior ambient bounce (keeps VRAM ultra-light)
+  const roomBounce = new THREE.DirectionalLight(windowBounceColor, windowBounceIntensity);
+  roomBounce.position.set(-5.0, 4.5, 8.0);
+  roomBounce.castShadow = false;
+
+  parent.add(hemi, goldenSun, sunTarget, roomBounce);
 }
 
 /**
@@ -1987,11 +2452,11 @@ async function buildMyHouseRoom(parent) {
   const theme = MY_HOUSE_THEME_PALETTES[styleKey];
 
   addBrightCozyRoomLights(parent, {
-    hemiSky: theme.hemiSky,
-    hemiGround: 0x7a5c4b,
-    hemiIntensity: 0.95,
-    sunColor: 0xffdfaa,
-    sunIntensity: 1.35
+    hemiSky: 0xfff5e4,
+    hemiGround: 0x7a5642,
+    hemiIntensity: 0.85,
+    sunColor: 0xffe0ad,
+    sunIntensity: 1.65
   });
 
   const assetsToLoad = [
@@ -2027,6 +2492,7 @@ async function buildMyHouseRoom(parent) {
     { path: './assets/interior/chair.glb', fallbackPaths: ['./assets/interior/chairCushion.glb'] },
     './assets/interior/coatRackStanding.glb',
     './assets/interior/pottedPlant.glb',
+    { path: './assets/furniture/cactus_small_A.gltf', fallbackPaths: ['./assets/interior/plantSmall1.glb'] },
     { path: './assets/interior/rugDoormat.glb', fallbackPaths: ['./assets/interior/rugRectangle.glb'] }
   ];
 
@@ -2065,16 +2531,11 @@ async function buildMyHouseRoom(parent) {
   const studyChair = placeFurniture(parent, './assets/interior/chairDesk.glb', {
     x: deskCenterX, y: 0, z: -3.12, rotY: Math.PI, height: 0.9, shadowRadius: 0.5
   });
-  // Laptop neatly angled on left side (-0.55), books & warm lamp on right side (+0.55) -> wide open center glass!
-  placeFurniture(parent, './assets/interior/laptop.glb', {
-    x: deskCenterX - 0.55, y: 0.83, z: -4.05, rotY: 0.38, height: 0.23
-  });
-  placeFurniture(parent, './assets/interior/books.glb', {
-    x: deskCenterX + 0.55, y: 0.83, z: -4.04, rotY: -0.22, height: 0.24
-  });
-  placeFurniture(parent, './assets/interior/lampSquareTable.glb', {
-    x: deskCenterX + 0.88, y: 0.83, z: -4.15, height: 0.4, emissive: 0xffd99c, emissiveIntensity: 0.55, lampGlow: true
-  });
+  // Auto-snapped onto exact studyDesk top: laptop left (-0.55), books & lamp right (+0.55) -> wide open center glass!
+  placeOnTableTop(parent, studyDesk, './assets/interior/laptop.glb',          { offsetX: -0.55, offsetZ: 0.03, rotY: 0.38, height: 0.23 });
+  placeOnTableTop(parent, studyDesk, './assets/interior/books.glb',           { offsetX:  0.55, offsetZ: 0.04, rotY: -0.22, height: 0.24 });
+  placeOnTableTop(parent, studyDesk, './assets/interior/lampSquareTable.glb', { offsetX:  0.86, offsetZ: -0.07, height: 0.40, lampGlow: true, tableGlowRadius: 0.55 });
+  placeOnTableTop(parent, studyDesk, './assets/furniture/cactus_small_A.gltf', { offsetX: -0.92, offsetZ: -0.08, height: 0.32, editLabel: 'Desk Cactus' });
   placeFurniture(parent, './assets/interior/plantSmall1.glb', {
     x: 1.38, y: 0, z: -4.22, height: 0.85, shadowRadius: 0.34
   });
@@ -2281,64 +2742,85 @@ async function buildMyHouseRoom(parent) {
 
 async function buildGrandLibraryRoom(parent) {
   addBrightCozyRoomLights(parent, {
-    hemiSky: 0xfff4e0,
-    hemiGround: 0x7a5c4b,
-    hemiIntensity: 0.95,
-    sunColor: 0xffdfaa,
-    sunIntensity: 1.35,
-    windowBounceColor: 0xffd794,
-    windowBounceIntensity: 0.62
+    hemiSky: 0xfff5e4,
+    hemiGround: 0x7a5642,
+    hemiIntensity: 0.85,
+    sunColor: 0xffe0ad,
+    sunIntensity: 1.65,
+    windowBounceColor: 0xffcf87,
+    windowBounceIntensity: 0.35
   });
 
-  await preloadRoomAssets([
-    { path: './assets/shop interior/floor-wood.glb', fallbackPaths: ['./assets/interior/floor-wood.glb', './assets/interior/floorFull.glb'] },
-    './assets/interior/wall.glb',
-    './assets/interior/stairs.glb',
-    './assets/interior/desk.glb',
-    './assets/interior/books.glb',
-    './assets/interior/bookcaseClosedWide.glb',
-    './assets/interior/bookcaseOpen.glb',
-    { path: './assets/interior/bookcaseClosed.glb', fallbackPaths: ['./assets/interior/bookcaseClosedWide.glb'] },
-    './assets/interior/bookcaseOpenLow.glb',
-    './assets/interior/tableCross.glb',
-    './assets/interior/chairCushion.glb',
-    './assets/interior/chairModernCushion.glb',
-    './assets/interior/loungeChair.glb',
-    { path: './assets/interior/deskCorner.glb', fallbackPaths: ['./assets/interior/desk.glb'] },
-    './assets/interior/chairDesk.glb',
-    './assets/interior/lampRoundFloor.glb',
-    './assets/interior/lampSquareTable.glb',
-    './assets/interior/rugRectangle.glb',
-    './assets/interior/rugRounded.glb',
-    { path: './assets/interior/rugDoormat.glb', fallbackPaths: ['./assets/interior/rugRectangle.glb'] }
+  // Load crisp repeating Library floor & wall textures (<=512px downscaled, RepeatWrapping, matte)
+  const [libFloorTex, libWallTex] = await Promise.all([
+    loadRepeatingInteriorTexture('./assets/library_interior/library_floor_tile.png', { repeatX: 1, repeatY: 1 }),
+    loadRepeatingInteriorTexture('./assets/library_interior/library_wall.png', { repeatX: 1, repeatY: 1 })
   ]);
 
-  // Luxurious Dark Walnut & Espresso Mahogany Aesthetic (sculpted by golden-hour sun & amber chandeliers)
+  // Preload Library Hero .glb assets (assets/library_interior/) + curated cozy .gltf decor sequentially
+  await preloadRoomAssets([
+    // Fallback shell tiles/walls if PNGs are missing
+    { path: './assets/shop interior/floor-wood.glb', fallbackPaths: ['./assets/interior/floor-wood.glb', './assets/interior/floorFull.glb'] },
+    './assets/interior/wall.glb',
+
+    // Library Hero Pieces (assets/library_interior/)
+    { path: './assets/library_interior/staircase.glb',    fallbackPaths: ['./assets/interior/stairs.glb'] },
+    { path: './assets/library_interior/bookshelf.glb',    fallbackPaths: ['./assets/interior/bookcaseClosedWide.glb'] },
+    { path: './assets/library_interior/table_big.glb',    fallbackPaths: ['./assets/interior/tableCross.glb'] },
+    { path: './assets/library_interior/table1.glb',       fallbackPaths: ['./assets/interior/desk.glb'] },
+    { path: './assets/library_interior/chair1.glb',       fallbackPaths: ['./assets/interior/chairCushion.glb'] },
+    { path: './assets/library_interior/banker_lamp.glb',  fallbackPaths: ['./assets/interior/lampSquareTable.glb'] },
+    { path: './assets/library_interior/desk_lamp.glb',    fallbackPaths: ['./assets/interior/lampRoundTable.glb'] },
+    { path: './assets/library_interior/book.glb',         fallbackPaths: ['./assets/interior/books.glb'] },
+    { path: './assets/library_interior/open_book.glb',    fallbackPaths: ['./assets/interior/books.glb'] },
+    { path: './assets/library_interior/laptop.glb',       fallbackPaths: ['./assets/interior/laptop.glb'] },
+
+    // Cozy Modular .gltf Furniture & Decor (auto-resolved to exact disk subfolder under assets/)
+    { path: './assets/furniture/rug_rectangle_A.gltf',          fallbackPaths: ['./assets/interior/rugRectangle.glb'] },
+    { path: './assets/furniture/rug_oval_A.gltf',               fallbackPaths: ['./assets/interior/rugRounded.glb'] },
+    { path: './assets/furniture/couch_pillows.gltf',            fallbackPaths: ['./assets/interior/benchCushion.glb'] },
+    { path: './assets/furniture/armchair_pillows.gltf',         fallbackPaths: ['./assets/interior/chairModernCushion.glb'] },
+    { path: './assets/furniture/table_low.gltf',                fallbackPaths: ['./assets/interior/tableRound.glb'] },
+    { path: './assets/furniture/table_small.gltf',              fallbackPaths: ['./assets/interior/sideTableDrawers.glb'] },
+    { path: './assets/furniture/shelf_B_large_decorated.gltf',  fallbackPaths: ['./assets/interior/bookcaseOpen.glb'] },
+    { path: './assets/furniture/pictureframe_large_A.gltf',     fallbackPaths: ['./assets/interior/books.glb'] },
+    { path: './assets/furniture/pictureframe_standing_A.gltf',  fallbackPaths: ['./assets/interior/books.glb'] },
+    { path: './assets/furniture/cactus_small_A.gltf',           fallbackPaths: ['./assets/interior/plantSmall1.glb'] },
+    { path: './assets/furniture/cactus_medium_A.gltf',          fallbackPaths: ['./assets/interior/pottedPlant.glb'] },
+    { path: './assets/furniture/lamp_standing.gltf',            fallbackPaths: ['./assets/interior/lampRoundFloor.glb'] },
+    { path: './assets/furniture/lamp_table.gltf',               fallbackPaths: ['./assets/interior/lampRoundTable.glb'] },
+    { path: './assets/interior/rugDoormat.glb',                 fallbackPaths: ['./assets/interior/rugRectangle.glb'] }
+  ]);
+
+  // Expanded 16 x 14 Two-Story Enclosed Library (gridCols = 8, gridRows = 7 -> x in [-8..8], z in [-7..7])
+  // Grounded at normal level elevation (rotation.x = 0, rotation.z = 0), all 4 walls + ceiling fully enclosed!
   buildEnclosedRoomShell(parent, {
-    gridCols: 6,
-    gridRows: 6,
+    gridCols: 8,
+    gridRows: 7,
     floorPath: './assets/shop interior/floor-wood.glb',
-    floorTint: 0x8a6445,          // Deep rich walnut planks
-    wallTint: 0x694a35,           // Espresso mahogany paneling
+    floorTexture: libFloorTex,
+    wallTexture: libWallTex,
+    floorTint: 0x8a6445,
+    wallTint: 0x694a35,
     ceilingColor: 0x543a28,
     panoramicFrameColor: 0x3b2619,
     panoramicPillarColor: 0x5c3e2b,
     trimColor: 0x452d1d,
     baseboardColor: 0x5c3e2b,
     hasMezzanine: true,
+    mezzRows: 3, // Mezzanine spans back 6.0u (z: -7.0 .. -1.0) across full 16.0u width!
     mezzFloorTint: 0x946c4b,
     brassRailing: true,
     artPalette: ['#e2b457', '#8c3b3b', '#3a6658']
   });
 
-  const espressoTint = 0x9c6e4b;
   const mezzY = LIBRARY_MEZZ_Y;
 
-
-
-  // Walkable Grand Staircase leading up to the 2nd-floor Mezzanine Balcony (y = 2.8)
-  const grandStairs = placeFurniture(parent, './assets/interior/stairs.glb', {
-    x: -4.75, y: 0, z: 0.85, rotY: Math.PI, height: mezzY, tint: espressoTint, shadowRadius: 1.2
+  // =======================================================
+  // A. GRAND STAIRCASE (`staircase.glb`) — Left-Back Wall to Upper Mezzanine
+  // =======================================================
+  const grandStairs = placeFurniture(parent, './assets/library_interior/staircase.glb', {
+    x: -6.55, y: 0, z: 0.35, rotY: Math.PI, height: mezzY, shadowRadius: 1.45, editLabel: 'Grand Staircase'
   });
   registerInteriorSpot({
     id: 'library_stairs',
@@ -2348,144 +2830,255 @@ async function buildGrandLibraryRoom(parent) {
     action: 'Walk Upstairs / Downstairs',
     floor: 1,
     object: grandStairs,
-    walkPts: [{ x: -4.75, y: STAND_EYE_Y, z: 2.7 }]
+    walkPts: [{ x: -6.55, y: STAND_EYE_Y, z: 2.6 }]
   });
 
-  // --- GROUND FLOOR (y = 0) ---
-  placeRug(parent, './assets/interior/rugRectangle.glb', { x: 0.4, y: 0.01, z: 1.6, width: 5.0, tint: 0x963a42 });
-  placeRug(parent, './assets/interior/rugRounded.glb', { x: -2.4, y: 0.01, z: 4.1, width: 3.0, tint: 0x376d5c });
+  // =======================================================
+  // B. GROUND FLOOR STUDY HALL (y = 0, 16 x 14 Spacious Layout)
+  // =======================================================
 
-  // Ground-Floor Check-In Desk
-  placeFurniture(parent, './assets/interior/desk.glb', { x: 3.9, y: 0, z: 3.2, rotY: -0.42, height: 0.85, tint: espressoTint, shadowRadius: 1.0 });
-  placeFurniture(parent, './assets/interior/books.glb', { x: 3.65, y: 0.84, z: 3.1, height: 0.32 });
-  placeFurniture(parent, './assets/interior/lampSquareTable.glb', {
-    x: 4.3, y: 0.84, z: 2.9, height: 0.46, emissive: 0xffcf78, emissiveIntensity: 0.6, lampGlow: true
+  // Grounded Rugs defining study & lounge zones
+  placeRug(parent, './assets/furniture/rug_rectangle_A.gltf', { x: -2.0, y: 0.012, z: 1.5, width: 4.8, editLabel: 'Study Rug West' });
+  placeRug(parent, './assets/furniture/rug_rectangle_A.gltf', { x: 2.9, y: 0.012, z: 1.5, width: 4.8, editLabel: 'Study Rug East' });
+  placeRug(parent, './assets/furniture/rug_oval_A.gltf', { x: -4.2, y: 0.012, z: 4.7, width: 4.0, editLabel: 'Lounge Oval Rug' });
+
+  // Library Bookshelves (`bookshelf.glb`) flush against Ground-Floor walls
+  placeFurniture(parent, './assets/library_interior/bookshelf.glb', { x: -7.25, y: 0, z: -4.6, rotY: Math.PI / 2, height: 2.45, shadowRadius: 0.95, editLabel: 'Library Bookshelf' });
+  placeFurniture(parent, './assets/library_interior/bookshelf.glb', { x: -7.25, y: 0, z: -2.2, rotY: Math.PI / 2, height: 2.45, shadowRadius: 0.95, editLabel: 'Library Bookshelf' });
+  placeFurniture(parent, './assets/library_interior/bookshelf.glb', { x: 7.25, y: 0, z: -4.8, rotY: -Math.PI / 2, height: 2.45, shadowRadius: 0.95, editLabel: 'Library Bookshelf' });
+  placeFurniture(parent, './assets/library_interior/bookshelf.glb', { x: 7.25, y: 0, z: -2.4, rotY: -Math.PI / 2, height: 2.45, shadowRadius: 0.95, editLabel: 'Library Bookshelf' });
+  placeFurniture(parent, './assets/library_interior/bookshelf.glb', { x: 7.25, y: 0, z: 0.0, rotY: -Math.PI / 2, height: 2.45, shadowRadius: 0.95, editLabel: 'Library Bookshelf' });
+  placeFurniture(parent, './assets/furniture/shelf_B_large_decorated.gltf', { x: 7.2, y: 0, z: 2.6, rotY: -Math.PI / 2, height: 2.35, shadowRadius: 0.88, editLabel: 'Decorated Shelf' });
+
+  // --- TWO LARGE READING TABLES (`table_big.glb`) WITH READING CHAIRS (`chair1.glb`) ---
+  // West Study Table (x = -2.0, z = 1.5)
+  const bigTableW = placeFurniture(parent, './assets/library_interior/table_big.glb', {
+    x: -2.0, y: 0, z: 1.5, rotY: 0, height: 0.80, shadowRadius: 1.35, editLabel: 'West Reading Table'
   });
+  placeOnTableTop(parent, bigTableW, './assets/library_interior/banker_lamp.glb', { offsetX: 0.0, offsetZ: -0.05, height: 0.42, lampGlow: true, tableGlowRadius: 0.68, editLabel: 'Banker Lamp' });
+  placeOnTableTop(parent, bigTableW, './assets/library_interior/open_book.glb',   { offsetX: -0.62, offsetZ: 0.14, rotY: 0.18, height: 0.11, editLabel: 'Open Book' });
+  placeOnTableTop(parent, bigTableW, './assets/library_interior/book.glb',        { offsetX: 0.65, offsetZ: -0.18, rotY: -0.25, height: 0.14, editLabel: 'Book' });
 
-  // Tall Dark Mahogany Bookcases lining Ground Floor
-  placeFurniture(parent, './assets/interior/bookcaseClosedWide.glb', { x: -5.25, y: 0, z: -3.4, rotY: Math.PI / 2, height: 2.4, tint: espressoTint, shadowRadius: 0.95 });
-  placeFurniture(parent, './assets/interior/bookcaseOpen.glb', { x: 5.25, y: 0, z: -3.5, rotY: -Math.PI / 2, height: 2.4, tint: espressoTint, shadowRadius: 0.95 });
-  placeFurniture(parent, './assets/interior/bookcaseClosedWide.glb', { x: 5.25, y: 0, z: -0.7, rotY: -Math.PI / 2, height: 2.4, tint: espressoTint, shadowRadius: 0.95 });
-  placeFurniture(parent, './assets/interior/bookcaseClosed.glb', { x: 5.25, y: 0, z: 1.5, rotY: -Math.PI / 2, height: 2.4, tint: espressoTint, shadowRadius: 0.75 });
+  const chairW1 = placeFurniture(parent, './assets/library_interior/chair1.glb', { x: -2.6, y: 0, z: 2.42, rotY: Math.PI, height: 0.90, shadowRadius: 0.46, editLabel: 'Reading Chair' });
+  const chairW2 = placeFurniture(parent, './assets/library_interior/chair1.glb', { x: -1.4, y: 0, z: 0.58, rotY: 0, height: 0.90, shadowRadius: 0.46, editLabel: 'Reading Chair' });
 
-  // Warm Amber Glowing Floor Lamps
-  placeFurniture(parent, './assets/interior/lampRoundFloor.glb', { x: 4.85, y: 0, z: 4.75, height: 1.82, emissive: 0xffc870, emissiveIntensity: 0.62, lampGlow: true, shadowRadius: 0.38 });
-  placeFurniture(parent, './assets/interior/lampRoundFloor.glb', { x: -4.85, y: 0, z: 4.75, height: 1.82, emissive: 0xffc870, emissiveIntensity: 0.62, lampGlow: true, shadowRadius: 0.38 });
+  // East Study Table (x = 2.9, z = 1.5)
+  const bigTableE = placeFurniture(parent, './assets/library_interior/table_big.glb', {
+    x: 2.9, y: 0, z: 1.5, rotY: 0, height: 0.80, shadowRadius: 1.35, editLabel: 'East Reading Table'
+  });
+  placeOnTableTop(parent, bigTableE, './assets/library_interior/banker_lamp.glb', { offsetX: -0.58, offsetZ: -0.1, height: 0.42, lampGlow: true, tableGlowRadius: 0.68, editLabel: 'Banker Lamp' });
+  placeOnTableTop(parent, bigTableE, './assets/library_interior/laptop.glb',      { offsetX: 0.52, offsetZ: 0.1, rotY: -0.22, height: 0.25, editLabel: 'Study Laptop' });
+  placeOnTableTop(parent, bigTableE, './assets/library_interior/book.glb',        { offsetX: 0.05, offsetZ: -0.22, rotY: 0.35, height: 0.14, editLabel: 'Book' });
 
-  // Central Reading Table + Cushion Chairs
-  placeFurniture(parent, './assets/interior/tableCross.glb', { x: 0.4, y: 0, z: 1.6, height: 0.82, tint: espressoTint, shadowRadius: 1.1 });
-  placeFurniture(parent, './assets/interior/books.glb', { x: 0.05, y: 0.81, z: 1.6, height: 0.28 });
-  placeFurniture(parent, './assets/interior/lampSquareTable.glb', { x: 0.85, y: 0.81, z: 1.6, height: 0.44, emissive: 0xffcf78, emissiveIntensity: 0.6, lampGlow: true });
-  const chairF1W = placeFurniture(parent, './assets/interior/chairCushion.glb', { x: -0.85, y: 0, z: 1.6, rotY: Math.PI / 2, height: 0.9, shadowRadius: 0.48 });
-  const chairF1E = placeFurniture(parent, './assets/interior/chairCushion.glb', { x: 1.65, y: 0, z: 1.6, rotY: -Math.PI / 2, height: 0.9, shadowRadius: 0.48 });
+  const chairE1 = placeFurniture(parent, './assets/library_interior/chair1.glb', { x: 2.3, y: 0, z: 2.42, rotY: Math.PI, height: 0.90, shadowRadius: 0.46, editLabel: 'Reading Chair' });
+  const chairE2 = placeFurniture(parent, './assets/library_interior/chair1.glb', { x: 3.5, y: 0, z: 0.58, rotY: 0, height: 0.90, shadowRadius: 0.46, editLabel: 'Reading Chair' });
 
-  // Plush Lounge Chairs
-  const loungeF1A = placeFurniture(parent, './assets/interior/chairModernCushion.glb', { x: -3.25, y: 0, z: 4.0, rotY: 0.6, height: 0.92, shadowRadius: 0.6 });
-  const loungeF1B = placeFurniture(parent, './assets/interior/loungeChair.glb', { x: -1.65, y: 0, z: 4.2, rotY: -0.4, height: 0.92, shadowRadius: 0.6 });
+  // Ground-Floor Window Alcove Study Desk (`table1.glb` + `chair1.glb` at back-center)
+  const alcoveDesk1 = placeFurniture(parent, './assets/library_interior/table1.glb', {
+    x: 0.4, y: 0, z: -5.75, rotY: 0, height: 0.82, shadowRadius: 0.9, editLabel: '1F Window Study Desk'
+  });
+  const alcoveChair1 = placeFurniture(parent, './assets/library_interior/chair1.glb', {
+    x: 0.4, y: 0, z: -4.8, rotY: Math.PI, height: 0.90, shadowRadius: 0.46, editLabel: '1F Study Chair'
+  });
+  placeOnTableTop(parent, alcoveDesk1, './assets/library_interior/desk_lamp.glb', { offsetX: 0.55, offsetZ: -0.08, height: 0.44, lampGlow: true, tableGlowRadius: 0.58, editLabel: 'Desk Lamp' });
+  placeOnTableTop(parent, alcoveDesk1, './assets/library_interior/open_book.glb', { offsetX: -0.45, offsetZ: 0.06, rotY: 0.15, height: 0.11, editLabel: 'Open Book' });
 
+  // Ground-Floor Reception Check-In Desk (`table1.glb` right-front)
+  const checkinDesk = placeFurniture(parent, './assets/library_interior/table1.glb', {
+    x: 5.2, y: 0, z: 4.5, rotY: -0.45, height: 0.84, shadowRadius: 0.92, editLabel: 'Check-In Desk'
+  });
+  placeOnTableTop(parent, checkinDesk, './assets/library_interior/banker_lamp.glb',          { offsetX: 0.48, offsetZ: -0.08, height: 0.42, lampGlow: true, tableGlowRadius: 0.58, editLabel: 'Reception Lamp' });
+  placeOnTableTop(parent, checkinDesk, './assets/furniture/pictureframe_standing_A.gltf',    { offsetX: -0.46, offsetZ: -0.05, rotY: 0.25, height: 0.30, editLabel: 'Standing Frame' });
+  placeOnTableTop(parent, checkinDesk, './assets/library_interior/book.glb',                 { offsetX: 0.0, offsetZ: 0.12, rotY: 0.12, height: 0.14, editLabel: 'Check-In Ledger' });
+
+  // --- COZY .GLTF READING LOUNGE CORNER (Front-Left) ---
+  const loungeCouch = placeFurniture(parent, './assets/furniture/couch_pillows.gltf', {
+    x: -4.6, y: 0, z: 5.5, rotY: Math.PI, height: 0.94, shadowRadius: 1.12, editLabel: 'Reading Couch'
+  });
+  const loungeArmchair = placeFurniture(parent, './assets/furniture/armchair_pillows.gltf', {
+    x: -6.35, y: 0, z: 4.0, rotY: Math.PI * 0.42, height: 0.94, shadowRadius: 0.65, editLabel: 'Cozy Armchair'
+  });
+  const coffeeTableLow = placeFurniture(parent, './assets/furniture/table_low.gltf', {
+    x: -4.5, y: 0, z: 4.15, rotY: 0, height: 0.48, shadowRadius: 0.72, editLabel: 'Low Reading Table'
+  });
+  placeOnTableTop(parent, coffeeTableLow, './assets/library_interior/open_book.glb', { offsetX: -0.22, offsetZ: 0.0, rotY: 0.2, height: 0.11, editLabel: 'Open Book' });
+  placeOnTableTop(parent, coffeeTableLow, './assets/furniture/cactus_small_A.gltf',  { offsetX: 0.30, offsetZ: -0.06, height: 0.38, editLabel: 'Small Cactus' });
+
+  const sideTableLounge = placeFurniture(parent, './assets/furniture/table_small.gltf', {
+    x: -2.65, y: 0, z: 5.45, rotY: 0, height: 0.62, shadowRadius: 0.46, editLabel: 'Side Table'
+  });
+  placeOnTableTop(parent, sideTableLounge, './assets/furniture/lamp_table.gltf', { offsetX: 0, offsetZ: 0, height: 0.46, lampGlow: true, tableGlowRadius: 0.54, editLabel: 'Table Lamp' });
+
+  // Standing Lamps, Potted Cacti & Wall-Mounted Framed Art
+  placeFurniture(parent, './assets/furniture/lamp_standing.gltf', { x: -6.85, y: 0, z: 5.65, height: 1.80, lampGlow: true, shadowRadius: 0.36, editLabel: 'Standing Lamp' });
+  placeFurniture(parent, './assets/furniture/lamp_standing.gltf', { x: 6.75, y: 0, z: 5.65, height: 1.80, lampGlow: true, shadowRadius: 0.36, editLabel: 'Standing Lamp' });
+  placeFurniture(parent, './assets/furniture/cactus_medium_A.gltf', { x: 6.7, y: 0, z: -5.85, height: 0.98, shadowRadius: 0.38, editLabel: 'Potted Cactus' });
+  placeFurniture(parent, './assets/furniture/cactus_medium_A.gltf', { x: -6.8, y: 0, z: -5.9, height: 0.96, shadowRadius: 0.38, editLabel: 'Potted Cactus' });
+  placeFurniture(parent, './assets/furniture/pictureframe_large_A.gltf', { x: -7.78, y: 1.65, z: 2.55, rotY: Math.PI / 2, height: 1.05, shadowRadius: 0, editLabel: 'Framed Art' });
+
+  // Ground-Floor Interactive Seating Spots
   registerInteriorSpot({
-    id: 'lib_f1_west',
+    id: 'lib_f1_west_s',
     kind: 'seat',
-    label: '1F Reading Table (West)',
+    label: 'West Study Table (South)',
     icon: '📖',
     action: 'Sit & Start Focus',
     floor: 1,
-    object: chairF1W,
-    walkPts: [{ x: -1.6, y: STAND_EYE_Y, z: 1.6 }],
-    seatEyePos: new THREE.Vector3(-0.8, SIT_EYE_Y, 1.6),
-    seatYaw: -Math.PI / 2,
-    seatPitch: -0.05
+    object: chairW1,
+    walkPts: [{ x: -2.6, y: STAND_EYE_Y, z: 3.1 }],
+    seatEyePos: new THREE.Vector3(-2.6, DESK_SIT_EYE_Y, 2.38),
+    seatYaw: 0,
+    seatPitch: -0.10
   });
-
   registerInteriorSpot({
-    id: 'lib_f1_east',
+    id: 'lib_f1_west_n',
     kind: 'seat',
-    label: '1F Reading Table (East)',
+    label: 'West Study Table (North)',
     icon: '📖',
     action: 'Sit & Start Focus',
     floor: 1,
-    object: chairF1E,
-    walkPts: [{ x: 2.35, y: STAND_EYE_Y, z: 1.6 }],
-    seatEyePos: new THREE.Vector3(1.6, SIT_EYE_Y, 1.6),
-    seatYaw: Math.PI / 2,
-    seatPitch: -0.05
+    object: chairW2,
+    walkPts: [{ x: -1.4, y: STAND_EYE_Y, z: -0.15 }],
+    seatEyePos: new THREE.Vector3(-1.4, DESK_SIT_EYE_Y, 0.62),
+    seatYaw: Math.PI,
+    seatPitch: -0.10
   });
+  registerInteriorSpot({
+    id: 'lib_f1_east_s',
+    kind: 'seat',
+    label: 'East Study Table (South)',
+    icon: '💻',
+    action: 'Sit & Start Focus',
+    floor: 1,
+    object: chairE1,
+    walkPts: [{ x: 2.3, y: STAND_EYE_Y, z: 3.1 }],
+    seatEyePos: new THREE.Vector3(2.3, DESK_SIT_EYE_Y, 2.38),
+    seatYaw: 0,
+    seatPitch: -0.10
+  });
+  registerInteriorSpot({
+    id: 'lib_f1_east_n',
+    kind: 'seat',
+    label: 'East Study Table (North)',
+    icon: '📖',
+    action: 'Sit & Start Focus',
+    floor: 1,
+    object: chairE2,
+    walkPts: [{ x: 3.5, y: STAND_EYE_Y, z: -0.15 }],
+    seatEyePos: new THREE.Vector3(3.5, DESK_SIT_EYE_Y, 0.62),
+    seatYaw: Math.PI,
+    seatPitch: -0.10
+  });
+  const alcove1Spec = {
+    kind: 'seat',
+    label: '1F Window Study Alcove',
+    icon: '🪟',
+    action: 'Sit & Start Focus',
+    floor: 1,
+    walkPts: [{ x: 0.4, y: STAND_EYE_Y, z: -3.7 }],
+    seatEyePos: new THREE.Vector3(0.4, DESK_SIT_EYE_Y, -4.78),
+    seatYaw: 0,
+    seatPitch: -0.07
+  };
+  registerInteriorSpot({ id: 'lib_f1_alcove_chair', object: alcoveChair1, ...alcove1Spec });
+  registerInteriorSpot({ id: 'lib_f1_alcove_desk', object: alcoveDesk1, ...alcove1Spec });
 
   registerInteriorSpot({
-    id: 'lib_f1_lounge_1',
+    id: 'lib_f1_couch',
     kind: 'seat',
-    label: '1F Plush Armchair',
+    label: 'Cozy Reading Couch',
     icon: '🛋️',
     action: 'Sit & Start Focus',
     floor: 1,
-    object: loungeF1A,
-    walkPts: [{ x: -2.5, y: STAND_EYE_Y, z: 3.1 }],
-    seatEyePos: new THREE.Vector3(-3.2, SIT_EYE_Y, 3.96),
-    seatYaw: -0.5,
-    seatPitch: -0.03
+    object: loungeCouch,
+    walkPts: [{ x: -4.6, y: STAND_EYE_Y, z: 4.8 }],
+    seatEyePos: new THREE.Vector3(-4.6, SIT_EYE_Y, 5.45),
+    seatYaw: 0,
+    seatPitch: -0.04
   });
-
   registerInteriorSpot({
-    id: 'lib_f1_lounge_2',
+    id: 'lib_f1_armchair',
     kind: 'seat',
-    label: '1F Reading Lounge Chair',
+    label: 'Plush Reading Armchair',
     icon: '📚',
     action: 'Sit & Start Focus',
     floor: 1,
-    object: loungeF1B,
-    walkPts: [{ x: -1.65, y: STAND_EYE_Y, z: 3.2 }],
-    seatEyePos: new THREE.Vector3(-1.65, SIT_EYE_Y, 4.14),
-    seatYaw: 0.35,
-    seatPitch: -0.03
+    object: loungeArmchair,
+    walkPts: [{ x: -5.4, y: STAND_EYE_Y, z: 3.9 }],
+    seatEyePos: new THREE.Vector3(-6.28, SIT_EYE_Y, 4.0),
+    seatYaw: -Math.PI * 0.42,
+    seatPitch: -0.04
   });
 
-  // --- SECOND FLOOR MEZZANINE BALCONY (y = 2.8) ---
-  // Rich Upper Bookcases flanking both sides of the mezzanine
-  placeFurniture(parent, './assets/interior/bookcaseClosedWide.glb', { x: -5.25, y: mezzY, z: -3.5, rotY: Math.PI / 2, height: 2.4, tint: espressoTint, shadowRadius: 0.9 });
-  placeFurniture(parent, './assets/interior/bookcaseOpen.glb', { x: 5.25, y: mezzY, z: -3.5, rotY: -Math.PI / 2, height: 2.4, tint: espressoTint, shadowRadius: 0.9 });
-  placeFurniture(parent, './assets/interior/bookcaseOpenLow.glb', { x: 4.5, y: mezzY, z: -1.0, rotY: Math.PI, height: 1.15, tint: espressoTint, shadowRadius: 0.65 });
-  placeFurniture(parent, './assets/interior/lampRoundFloor.glb', { x: 4.9, y: mezzY, z: -4.85, height: 1.8, emissive: 0xffc870, emissiveIntensity: 0.62, lampGlow: true, shadowRadius: 0.35 });
+  // =======================================================
+  // C. SECOND FLOOR MEZZANINE GALLERY (y = 2.8, z in [-7..-1])
+  // =======================================================
+  placeRug(parent, './assets/furniture/rug_oval_A.gltf', { x: 0.2, y: mezzY + 0.012, z: -3.6, width: 4.4, editLabel: '2F Gallery Rug' });
 
-  // 2F Panoramic Window Study Desks (side-placed lamps & books -> 100% open center glass!)
-  const desk2W = placeFurniture(parent, './assets/interior/deskCorner.glb', { x: -1.9, y: mezzY, z: -4.85, rotY: 0, height: 0.85, tint: espressoTint, shadowRadius: 0.95 });
-  const deskChair2W = placeFurniture(parent, './assets/interior/chairDesk.glb', { x: -1.9, y: mezzY, z: -3.9, rotY: Math.PI, height: 0.92, shadowRadius: 0.5 });
-  placeFurniture(parent, './assets/interior/lampSquareTable.glb', { x: -2.6, y: mezzY + 0.84, z: -4.92, height: 0.44, emissive: 0xffcf78, emissiveIntensity: 0.6, lampGlow: true });
-  placeFurniture(parent, './assets/interior/books.glb', { x: -1.25, y: mezzY + 0.84, z: -4.88, height: 0.26 });
+  // Upper Gallery Bookshelves flush against 2F side walls
+  placeFurniture(parent, './assets/library_interior/bookshelf.glb', { x: -7.25, y: mezzY, z: -4.8, rotY: Math.PI / 2, height: 2.45, shadowRadius: 0.95, editLabel: '2F Bookshelf' });
+  placeFurniture(parent, './assets/library_interior/bookshelf.glb', { x: 7.25, y: mezzY, z: -4.8, rotY: -Math.PI / 2, height: 2.45, shadowRadius: 0.95, editLabel: '2F Bookshelf' });
+  placeFurniture(parent, './assets/furniture/shelf_B_large_decorated.gltf', { x: 7.2, y: mezzY, z: -2.3, rotY: -Math.PI / 2, height: 2.35, shadowRadius: 0.88, editLabel: '2F Decorated Shelf' });
+  placeFurniture(parent, './assets/furniture/lamp_standing.gltf', { x: 6.4, y: mezzY, z: -6.0, height: 1.78, lampGlow: true, shadowRadius: 0.36, editLabel: '2F Standing Lamp' });
 
-  const desk2E = placeFurniture(parent, './assets/interior/deskCorner.glb', { x: 1.9, y: mezzY, z: -4.85, rotY: 0, height: 0.85, tint: espressoTint, shadowRadius: 0.95 });
-  const deskChair2E = placeFurniture(parent, './assets/interior/chairDesk.glb', { x: 1.9, y: mezzY, z: -3.9, rotY: Math.PI, height: 0.92, shadowRadius: 0.5 });
-  placeFurniture(parent, './assets/interior/lampSquareTable.glb', { x: 2.6, y: mezzY + 0.84, z: -4.92, height: 0.44, emissive: 0xffcf78, emissiveIntensity: 0.6, lampGlow: true });
-  placeFurniture(parent, './assets/interior/books.glb', { x: 1.25, y: mezzY + 0.84, z: -4.88, height: 0.26 });
+  // 2F Cozy Reading Corner Armchair + Side Table
+  const f2Armchair = placeFurniture(parent, './assets/furniture/armchair_pillows.gltf', {
+    x: 5.55, y: mezzY, z: -2.45, rotY: -Math.PI * 0.65, height: 0.94, shadowRadius: 0.64, editLabel: '2F Gallery Armchair'
+  });
+  const f2SideTbl = placeFurniture(parent, './assets/furniture/table_small.gltf', {
+    x: 5.95, y: mezzY, z: -3.65, rotY: 0, height: 0.62, shadowRadius: 0.46, editLabel: '2F Side Table'
+  });
+  placeOnTableTop(parent, f2SideTbl, './assets/furniture/cactus_small_A.gltf', { offsetX: 0, offsetZ: 0, height: 0.38, editLabel: '2F Small Cactus' });
 
-  const f2WestSpec = {
+  // 3 Upper Gallery Window Study Desks (`table1.glb` + `chair1.glb` + auto-snapped lamps/books/laptop)
+  const f2DeskConfigs = [
+    { id: 'west',   x: -3.4, label: '2F Window Study Desk (West)',   lamp: './assets/library_interior/banker_lamp.glb', prop: './assets/library_interior/laptop.glb',    propH: 0.25 },
+    { id: 'center', x:  0.2, label: '2F Window Study Desk (Center)', lamp: './assets/library_interior/desk_lamp.glb',   prop: './assets/library_interior/open_book.glb', propH: 0.11 },
+    { id: 'east',   x:  3.6, label: '2F Window Study Desk (East)',   lamp: './assets/library_interior/banker_lamp.glb', prop: './assets/library_interior/book.glb',      propH: 0.14 }
+  ];
+
+  for (const cfg of f2DeskConfigs) {
+    const desk = placeFurniture(parent, './assets/library_interior/table1.glb', {
+      x: cfg.x, y: mezzY, z: -5.85, rotY: 0, height: 0.82, shadowRadius: 0.92, editLabel: cfg.label
+    });
+    const chair = placeFurniture(parent, './assets/library_interior/chair1.glb', {
+      x: cfg.x, y: mezzY, z: -4.85, rotY: Math.PI, height: 0.90, shadowRadius: 0.46, editLabel: '2F Study Chair'
+    });
+    // Side-placed lamp & book/laptop auto-snapped to exact desk top so the panoramic window stays unobstructed!
+    placeOnTableTop(parent, desk, cfg.lamp, { offsetX: 0.56, offsetZ: -0.08, height: 0.42, lampGlow: true, tableGlowRadius: 0.58, editLabel: 'Desk Lamp' });
+    placeOnTableTop(parent, desk, cfg.prop, { offsetX: -0.50, offsetZ: 0.04, rotY: 0.25, height: cfg.propH, editLabel: 'Study Item' });
+
+    const spotSpec = {
+      kind: 'seat',
+      label: cfg.label,
+      icon: '🪟',
+      action: 'Sit & Start Focus',
+      floor: 2,
+      walkPts: [{ x: cfg.x, y: mezzY + STAND_EYE_Y, z: -3.5 }],
+      seatEyePos: new THREE.Vector3(cfg.x, mezzY + DESK_SIT_EYE_Y, -4.82),
+      seatYaw: 0,
+      seatPitch: -0.08
+    };
+    registerInteriorSpot({ id: `lib_f2_chair_${cfg.id}`, object: chair, ...spotSpec });
+    registerInteriorSpot({ id: `lib_f2_desk_${cfg.id}`, object: desk, ...spotSpec });
+  }
+
+  registerInteriorSpot({
+    id: 'lib_f2_armchair',
     kind: 'seat',
-    label: '2F Panoramic Study Desk (West)',
-    icon: '🪟',
+    label: '2F Balcony Reading Armchair',
+    icon: '🛋️',
     action: 'Sit & Start Focus',
     floor: 2,
-    walkPts: [{ x: -1.9, y: mezzY + STAND_EYE_Y, z: -2.5 }],
-    seatEyePos: new THREE.Vector3(-1.9, mezzY + DESK_SIT_EYE_Y, -3.82),
-    seatYaw: 0,
-    seatPitch: -0.18
-  };
-  registerInteriorSpot({ id: 'lib_f2_chair_west', object: deskChair2W, ...f2WestSpec });
-  registerInteriorSpot({ id: 'lib_f2_desk_west', object: desk2W, ...f2WestSpec });
+    object: f2Armchair,
+    walkPts: [{ x: 4.5, y: mezzY + STAND_EYE_Y, z: -2.4 }],
+    seatEyePos: new THREE.Vector3(5.48, mezzY + SIT_EYE_Y, -2.45),
+    seatYaw: Math.PI * 0.65,
+    seatPitch: -0.05
+  });
 
-  const f2EastSpec = {
-    kind: 'seat',
-    label: '2F Panoramic Study Desk (East)',
-    icon: '🪟',
-    action: 'Sit & Start Focus',
-    floor: 2,
-    walkPts: [{ x: 1.9, y: mezzY + STAND_EYE_Y, z: -2.5 }],
-    seatEyePos: new THREE.Vector3(1.9, mezzY + DESK_SIT_EYE_Y, -3.82),
-    seatYaw: 0,
-    seatPitch: -0.18
-  };
-  registerInteriorSpot({ id: 'lib_f2_chair_east', object: deskChair2E, ...f2EastSpec });
-  registerInteriorSpot({ id: 'lib_f2_desk_east', object: desk2E, ...f2EastSpec });
-
-  const exitMat = placeRug(parent, './assets/interior/rugDoormat.glb', { x: 1.0, y: 0.015, z: 5.15, width: 2.0 });
+  // Exit Doormat on Floor 1 (+Z center door)
+  const exitMat = placeRug(parent, './assets/interior/rugDoormat.glb', { x: 1.0, y: 0.015, z: 6.1, width: 2.1, editLabel: 'Exit Doormat' });
   registerInteriorSpot({
     id: 'lib_exit',
     kind: 'exit',
@@ -2494,18 +3087,18 @@ async function buildGrandLibraryRoom(parent) {
     action: 'Go Outside',
     floor: 1,
     object: exitMat,
-    walkPts: [{ x: 1.0, y: STAND_EYE_Y, z: 4.5 }]
+    walkPts: [{ x: 1.0, y: STAND_EYE_Y, z: 5.4 }]
   });
 
   return {
-    halfD: 6.0,
-    spawnEyePos: new THREE.Vector3(0.4, STAND_EYE_Y, 4.1),
+    halfD: 7.0,
+    spawnEyePos: new THREE.Vector3(0.5, STAND_EYE_Y, 5.0),
     spawnYaw: 0,
-    spawnPitch: -0.12,
+    spawnPitch: -0.05,
     stairClimbPts: [
-      new THREE.Vector3(-4.75, STAND_EYE_Y, 2.6),
-      new THREE.Vector3(-4.75, mezzY * 0.5 + STAND_EYE_Y, 0.85),
-      new THREE.Vector3(-4.75, mezzY + STAND_EYE_Y, -1.2)
+      new THREE.Vector3(-6.55, STAND_EYE_Y, 2.5),
+      new THREE.Vector3(-6.55, mezzY * 0.5 + STAND_EYE_Y, 0.35),
+      new THREE.Vector3(-6.55, mezzY + STAND_EYE_Y, -2.0)
     ]
   };
 }
@@ -2516,13 +3109,13 @@ async function buildGrandLibraryRoom(parent) {
 
 async function buildCozyCafeRoom(parent) {
   addBrightCozyRoomLights(parent, {
-    hemiSky: 0xfff4e0,
-    hemiGround: 0x7a5c4b,
-    hemiIntensity: 0.95,
-    sunColor: 0xffdfaa,
-    sunIntensity: 1.35,
-    windowBounceColor: 0xffe0ac,
-    windowBounceIntensity: 0.6
+    hemiSky: 0xfff5e4,
+    hemiGround: 0x7a5642,
+    hemiIntensity: 0.85,
+    sunColor: 0xffe0ad,
+    sunIntensity: 1.65,
+    windowBounceColor: 0xffcf87,
+    windowBounceIntensity: 0.32
   });
 
   await preloadRoomAssets([
@@ -2541,6 +3134,8 @@ async function buildCozyCafeRoom(parent) {
     './assets/interior/pottedPlant.glb',
     { path: './assets/interior/plantSmall1.glb', fallbackPaths: ['./assets/interior/pottedPlant.glb'] },
     './assets/interior/rugRounded.glb',
+    { path: './assets/furniture/cactus_small_A.gltf', fallbackPaths: ['./assets/interior/plantSmall1.glb'] },
+    { path: './assets/furniture/pictureframe_standing_A.gltf', fallbackPaths: ['./assets/interior/books.glb'] },
     { path: './assets/interior/rugDoormat.glb', fallbackPaths: ['./assets/interior/rugRectangle.glb'] }
   ]);
 
@@ -2601,7 +3196,7 @@ async function buildCozyCafeRoom(parent) {
       walkPts: [{ x: cfg.x, y: STAND_EYE_Y, z: -1.85 }],
       seatEyePos: new THREE.Vector3(cfg.x, DESK_SIT_EYE_Y, -2.90),
       seatYaw: 0,
-      seatPitch: -0.16
+      seatPitch: -0.08
     };
     registerInteriorSpot({ id: cfg.id, object: booth, ...boothSpot });
     registerInteriorSpot({ id: `${cfg.id}_tbl`, object: tbl, ...boothSpot });
@@ -2609,10 +3204,9 @@ async function buildCozyCafeRoom(parent) {
 
   // Cozy Salon Table + Chairs + Rug + Plants
   placeRug(parent, './assets/interior/rugRounded.glb', { x: -2.15, y: 0.01, z: 1.35, width: 3.4, tint: 0xe6b88e });
-  placeFurniture(parent, './assets/interior/tableRound.glb', { x: -2.15, y: 0, z: 1.35, height: 0.76, shadowRadius: 0.75 });
-  placeFurniture(parent, './assets/interior/lampRoundTable.glb', {
-    x: -2.15, y: 0.75, z: 1.35, height: 0.42, emissive: 0xffd28c, emissiveIntensity: 0.48, lampGlow: true
-  });
+  const cafeSalonTbl = placeFurniture(parent, './assets/interior/tableRound.glb', { x: -2.15, y: 0, z: 1.35, height: 0.76, shadowRadius: 0.75 });
+  placeOnTableTop(parent, cafeSalonTbl, './assets/interior/lampRoundTable.glb', { offsetX: -0.18, offsetZ: -0.06, height: 0.40, lampGlow: true, tableGlowRadius: 0.52 });
+  placeOnTableTop(parent, cafeSalonTbl, './assets/furniture/cactus_small_A.gltf', { offsetX: 0.24, offsetZ: -0.14, height: 0.34, editLabel: 'Cafe Cactus' });
   addCoffeePastryAccent(parent, -1.9, 0.75, 1.48);
 
   const cafeChair1 = placeFurniture(parent, './assets/interior/chair.glb', { x: -3.25, y: 0, z: 1.35, rotY: Math.PI / 2, height: 0.88, shadowRadius: 0.45 });
@@ -2687,7 +3281,7 @@ async function buildCozyCafeRoom(parent) {
     halfD: 5.0,
     spawnEyePos: new THREE.Vector3(0, STAND_EYE_Y, 3.15),
     spawnYaw: 0,
-    spawnPitch: -0.14
+    spawnPitch: -0.06
   };
 }
 
@@ -4393,5 +4987,5 @@ export function initInteriors() {
     isInteriorActive
   };
 
-  console.info('[Sunrail Interiors] First-Person Perspective enclosed rooms & full My House ready.');
+  console.info('[Sunrail Interiors] Expanded 16x14 Two-Story Library, 53 .gltf catalog + Edit Room & 30-step Undo ready.');
 }

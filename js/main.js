@@ -1,7 +1,7 @@
 /**
  * Sunrail Town — Modular Application Bootstrap
  * Orchestrates 3D Town, Game State, Map Builder Editor, Player Travel & Level First-Person Interiors.
- * Enforces velvety matte miniature materials & ACESFilmic exposure (0.96) across exterior & interior scenes.
+ * Enforces velvety matte miniature materials, ACESFilmic exposure (1.02) & single soft 1024x1024 shadow across exterior & interior scenes.
  */
 
 import * as THREE from 'three';
@@ -17,9 +17,11 @@ function installExteriorRenderGuard() {
   const renderer = townContext.renderer;
   if (!renderer || renderer.__sunrailGuarded) return;
 
-  // Soft, warm miniature tone mapping (prevents bright washed-out glare)
+  // Warm golden-hour miniature tone mapping & single soft PCF shadow map
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.96;
+  renderer.toneMappingExposure = 1.02;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const rawRender = renderer.render.bind(renderer);
   townContext.renderRaw = rawRender;
