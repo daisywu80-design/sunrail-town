@@ -30,10 +30,10 @@ const HOUSE_STYLE_LABELS = Object.freeze({
   bazaar: 'Grand Bazaar'
 });
 
-const STAND_EYE_Y = 1.68;
-const SIT_EYE_Y = 1.52;
-const DESK_SIT_EYE_Y = 1.58;
-const BED_EYE_Y = 1.12;
+const STAND_EYE_Y = 1.65;
+const SIT_EYE_Y = 1.15;
+const DESK_SIT_EYE_Y = 1.15;
+const BED_EYE_Y = 0.98;
 const LIBRARY_MEZZ_Y = 2.8;
 const WALL_HEIGHT = 3.4;
 
@@ -827,12 +827,29 @@ function renderTwoPassInteriorFrame() {
    + Sequential Meshopt GLB/GLTF Loader
    ========================================================= */
 
-const REPO_TREE_CACHE_KEY = 'sunrail_interior_repo_tree_v1';
+const REPO_TREE_CACHE_KEY = 'sunrail_interior_repo_tree_v2';
 const REPO_TREE_API_URL = 'https://api.github.com/repos/daisywu80-design/sunrail-town/git/trees/main?recursive=1';
+
+// Guaranteed verified paths inside assets/library_interior/ (always loaded directly, never skipped!)
+const KNOWN_LIBRARY_INTERIOR_PATHS = Object.freeze([
+  './assets/library_interior/library_floor_tile.png',
+  './assets/library_interior/library_wall.png',
+  './assets/library_interior/staircase.glb',
+  './assets/library_interior/bookshelf.glb',
+  './assets/library_interior/table_big.glb',
+  './assets/library_interior/table1.glb',
+  './assets/library_interior/chair1.glb',
+  './assets/library_interior/banker_lamp.glb',
+  './assets/library_interior/desk_lamp.glb',
+  './assets/library_interior/book.glb',
+  './assets/library_interior/open_book.glb',
+  './assets/library_interior/laptop.glb'
+]);
 
 let verifiedCatalogExact = new Set();   // Set<normalizedDecodedLowerPath>
 let verifiedCatalogByFile = new Map();  // Map<lowercaseFilename, Array<exactPath>>
 let repoTreeHydrated = false;
+let repoTreeFetchedSuccess = false;
 let repoTreeHydratePromise = null;
 
 const interiorTextureLoader = new THREE.TextureLoader(interiorLoadingManager);
@@ -871,7 +888,15 @@ function indexEditorCatalogEntries() {
  *     `assets/library_interior/` and any subfolder holding the 48+ `.gltf` files resolve to their
  *     exact path on disk BEFORE GLTFLoader fetches them — guaranteeing ZERO 404s!
  */
+function seedKnownLibraryPaths() {
+  for (const p of KNOWN_LIBRARY_INTERIOR_PATHS) {
+    registerVerifiedAssetPath(p);
+  }
+}
+seedKnownLibraryPaths();
+
 async function ensureRepoAssetIndexReady() {
+  seedKnownLibraryPaths();
   indexEditorCatalogEntries();
   if (repoTreeHydrated) return;
   if (repoTreeHydratePromise) return repoTreeHydratePromise;
@@ -917,8 +942,9 @@ async function ensureRepoAssetIndexReady() {
       }
     }
 
-    if (Array.isArray(paths)) {
+    if (Array.isArray(paths) && paths.length > 0) {
       for (const p of paths) registerVerifiedAssetPath(p);
+      repoTreeFetchedSuccess = true;
       console.info(`[Interior] Indexed ${paths.length} verified asset paths under ./assets/ (zero-404 mode).`);
     }
     repoTreeHydrated = true;
@@ -975,8 +1001,9 @@ function resolveVerifiedCandidates(rawPath, fallbackPaths = []) {
       }
     }
 
-    // If repo tree wasn't available (offline/local), still allow direct attempt on provided path
-    if (!repoTreeHydrated || !hasIndex) {
+    // Only prune unindexed paths if live GitHub repo tree actually succeeded!
+    // If GitHub API was rate-limited/offline, still allow direct attempt so newly added files load cleanly.
+    if (!repoTreeFetchedSuccess) {
       pushUnique(norm);
     }
   }
@@ -1434,6 +1461,7 @@ function placeOnTableTop(parent, tableHolder, rawPath, {
   });
 
   if (lampGlow && prop && !prop.userData?.__deletedItem) {
+    prop.traverse((c) => { if (c.isMesh) c.castShadow = false; });
     addLampTableGlow(parent, prop.position.x, topY, prop.position.z, tableGlowRadius);
   }
   return prop;
@@ -1482,8 +1510,8 @@ function buildPanoramicGlassWall(parent, {
   addPart(new THREE.BoxGeometry(sidePillarW, wallHeight, 0.26), pillarMat, -roomWidth * 0.5 + sidePillarW * 0.5, yBase + wallHeight * 0.5, zPos);
   addPart(new THREE.BoxGeometry(sidePillarW, wallHeight, 0.26), pillarMat, roomWidth * 0.5 - sidePillarW * 0.5, yBase + wallHeight * 0.5, zPos);
 
-  const sillH = 0.25;
-  const headerH = 0.2;
+  const sillH = 1.00;
+  const headerH = 0.24;
   const glassH = wallHeight - sillH - headerH; // 2.95u tall panoramic glass!
 
   addPart(new THREE.BoxGeometry(windowWidth + 0.14, sillH, 0.26), frameMat, 0, yBase + sillH * 0.5, zPos);
@@ -1546,6 +1574,20 @@ function buildEditableWallSegment(parent, {
 
   if (segType === 'window') {
     const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.12 });
+    const wainscotMat = wallTexture
+      ? new THREE.MeshStandardMaterial({
+          map: wallTexture,
+          color: finishDef ? finishDef.tint : 0xffffff,
+          roughness: 0.90,
+          metalness: 0.0,
+          envMapIntensity: 0.12
+        })
+      : new THREE.MeshStandardMaterial({
+          color: resolvedTint,
+          roughness: 0.90,
+          metalness: 0.0,
+          envMapIntensity: 0.12
+        });
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0xdff4ff, roughness: 0.08, metalness: 0.05,
       transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide
@@ -1561,15 +1603,20 @@ function buildEditableWallSegment(parent, {
       return m;
     };
 
-    const sillH = 0.25;
-    const headerH = 0.20;
-    const glassH = WALL_HEIGHT - sillH - headerH;
+    // Raised solid wainscot wall & window sill at y = 1.0 (>= 0.95) so ZERO blue sky/void ever shows below windows!
+    const sillH = 1.00;
+    const headerH = 0.28;
+    const glassH = WALL_HEIGHT - sillH - headerH; // 2.12u tall clear window glass (y = 1.00 .. 3.12)
 
-    addPart(new THREE.BoxGeometry(2.04, sillH, 0.26), frameMat, 0, sillH * 0.5, 0, true);
+    // Solid enclosed lower wall below window sill (y = 0 .. 0.92) + protruding wooden sill ledge (y = 0.92 .. 1.02)
+    addPart(new THREE.BoxGeometry(2.04, sillH - 0.06, 0.26), wainscotMat, 0, (sillH - 0.06) * 0.5, 0, true);
+    addPart(new THREE.BoxGeometry(2.06, 0.09, 0.34), frameMat, 0, sillH - 0.02, 0.03, true);
+
+    // Upper header beam, architectural transom bar & vertical mullions
     addPart(new THREE.BoxGeometry(2.04, headerH, 0.28), frameMat, 0, WALL_HEIGHT - headerH * 0.5, 0, true);
-    addPart(new THREE.BoxGeometry(2.0, 0.055, 0.12), frameMat, 0, WALL_HEIGHT - 0.68, 0, true);
-    addPart(new THREE.BoxGeometry(0.085, glassH + 0.04, 0.18), frameMat, -0.98, sillH + glassH * 0.5, 0, true);
-    addPart(new THREE.BoxGeometry(0.085, glassH + 0.04, 0.18), frameMat, 0.98, sillH + glassH * 0.5, 0, true);
+    addPart(new THREE.BoxGeometry(2.0, 0.055, 0.12), frameMat, 0, WALL_HEIGHT - 0.72, 0, true);
+    addPart(new THREE.BoxGeometry(0.09, glassH + 0.04, 0.18), frameMat, -0.98, sillH + glassH * 0.5, 0, true);
+    addPart(new THREE.BoxGeometry(0.09, glassH + 0.04, 0.18), frameMat, 0.98, sillH + glassH * 0.5, 0, true);
 
     // Transparent glass never casts shadows so golden sunlight streams freely across the floor!
     const glassPane = addPart(new THREE.PlaneGeometry(1.94, glassH), glassMat, 0, sillH + glassH * 0.5, 0, false);
@@ -1861,7 +1908,10 @@ function buildEnclosedRoomShell(parent, {
   // 3. Optional 2nd-Floor Mezzanine Balcony & Upper Editable Walls (Two-Story Library)
   const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.12 });
   if (hasMezzanine) {
-    const mezzY = LIBRARY_MEZZ_Y;
+    console.info(
+    `[Sunrail Library] Built 16x14 enclosed Two-Story Library (floorTex=${Boolean(libFloorTex)}, wallTex=${Boolean(libWallTex)}, cachedModels=${modelCache.size}).`
+  );
+  const mezzY = LIBRARY_MEZZ_Y;
     for (let r = 0; r < mezzRows; r++) {
       for (let c = 0; c < gridCols; c++) {
         if (c === 0 && r === mezzRows - 1) continue; // Stair landing opening on left side
@@ -2160,6 +2210,83 @@ function buildEnclosedRoomShell(parent, {
   if (wallTypeOf(`w1_right_${Math.min(gridRows - 1, 3)}`, 'solid') === 'solid') {
     addFramedArt(halfW - 0.19, 1.9, 3.2, -Math.PI / 2, 1.2, 0.88, [artPalette[1], artPalette[0], artPalette[2]]);
   }
+
+  // 6. SOLID EXTERIOR GROUND & GARDEN TERRACE OUTSIDE ALL WINDOWS
+  //    Guarantees warm town stone terrace & lush greenery below the horizon (ZERO empty blue void!)
+  const gardenGroup = new THREE.Group();
+  gardenGroup.name = 'exterior-window-garden-terrace';
+
+  const lawnMat = new THREE.MeshStandardMaterial({
+    color: 0x7cb857, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.10
+  });
+  const patioMat = new THREE.MeshStandardMaterial({
+    color: 0xdccab0, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.10
+  });
+  const hedgeMat = new THREE.MeshStandardMaterial({
+    color: 0x568c42, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.10
+  });
+  const blossomMat = new THREE.MeshStandardMaterial({
+    color: 0xf4a8c0, roughness: 0.90, metalness: 0.0, envMapIntensity: 0.10
+  });
+
+  // Wide solid matte grass meadow outside all 4 walls (sits just beneath interior floor at y = -0.14)
+  const meadow = new THREE.Mesh(new THREE.PlaneGeometry(width + 44, depth + 44), lawnMat);
+  meadow.rotation.x = -Math.PI / 2;
+  meadow.position.set(0, -0.14, 0);
+  meadow.castShadow = false;
+  meadow.receiveShadow = false;
+  meadow.userData.isRoomProcedural = true;
+  gardenGroup.add(meadow);
+
+  // Warm stone garden terrace apron right outside the back (-Z) windows
+  const backPatio = new THREE.Mesh(new THREE.BoxGeometry(width + 8, 0.12, 4.6), patioMat);
+  backPatio.position.set(0, -0.09, -halfD - 2.35);
+  backPatio.castShadow = false;
+  backPatio.receiveShadow = false;
+  backPatio.userData.isRoomProcedural = true;
+  gardenGroup.add(backPatio);
+
+  // Low manicured garden hedges & cherry-blossom shrubs outside the terrace so window views feel lush & grounded
+  const hedgeSegs = [
+    [-halfW * 0.65, -halfD - 4.7, 3.8, 0.85, 0.85],
+    [0,             -halfD - 4.7, 4.2, 0.78, 0.85],
+    [halfW * 0.65,  -halfD - 4.7, 3.8, 0.85, 0.85],
+    [-halfW - 2.2,  -halfD * 0.4, 0.9, 0.95, 5.2],
+    [halfW + 2.2,   -halfD * 0.4, 0.9, 0.95, 5.2]
+  ];
+  for (const [hx, hz, hw, hh, hd] of hedgeSegs) {
+    const hMesh = new THREE.Mesh(new THREE.BoxGeometry(hw, hh, hd), hedgeMat);
+    hMesh.position.set(hx, -0.08 + hh * 0.5, hz);
+    hMesh.castShadow = false;
+    hMesh.receiveShadow = false;
+    hMesh.userData.isRoomProcedural = true;
+    gardenGroup.add(hMesh);
+  }
+
+  // Framing sakura & leafy shrubs just beyond the terrace edge
+  const gardenTrees = [
+    [-halfW - 1.2, -halfD - 5.4, 1.35, true],
+    [halfW + 1.2,  -halfD - 5.2, 1.40, true],
+    [-halfW * 0.45, -halfD - 7.8, 1.55, false],
+    [halfW * 0.5,   -halfD - 8.2, 1.60, true]
+  ];
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6e4a30, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.1 });
+  for (const [tx, tz, r, isSakura] of gardenTrees) {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.9, 6), trunkMat);
+    trunk.position.set(tx, 0.85, tz);
+    trunk.castShadow = false;
+    trunk.receiveShadow = false;
+    trunk.userData.isRoomProcedural = true;
+
+    const canopy = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), isSakura ? blossomMat : hedgeMat);
+    canopy.position.set(tx, 2.35, tz);
+    canopy.castShadow = false;
+    canopy.receiveShadow = false;
+    canopy.userData.isRoomProcedural = true;
+    gardenGroup.add(trunk, canopy);
+  }
+
+  shell.add(gardenGroup);
 
   parent.add(shell);
   return { shell, width, depth, halfW, halfD };
@@ -2732,7 +2859,7 @@ async function buildMyHouseRoom(parent) {
     halfD: 5.0,
     spawnEyePos: new THREE.Vector3(0, STAND_EYE_Y, 3.15),
     spawnYaw: 0,
-    spawnPitch: -0.21
+    spawnPitch: -0.02
   };
 }
 
@@ -3094,7 +3221,7 @@ async function buildGrandLibraryRoom(parent) {
     halfD: 7.0,
     spawnEyePos: new THREE.Vector3(0.5, STAND_EYE_Y, 5.0),
     spawnYaw: 0,
-    spawnPitch: -0.05,
+    spawnPitch: -0.02,
     stairClimbPts: [
       new THREE.Vector3(-6.55, STAND_EYE_Y, 2.5),
       new THREE.Vector3(-6.55, mezzY * 0.5 + STAND_EYE_Y, 0.35),
@@ -3281,7 +3408,7 @@ async function buildCozyCafeRoom(parent) {
     halfD: 5.0,
     spawnEyePos: new THREE.Vector3(0, STAND_EYE_Y, 3.15),
     spawnYaw: 0,
-    spawnPitch: -0.06
+    spawnPitch: -0.02
   };
 }
 
@@ -4143,6 +4270,7 @@ export function setInteriorEditMode(enabled) {
     hideInteriorActionCard();
     setHoveredInteriorSpot(null);
     if (interiorState.seatedSpot) standUpFromFPPSeat();
+    populateInteriorEditBarControls();
   } else {
     interiorState.selectedFurnitureId = null;
     interiorState.editFurnitureSubMode = 'select';
